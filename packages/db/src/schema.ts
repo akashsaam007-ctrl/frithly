@@ -351,6 +351,14 @@ export const lookups = pgTable('lookups', {
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Teaser-page waitlist. */
+export const waitlist = pgTable('waitlist', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  source: text('source'),
+  createdAt: created(),
+});
+
 export const usage = pgTable('usage', {
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
   month: text('month').notNull(), // YYYY-MM

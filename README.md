@@ -28,6 +28,14 @@ Signal-to-meeting outbound for small B2B teams. Frithly watches companies for bu
 
 Not in milestone 1: Gmail OAuth (needs Google's restricted-scope review and a CASA assessment; Google Workspace users connect with an app password for now), LinkedIn automation via Unipile ($29 add-on), CRM sync, team seats UI, multi-client workspaces.
 
+## Teaser mode
+
+Until launch, frithly.com shows a single teaser page with a waitlist (`apps/web/components/teaser.tsx`). Every other page redirects to it.
+
+- **Launch:** set `TEASER_MODE=0` in Vercel and redeploy.
+- **Use the app before launch:** set `TEASER_PREVIEW_KEY` and visit `/?preview=<key>` once; a cookie lets you through for 30 days.
+- **Signups:** saved in the `waitlist` table (`select email, created_at from waitlist order by created_at desc;` in Supabase). If there's no database yet, set `WAITLIST_NOTIFY_EMAIL` plus the `SYSTEM_SMTP_*` settings and each signup is emailed to you.
+
 ## The app
 
 The signed-in app follows the workspace reference design: a sidebar with counts and a usage meter, a top bar with search (⌘K), notifications and per-page actions, and a company drawer.

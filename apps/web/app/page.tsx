@@ -1,7 +1,23 @@
 import Link from 'next/link';
+import type { Metadata } from 'next';
+import { Teaser } from '@/components/teaser';
+
+const teaser = () => process.env.TEASER_MODE !== '0';
+
+export function generateMetadata(): Metadata {
+  return teaser()
+    ? { title: 'Frithly · One of these companies needs you this week', description: 'Frithly tells you which companies are worth a message this week, who to write to, and what to say. Join the waitlist.' }
+    : {};
+}
+
 import { PLANS } from '@frithly/core/plans';
 
-export default function Landing() {
+export default function Home() {
+  if (teaser()) return <Teaser />;
+  return <Landing />;
+}
+
+function Landing() {
   const s = PLANS.starter, p = PLANS.pro;
   return (
     <div className="lp">

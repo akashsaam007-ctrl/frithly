@@ -29,6 +29,13 @@
       "when": 1795871194480,
       "tag": "0003_workspace_structure",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795973096101,
+      "tag": "0004_waitlist",
+      "breakpoints": true
     }
   ]
 }
