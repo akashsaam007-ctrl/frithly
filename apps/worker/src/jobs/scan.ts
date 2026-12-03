@@ -5,7 +5,7 @@ import {
   DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
-import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, newsByQuery, scanSite, triageSignals } from '@frithly/engine';
+import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, companyNews, scanSite, triageSignals } from '@frithly/engine';
 import { log } from '../lib';
 
 const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
@@ -46,6 +46,7 @@ async function lastSnapshotAt(companyId: string, source: string) {
   return last?.at ?? null;
 }
 
+const CAREFUL_BOARDS = new Set(['adp', 'adp_wfn', 'workday', 'paylocity', 'ukg', 'icims']);
 const daysSince = (d: Date | null) => (d ? (Date.now() - d.getTime()) / 86_400_000 : Infinity);
 
 export async function scanCompany(companyId: string) {
@@ -64,8 +65,11 @@ export async function scanCompany(companyId: string) {
   let jobStack: string[] = [];
   let ats = co.ats;
   if (!ats) { ats = await detectAts(co.domain, co.name !== co.domain ? co.name : undefined); if (ats) patch.ats = ats; }
-  // A board we can't read right now (blocked, down) is unknown, not empty: skip it this scan.
-  const jobs = ats ? await fetchJobs(ats as AtsRef).catch((e) => { log('scan', 'job board unreadable', { company: co.domain, error: String(e) }); return null; }) : null;
+  // Careful platforms (ADP, Workday, Paylocity, UKG, iCIMS) are read at most every 3 days per company.
+  const careful = ats && CAREFUL_BOARDS.has(ats.provider) && daysSince(await lastSnapshotAt(co.id, 'ats_read')) < 3;
+  // A board we can't read right now (blocked, paused, over its limit) is unknown, not empty: skip it this scan.
+  const jobs = ats && !careful ? await fetchJobs(ats as AtsRef).catch((e) => { log('scan', 'job board unreadable', { company: co.domain, error: String(e) }); return null; }) : null;
+  if (ats && jobs) await db.insert(snapshots).values({ companyId: co.id, source: 'ats_read', hash: String(Date.now()), payload: { n: jobs.length } });
   if (ats && jobs) {
     const known = await db.select().from(jobPostings).where(eq(jobPostings.companyId, co.id));
     const byExt = new Map(known.map((k) => [k.extId, k]));
@@ -178,11 +182,15 @@ export async function scanCompany(companyId: string) {
     }
   }
 
-  /* F. News: one boolean query per category. Hacker News launches. */
+  /* F. News: one search per company, at most daily for hot companies and every 3 days otherwise. Hacker News launches. */
   const name = patch.name ?? co.name;
-  for (const q of ['leadership', 'compliance', 'expansion', 'layoff'] as const) {
-    for (const n of (await newsByQuery(name, co.domain, q)).slice(0, 3)) {
-      add(n.subtype, n.title, { eventDate: n.at, fingerprint: `${n.subtype}:news:${sha256(n.url).slice(0, 16)}`, needsTriage: true, meta: { title: n.title, source: n.source }, url: n.url });
+  if (daysSince(await lastSnapshotAt(co.id, 'news_read')) >= (co.tier === 'hot' ? 1 : 3)) {
+    const news = await companyNews(name, co.domain);
+    if (news) {
+      await db.insert(snapshots).values({ companyId: co.id, source: 'news_read', hash: String(Date.now()), payload: { n: news.length } });
+      for (const n of news.slice(0, 8)) {
+        add(n.subtype, n.title, { eventDate: n.at, fingerprint: `${n.subtype}:news:${sha256(n.url).slice(0, 16)}`, needsTriage: true, meta: { title: n.title, source: n.source }, url: n.url });
+      }
     }
   }
   for (const h of (await hnLaunches(name, co.domain)).slice(0, 2)) add('LAUNCH', h.title, { eventDate: h.at, fingerprint: `LAUNCH:${h.url}`, url: h.url });

@@ -49,3 +49,28 @@ export async function newsByQuery(companyName: string, domain: string, query: ke
   });
   return out;
 }
+
+/**
+ * All of a company's recent news in ONE search (instead of one per category), each headline sorted
+ * into leadership, compliance, expansion/funding or layoff afterwards. A quarter of the requests.
+ */
+export async function companyNews(companyName: string, domain: string, days = 45) {
+  const q = encodeURIComponent(`"${companyName}"`);
+  let r = await get(`https://news.google.com/rss/search?q=${q}+when:${days}d&hl=en-US&gl=US&ceid=US:en`, { skipRobots: true });
+  if (!r || r.status >= 400 || !r.text.includes('<rss')) r = await get(`https://www.bing.com/news/search?q=${q}&format=rss`, { skipRobots: true });
+  if (!r || r.status >= 400 || !r.text.includes('<rss')) return null; // couldn't read: not the same as "no news"
+  const $ = cheerio.load(r.text, { xml: true });
+  const since = Date.now() - days * 86_400_000;
+  const out: { title: string; url: string; at: Date; source: string; subtype: Subtype }[] = [];
+  $('item').each((_, el) => {
+    const title = $(el).find('title').text().replace(/\s+-\s+[^-]+$/, '');
+    const at = new Date($(el).find('pubDate').text());
+    if (!(at.getTime() >= since)) return;
+    if (!headlineNames(title, companyName) && !title.toLowerCase().includes(domain.toLowerCase())) return;
+    for (const cat of ['layoff', 'leadership', 'compliance', 'expansion'] as const) {
+      const subtype = classifyNews(title, cat);
+      if (subtype) { out.push({ title, url: $(el).find('link').text(), at, source: $(el).find('source').text(), subtype }); break; }
+    }
+  });
+  return out;
+}

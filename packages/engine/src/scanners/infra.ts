@@ -77,9 +77,9 @@ function depNames(file: string, body: string): string[] {
 export async function githubStack(org: string): Promise<{ tools: string[]; repos: string[] } | null> {
   const headers: Record<string, string> = { accept: 'application/vnd.github+json', 'user-agent': 'FrithlyBot' };
   if (process.env.GITHUB_TOKEN) headers.authorization = `Bearer ${process.env.GITHUB_TOKEN}`;
-  const r = await fetch(`https://api.github.com/orgs/${org}/repos?sort=pushed&per_page=15&type=public`, { headers, signal: AbortSignal.timeout(20000) }).catch(() => null);
-  if (!r || !r.ok) return null;
-  const repos = ((await r.json()) as { name: string; fork: boolean; archived: boolean; default_branch: string }[]).filter((x) => !x.fork && !x.archived).slice(0, 5);
+  const list = await getJson<{ name: string; fork: boolean; archived: boolean; default_branch: string }[]>(`https://api.github.com/orgs/${org}/repos?sort=pushed&per_page=15&type=public`, { headers, timeoutMs: 20000 });
+  if (!Array.isArray(list)) return null;
+  const repos = list.filter((x) => !x.fork && !x.archived).slice(0, 5);
   const tools = new Set<string>();
   for (const repo of repos) {
     for (const f of MANIFESTS) {

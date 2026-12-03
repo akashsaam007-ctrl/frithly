@@ -1,7 +1,7 @@
 import { inflateRawSync, constants as zc } from 'node:zlib';
 import * as cheerio from 'cheerio';
 import { NOT_NEWS } from '@frithly/core/scoring';
-import { get, getJson } from './http';
+import { get, getBytes, getJson } from './http';
 import type { IcpBrief } from './ai';
 
 /**
@@ -34,7 +34,20 @@ export const normName = (n: string) =>
 export interface Headline { title: string; url: string; at: Date; source: string }
 
 /** Google News search across all companies (not scoped to one), Bing News when Google answers nothing. */
+const newsCache = new Map<string, { at: number; items: Headline[] }>();
+
 export async function searchNews(query: string, days = 30): Promise<Headline[]> {
+  // The same trigger search for several customers within 6 hours is asked once.
+  const key = `${query}|${days}`;
+  const hit = newsCache.get(key);
+  if (hit && Date.now() - hit.at < 6 * 3_600_000) return hit.items;
+  const items = await searchNewsFresh(query, days);
+  if (items.length) newsCache.set(key, { at: Date.now(), items });
+  if (newsCache.size > 500) newsCache.delete(newsCache.keys().next().value!);
+  return items;
+}
+
+async function searchNewsFresh(query: string, days: number): Promise<Headline[]> {
   const q = encodeURIComponent(query);
   let r = await get(`https://news.google.com/rss/search?q=${q}+when:${days}d&hl=en-US&gl=US&ceid=US:en`, { skipRobots: true });
   if (!r || r.status >= 400 || !r.text.includes('<rss')) r = await get(`https://www.bing.com/news/search?q=${q}&format=rss`, { skipRobots: true });
@@ -165,8 +178,8 @@ let tranco: { at: number; rank: Map<string, number> } | null = null;
 export async function siteRank(domain: string): Promise<number | null> {
   if (!tranco || Date.now() - tranco.at > 7 * 86_400_000) {
     try {
-      const r = await fetch('https://tranco-list.eu/top-1m.csv.zip', { signal: AbortSignal.timeout(60000) });
-      const buf = Buffer.from(await r.arrayBuffer());
+      const buf = await getBytes('https://tranco-list.eu/top-1m.csv.zip');
+      if (!buf) throw new Error('download failed');
       if (buf.readUInt32LE(0) !== 0x04034b50) throw new Error('not a zip');
       const start = 30 + buf.readUInt16LE(26) + buf.readUInt16LE(28);
       const csv = inflateRawSync(buf.subarray(start), { finishFlush: zc.Z_SYNC_FLUSH }).toString('utf8');
