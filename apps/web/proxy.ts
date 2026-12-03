@@ -20,4 +20,4 @@ export function proxy(req: NextRequest) {
   return NextResponse.redirect(new URL('/', req.url));
 }
 
-export const config = { matcher: ['/((?!_next/|logo.png|favicon|robots.txt).*)'] };
+export const config = { matcher: ['/((?!_next/|landing/|logo.png|favicon|robots.txt).*)'] };

@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="pill" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frithly: prospecting software for B2B teams</title>
+<meta name="description" content="Frithly watches companies that fit your buyer for hiring, funding and tool changes, finds the right person and drafts a first email you approve.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Frithly: prospecting software for B2B teams">
+<meta property="og:description" content="Companies with a reason to talk this week, the person to write to, and a first email you approve.">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.png" type="image/png">
+<meta name="theme-color" content="#f8f8f7">
+<!-- <link rel="canonical" href="https://frithly.com/"> -->
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+:root {
+  --p-bg: #f8f8f7; --p-surface: #ececeb; --p-ink: #1d2327; --p-muted: #626669;
+  --p-accent: #b8336a; --p-accent-ink: #f8f8f7; --p-action: #b8336a; --p-action-ink: #f8f8f7;
+  --p-inv-bg: #1d2327; --p-inv-surface: #2a2f33; --p-inv-ink: #f8f8f7; --p-inv-muted: #9da0a1;
+  --p-inv-accent: #f8f8f7; --p-inv-accent-ink: #1d2327; --p-inv-action: #f8f8f7; --p-inv-action-ink: #1d2327;
+  --font-display: "Instrument Sans", system-ui, sans-serif;
+  --font-text: "Instrument Sans", system-ui, sans-serif;
+  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.028em;
+  --display-tracking-xl: -0.036em;
+  --display-stretch: 96%;
+  --ly-scale: 1.04;
+}
+</style>
+<link rel="stylesheet" href="assets/layout/demo.css">
+<link rel="stylesheet" href="assets/ui/base.css">
+<link rel="stylesheet" href="assets/ui/window/fragment.css">
+<link rel="stylesheet" href="assets/ui/doc/fragment.css">
+<link rel="stylesheet" href="assets/ui/notify/fragment.css">
+<link rel="stylesheet" href="assets/ui/checklist/fragment.css">
+<link rel="stylesheet" href="assets/ui/toggles/fragment.css">
+<link rel="stylesheet" href="assets/diagrams/diagram.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script src="assets/backgrounds/backgrounds.js"></script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/iris-opens/moment.js">
+<style>
+  /* the logo: Frithly's own F, in its own colours */
+  .nav__logo img { width: auto; height: 24px; display: block; }
+  .footer__mark img { width: auto; height: .9em; display: block; }
+  .ly-logo { display: inline-block; height: .78em; width: auto; vertical-align: -.04em; margin-right: .08em; }
+
+  /* hero window: Frithly's Today list beside one company's signal, contact and draft */
+  .hero__window .d-win__body { grid-template-columns: 260px 1fr; min-height: 420px; }
+  .hero__window .d-win__bar b { font-weight: 500; } .hero__window .d-win__bar .sp { flex: 1; }
+  .hero__window .d-chat { padding: 14px 18px; gap: 8px; }
+  .hero__window .d-msg--bot { max-width: 92%; }
+  .hero__window .d-msg small { display: inline; margin: 0 0 0 8px; white-space: nowrap; }
+  .co-list { border-right: 1px solid var(--line); padding: 10px; display: grid; align-content: start; gap: 2px; }
+  .co-list .q { height: 34px; margin-bottom: 6px; border-radius: 9px; background: color-mix(in oklab, var(--ink) 5%, transparent); display: flex; align-items: center; padding: 0 10px; color: var(--muted); font-size: 13px; }
+  .co-list .t { display: grid; grid-template-columns: 30px 1fr auto; gap: 1px 10px; padding: 9px 8px; border-radius: 9px; font-size: 13px; text-align: left; }
+  .co-list .t.is-on { background: color-mix(in oklab, var(--ink) 6%, transparent); }
+  .co-list .t i { grid-row: 1 / span 2; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; font: 600 12px/1 var(--font-text); font-style: normal; color: #1d2327; }
+  .co-list .t b { font-weight: 500; } .co-list .t time { color: var(--muted); font-size: 12px; }
+  .co-list .t span { grid-column: 2 / -1; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .convo { display: grid; min-width: 0; align-content: start; text-align: left; }
+  .acts { display: flex; gap: 8px; } .acts span { height: 30px; padding: 0 12px; border-radius: 99px; display: inline-flex; align-items: center; font-size: 13px; font-weight: 500; background: var(--ink); color: var(--bg); }
+  .acts span:first-child { background: var(--action); color: var(--action-ink); }
+  .acts span + span { background: color-mix(in oklab, var(--ink) 8%, transparent); color: var(--ink); }
+  @media (max-width: 639px) {
+    .hero__window .d-win__body { grid-template-columns: 1fr; } .co-list { display: none; }
+    .hero__window .d-chat { font-size: 13px; padding: 12px 14px; }
+    .hero__window .d-msg small, .hero__window .d-tool, .hero__window .d-win__bar .sp ~ span { display: none; }
+  }
+
+  /* app-frame (sections-library.md, the whole recipe) */
+  .app.ui { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); margin-top: var(--s-7); background: var(--u-bg); border: 1px solid var(--u-border); border-radius: var(--u-r); box-shadow: var(--u-shadow); }
+  .app > .app__pane { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+  .app > .app__pane + .app__pane { border-left: 1px solid var(--u-line); }
+  .app > .app__pane > .ui-panel { width: 100%; border: 0; border-radius: 0; box-shadow: none; }
+  .app > .app__pane::after { content: ""; position: absolute; inset: auto 0 0 0; height: 64px; background: linear-gradient(transparent, var(--u-bg)); pointer-events: none; }
+  .app .ui-doc { width: 100%; height: 100%; padding: 32px 248px 0 32px; }
+  .app .ui-doc__note { right: 24px; top: 32px; }
+  @media (max-width: 1279px) { .app .ui-doc { padding-right: 32px; } .app .ui-doc__note { display: none; } }
+  @media (min-width: 1024px) and (max-width: 1279px) { .app.ui { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+  @media (max-width: 1023px) {
+    .app.ui { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+    .app > .app__pane--list { max-height: 252px; }
+    .app > .app__pane--list::after { display: none; }
+    .app .ui-win__side { display: none; }
+    .app .ui-win__body { grid-template-columns: minmax(0, 1fr); }
+    .app > .app__pane + .app__pane { border-left: 0; border-top: 1px solid var(--u-line); }
+  }
+  @media (max-width: 639px) {
+    .app.ui { grid-template-rows: minmax(0, 1fr); }
+    .app > .app__pane--list { display: none; }
+    .app > .app__pane + .app__pane { border-top: 0; }
+  }
+
+  /* feature cards */
+  #features .panel { --p-h: 300px; }
+  .works-with img { display: inline-block; vertical-align: -4px; margin-inline: 2px 4px; }
+  @media (min-width: 1024px) { #connect .frame { aspect-ratio: 1 / 1; } }
+  @media (max-width: 639px) { #features .panel { --p-h: 275px; } #features .card--signals { display: none; } }
+  .hero--centred .hero__lead { color: var(--ink); }
+  /* pricing: two screens on a tablet; on a phone the who-for line goes so three plans fit two screens */
+  @media (min-width: 640px) and (max-width: 1023px) { #pricing { --h: 2 } }
+  @media (max-width: 639px) { #pricing .card--plan > h3 + p { display: none; } }
+</style>
+</head>
+<body>
+<!-- type: software
+     deal: hero centred, nav nav-centre (dealt nav-cards; no photographs, so re-dealt), close close-type, footer footer-dark,
+           rhythm dark-band, buttons pill, mark: the client's own logo; palette: brand from the logo's rose (start.mjs brand),
+           type instrument; lit ground sand; grounds none used (hero bg-field dropped: it turns the hero button ink, a second primary look; faq bg-dusk dropped: its 88svh sizing and melt broke the screen grid at 820 and 390); effect gradient-mesh in the hero window;
+           card grounds painterly-landscape
+     moments: iris-opens on #connect (the dark band) -->
+<header class="nav nav--centre">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top"><img src="logo.png" alt="" width="20" height="24">Frithly</a>
+    <nav class="nav__links" aria-label="Main">
+      <div class="nav__item">
+        <a class="nav__link" href="#product">Product <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+        <div class="nav__menu">
+          <div class="wrap grid">
+            <div class="menu-col span-3">
+              <p class="t-label">Each morning</p>
+              <a href="#product">Today’s list<span>Companies with a reason now</span></a>
+              <a href="#features">Signals<span>Hiring, funding, tool changes</span></a>
+              <a href="#features">Drafts<span>A first email to approve</span></a>
+            </div>
+            <div class="menu-col span-3">
+              <p class="t-label">Sending</p>
+              <a href="#connect">Mailboxes<span>Google, Outlook or SMTP</span></a>
+              <a href="#connect">Exports<span>Companies and people as CSV</span></a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="nav__item"><a class="nav__link" href="#features">Features</a></div>
+      <div class="nav__item"><a class="nav__link" href="#pricing">Pricing</a></div>
+      <div class="nav__item"><a class="nav__link" href="#faq">Questions</a></div>
+    </nav>
+    <div class="nav__actions">
+      <a class="nav__link" href="/login">Sign in</a>
+      <a class="btn btn--primary" href="/login">Start a free trial</a>
+    </div>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
+      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero hero--centred" data-enter aria-labelledby="hero-h">
+    <div class="wrap"><div class="hero-text">
+      <div class="hero__c">
+        <a class="pill" href="#pricing"><span>Free for 14 days</span><span class="muted">100 companies, no card needed</span></a>
+        <h1 id="hero-h" aria-label="Prospecting software for B2B teams"><img class="ly-logo" src="logo.png" alt=""> Prospecting software for B2B teams</h1>
+        <p class="hero__lead">Frithly watches companies that fit your buyer for hiring, funding and tool changes, finds the right person and drafts a first email you approve.</p>
+        <div class="btn-row"><a class="btn btn--primary" href="/login">Start a free trial</a><a class="btn btn--secondary" href="#pricing">See the plans</a></div>
+      </div>
+      <div class="hero__window" data-fx="gradient-mesh" data-fx-seed="7" data-fx-palette='{"bg":"#f7e6da","surface":"#f6d7e7","ink":"#1d2327","muted":"#626669","accent":"#f2a7c9"}' data-fx-params='{"speed":0.04,"tint":0.7,"calm":0.5,"calmX":0.5,"calmY":0.3}' role="img" aria-label="Frithly showing a logistics company that just posted a Head of Revenue Operations role, the VP of Sales to write to, and a drafted first email waiting for approval">
+        <div class="ly-piece d-win" aria-hidden="true">
+          <div class="d-win__bar"><span class="d-win__dots"><i></i><i></i><i></i></span><span><b>Today</b> · 10 new companies</span><span class="sp"></span><span>Thursday</span></div>
+          <div class="d-win__body">
+            <div class="co-list">
+              <div class="q">Search companies</div>
+              <div class="t is-on"><i style="background:#ffd0b0">HF</i><b>Halvard Freight</b><time>2h</time><span>New role: Head of Revenue Ops</span></div>
+              <div class="t"><i style="background:#f4c4e4">CV</i><b>Corvel Health</b><time>5h</time><span>Raised a Series A</span></div>
+              <div class="t"><i style="background:#cfe3dd">BM</i><b>Brightmoor</b><time>1d</time><span>Moved support to Intercom</span></div>
+            </div>
+            <div class="convo">
+              <div class="d-chat" data-ly-steps="900">
+                <div class="d-msg d-msg--me">Job post: “we are moving our pipeline off spreadsheets this quarter”<small>3 days ago</small></div>
+                <div class="d-tool" data-step>Found Marta Lindqvist, VP Sales · email checked</div>
+                <div class="d-msg d-msg--bot" data-step>Hi Marta, saw the new RevOps role and the note about leaving spreadsheets behind. We help freight teams keep one pipeline in one place. Worth a short call next week?<small>Draft</small></div>
+                <div class="acts" data-step><span>Approve</span><span>Edit</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="section" id="product" aria-labelledby="product-h">
+    <div class="wrap">
+      <div class="grid">
+        <h2 class="span-5" id="product-h">Frithly’s weekly list, each company with its reason</h2>
+        <p class="span-6 start-7">Every row fits your buyer and just did something: opened a role, raised a round, changed a tool. Open one to read the evidence, the person to write to and the draft. <a class="link" href="#features">See what it checks</a></p>
+      </div>
+      <div class="ui app fill" role="img" aria-label="Frithly's list of companies this week beside the open company's signal, with the job post line that triggered it" data-ui-pause-host>
+        <div class="app__pane app__pane--list">
+          <div class="ui ui-panel ui-win" data-ui="window" data-open="New" data-work="Reading" data-done="Ready">
+            <div class="ui-win__bar">
+              <span class="ui-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="ui-win__crumb">Frithly <i>/</i> <b>This week</b></span>
+              <span class="ui-spacer"></span>
+              <span class="ui-win__search" aria-hidden="true"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg><span class="ui-win__ph">Search</span><span class="ui-kbd">/</span></span>
+            </div>
+            <div class="ui-win__body">
+              <nav class="ui-win__side" aria-hidden="true">
+                <span class="ui-win__nav is-on"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 9h3l1 1.5h3l1-1.5h3"/><path d="M2.5 9 4 3.5h8L13.5 9v3.5h-11z"/></svg>Today<em>10</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>To approve<em>4</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="M2.5 4.5h11v8h-11z"/><path d="m2.5 5 5.5 4 5.5-4"/></svg>Sent<em>31</em></span>
+                <span class="ui-win__nav"><svg class="ui-icon" viewBox="0 0 16 16"><path d="m3.5 8.4 2.8 2.8 6.2-6.4"/></svg>Replied</span>
+                <span class="ui-win__label">Signals</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Hiring</span>
+                <span class="ui-win__nav"><span class="ui-win__hash">#</span>Funding</span>
+              </nav>
+              <div class="ui-win__main">
+                <div class="ui-win__cols" aria-hidden="true"><span>Company</span><span>Signal</span><span>Status</span><span>Age</span></div>
+                <ul class="ui-win__rows">
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">HF</span><span class="ui-win__who">Halvard Freight</span><span class="ui-win__sub">Head of Revenue Ops role</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">2h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">CV</span><span class="ui-win__who">Corvel Health</span><span class="ui-win__sub">Series A, 14 open roles</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">5h</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">BM</span><span class="ui-win__who">Brightmoor</span><span class="ui-win__sub">Moved support to Intercom</span><span class="ui-win__st" data-st>New</span><span class="ui-win__age">1d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">TQ</span><span class="ui-win__who">Tessel Quay</span><span class="ui-win__sub">New VP Marketing</span><span class="ui-win__st is-you" data-st>To approve</span><span class="ui-win__age">1d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">OR</span><span class="ui-win__who">Orrin Labs</span><span class="ui-win__sub">Opened a Berlin office</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">2d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="3">PK</span><span class="ui-win__who">Pelkam Tools</span><span class="ui-win__sub">First sales hire in the UK</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">2d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="1">WS</span><span class="ui-win__who">Westrand Supply</span><span class="ui-win__sub">Job post names Salesforce</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">3d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="4">NA</span><span class="ui-win__who">Nauvia</span><span class="ui-win__sub">Launched a pricing page</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">3d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="2">GL</span><span class="ui-win__who">Grenlow</span><span class="ui-win__sub">SOC 2 page went live</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">4d</span></li>
+                  <li class="ui-win__row" data-row><span class="ui-avatar" data-tone="5">AM</span><span class="ui-win__who">Ambry Retail</span><span class="ui-win__sub">Hiring 3 SDRs</span><span class="ui-win__st is-done" data-st>Ready</span><span class="ui-win__age">4d</span></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="app__pane app__pane--open" data-ui-loop>
+          <div class="ui ui-doc" data-ui="doc">
+            <article class="ui-doc__page">
+              <div class="ui-doc__label">Halvard Freight · logistics · 120 people · Gothenburg</div>
+              <div class="ui-doc__title">Head of Revenue Operations (new role)</div>
+              <div class="ui-doc__text">We are a freight forwarder growing across the Nordics. This person will own our sales process and <mark class="ui-doc__mark is-on">move our pipeline off spreadsheets</mark> this quarter.</div>
+              <div class="ui-doc__text">You will report to <mark class="ui-doc__mark" data-kind="Person" data-msg="Marta Lindqvist, VP Sales. Email checked." data-where="Team page and LinkedIn">our VP of Sales</mark> and work with a team of eight account managers.</div>
+              <div class="ui-doc__text">Experience with a modern CRM and with cleaning up an old one is a strong plus.</div>
+              <div class="ui-doc__text">Posted three days ago on the company’s careers page. First time this role has been advertised.</div>
+              <div class="ui-doc__text">Fits your buyer: logistics, 50 to 500 people, Nordics, sales team of five or more.</div>
+              <div class="ui-doc__text">Draft ready for your approval. Nothing is sent until you say so.</div>
+            </article>
+            <aside class="ui-doc__note ui-panel is-on" aria-live="polite">
+              <div class="ui-doc__kind"><span class="ui-doc__dot"></span><span data-doc-kind>Signal</span></div>
+              <div class="ui-doc__msg" data-doc-msg>Hiring for the process your product fixes.</div>
+              <div class="ui-doc__where" data-doc-where>Careers page, 3 days ago</div>
+            </aside>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="features" aria-labelledby="features-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="section-head">
+          <h2 id="features-h">What Frithly does each morning. <span class="muted">All of it before you log in.</span></h2>
+        </div>
+        <div class="grid">
+          <article class="card card--row card--open span-6">
+            <h3>Spots companies that just changed</h3>
+            <p>New roles, fresh funding, a tool added or dropped, a new office. Each one lands with the line that proves it.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="21" data-fx-params='{"drift":0}'>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:calc(100% - 214px);--ay-sm:calc(100% - 200px)" data-ui-loop>
+                <div class="ui ui-notify" data-ui="notify">
+                  <ul class="ui-notify__list" data-notify-list>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="1">HF</span><span class="ui-note__text"><span class="ui-note__title">Halvard Freight is hiring<time>now</time></span><span class="ui-note__body">Head of Revenue Operations, a new role</span></span><span class="ui-btn ui-btn--sm ui-note__btn">Open</span></li>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="3">CV</span><span class="ui-note__text"><span class="ui-note__title">Corvel Health raised a Series A<time>5h</time></span><span class="ui-note__body">14 roles opened the same week</span></span></li>
+                    <li class="ui-note"><span class="ui-avatar ui-note__av" data-tone="4">BM</span><span class="ui-note__text"><span class="ui-note__title">Brightmoor changed tools<time>1d</time></span><span class="ui-note__body">Support moved from Zendesk to Intercom</span></span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+          <article class="card card--row card--open span-6">
+            <h3>Checks each company and person</h3>
+            <p>A company reaches your list only if it fits the buyer you described. The contact’s email is checked before you see it.</p>
+            <div class="panel" data-fx="painterly-landscape" data-fx-seed="34" data-fx-params='{"drift":0}'>
+              <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:340px;--ax:max(24px, 50% - 170px);--ay:calc(100% - 180px);--ay-sm:calc(100% - 180px)">
+                <div class="ui ui-panel ui-checks" data-ui="checklist">
+                  <div class="ui-checks__head"><div class="ui-title">Halvard Freight</div><span class="ui-spacer"></span><div class="ui-meta" data-checks-count>4 of 5</div></div>
+                  <div class="ui-checks__bar"><i data-checks-bar style="--k:0.8"></i></div>
+                  <ul class="ui-checks__list">
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Fits your buyer: logistics, Nordics</span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Signal seen on the careers page</span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">VP Sales found</span></li>
+                    <li class="ui-check is-done"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Email address checked</span></li>
+                    <li class="ui-check"><span class="ui-check__box"><svg viewBox="0 0 16 16"><path d="m4.5 8.2 2.3 2.3 4.7-5"/></svg></span><span class="ui-check__label">Draft approved by you</span></li>
+                  </ul>
+                </div>
+              </div></div>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="grid">
+        <article class="card card--row card--open span-6">
+          <h3>Sends only the emails you approve</h3>
+          <p>Every first email waits for your yes. Follow-ups stop on their own the moment someone replies.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="47" data-fx-params='{"drift":0}'>
+            <div class="stage stage--fade-b"><div class="at-rise fit" style="--fit-max:380px;--ax:max(24px, 50% - 190px);--ay:calc(100% - 220px);--ay-sm:calc(100% - 180px)">
+              <div class="ui ui-panel ui-toggles" data-ui="toggles">
+                <div class="ui-head">
+                  <svg class="ui-icon ui-toggles__ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 13 4v3.6c0 3-2.1 5.4-5 6.6-2.9-1.2-5-3.6-5-6.6V4z"/><path d="m5.8 8 1.6 1.6 3-3.2"/></svg>
+                  <div class="ui-title">Sending rules</div><span class="ui-spacer"></span><div class="ui-meta" data-tg-count>3 of 4 on</div>
+                </div>
+                <ul class="ui-toggles__list">
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Wait for my approval</span><span class="ui-tg__sub">On every first email</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Wait for my approval"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Stop follow-ups on a reply</span><span class="ui-tg__sub">Any reply, from anyone at the company</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Stop follow-ups on a reply"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Send on weekends</span><span class="ui-tg__sub">Off: Monday to Friday only</span></span><button class="ui-switch" type="button" role="switch" aria-checked="false" aria-label="Send on weekends"><i></i></button></li>
+                  <li class="ui-tg"><span class="ui-tg__text"><span class="ui-tg__label">Skip companies I passed on</span><span class="ui-tg__sub">They never come back</span></span><button class="ui-switch is-on" type="button" role="switch" aria-checked="true" aria-label="Skip companies I passed on"><i></i></button></li>
+                </ul>
+              </div>
+            </div></div>
+          </div>
+        </article>
+        <article class="card card--row card--open span-6 card--signals">
+          <h3>Watches the companies you choose</h3>
+          <p>Pick the moments that matter to your offer. Frithly reads job posts, funding news and company sites for them.</p>
+          <div class="panel" data-fx="painterly-landscape" data-fx-seed="58" data-fx-params='{"drift":0}'>
+            <div class="dg" data-diagram><script type="application/json">{"layout": "lanes", "alt": "Your buyer goes to Frithly, which reads job posts, funding news and company sites for the signals you picked.", "input": {"label": "Buyer", "icon": "ui:users", "sub": "Logistics, Nordics"}, "core": {"label": "Frithly", "icon": "text:F"}, "lanes": [{"label": "Job posts", "icon": "ui:briefcase", "done": true, "sub": "New roles, tools named"}, {"label": "Funding news", "icon": "ui:banknote", "done": true, "sub": "Rounds, new regions"}, {"label": "Company sites", "icon": "ui:globe", "done": true, "sub": "Pricing, security pages"}]}</script></div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="pricing" style="--hm: 2" aria-labelledby="pricing-h">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="pricing-h">Plans and prices. <span class="muted">Each starts with 14 days free: 100 companies, no card.</span></h2>
+      </div>
+      <div class="grid">
+        <article class="card card--plan span-4 m-nolift">
+          <h3>Starter</h3>
+          <p>For one person doing their own prospecting.</p>
+          <p class="price"><span class="t-stat">$49</span><span class="muted">/ month</span></p>
+          <p class="t-small muted">$39 for your first month, or $490 a year</p>
+          <a class="btn btn--secondary" href="/login">Start a free trial</a>
+          <ul class="checks">
+            <li>300 new companies a month</li>
+            <li>2 mailboxes</li>
+            <li>2,500 lookup credits</li>
+            <li>1 seat</li>
+            <li>Drafts you approve before sending</li>
+          </ul>
+        </article>
+        <article class="card card--plan span-4 is-featured m-nolift">
+          <h3>Pro</h3>
+          <p>For a small sales team sharing one list.</p>
+          <p class="price"><span class="t-stat">$149</span><span class="muted">/ month</span></p>
+          <p class="t-small muted">$119 for your first month, or $1,490 a year</p>
+          <a class="btn btn--primary" href="/login">Start a free trial</a>
+          <ul class="checks">
+            <li>750 new companies a month</li>
+            <li>4 mailboxes</li>
+            <li>7,500 lookup credits</li>
+            <li>3 seats</li>
+            <li>Phone numbers and LinkedIn as add-ons</li>
+          </ul>
+        </article>
+        <article class="card card--plan span-4 m-nolift">
+          <h3>Agency</h3>
+          <p>For agencies prospecting for several clients.</p>
+          <p class="price"><span class="t-stat">Custom</span></p>
+          <p class="t-small muted">Priced on volume</p>
+          <a class="btn btn--secondary" href="mailto:hello@frithly.com">Email us</a>
+          <ul class="checks">
+            <li>1,800 new companies a month</li>
+            <li>10 mailboxes</li>
+            <li>25,000 lookup credits</li>
+            <li>10 seats</li>
+            <li>A workspace per client, coming soon</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-inverse" id="connect" aria-labelledby="connect-h" data-moment="iris-opens" data-moment-opts='{"from": "base"}'>
+    <div class="wrap">
+      <div class="grid">
+        <div class="span-5 stack-5">
+          <h2 id="connect-h">Sends from your own mailbox</h2>
+          <p class="t-lead">Connect Google Workspace, Outlook or any mailbox with SMTP. Emails go out from your address, and replies come back into Frithly.</p>
+          <ul class="checks">
+            <li>Up to 10 mailboxes, depending on your plan</li>
+            <li>Companies and people export as CSV at any time</li>
+            <li>HubSpot, Pipedrive and Salesforce are coming</li>
+          </ul>
+          <a class="link" href="#pricing">Compare mailboxes by plan</a>
+        </div>
+        <div class="frame frame--split fill span-6 start-7" data-visual>
+          <div class="dg" data-diagram><script type="application/json">{"layout": "hub", "alt": "Frithly sends through Gmail, Outlook or any SMTP mailbox and exports to CSV, with Salesforce coming.", "center": {"label": "Frithly", "icon": "text:F"}, "spokes": [{"label": "Gmail", "icon": "gmail"}, {"label": "Outlook", "icon": "file:file-type-outlook"}, {"label": "SMTP mailbox", "icon": "ui:server"}, {"label": "CSV export", "icon": "ui:file-spreadsheet"}, {"label": "Salesforce, soon", "icon": "logos:salesforce"}]}</script></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <div class="grid grid--top">
+        <div class="span-5 stack-4">
+          <h2 id="faq-h">Questions</h2>
+          <p class="muted">The ones people ask before the trial.</p>
+          <a class="link" href="mailto:hello@frithly.com">Email us another</a>
+        </div>
+        <div class="faq span-6 start-7">
+          <div class="faq__item"><h3>Do I need a card for the 14-day trial?</h3><p>No. The trial runs 14 days with 100 companies. We ask for a card only when you pick a plan.</p></div>
+          <div class="faq__item"><h3>Will Frithly email anyone without me?</h3><p>No. Every first email waits for your approval, and follow-ups stop when someone replies.</p></div>
+          <div class="faq__item"><h3>Can Frithly promise meetings?</h3><p>No. Frithly finds companies with a reason to talk and gives you a draft to start from. Whether they answer depends on your offer and your words.</p></div>
+          <div class="faq__item"><h3>Which mailboxes work with Frithly?</h3><p class="works-with"><img class="ic" data-icon="gmail" src="assets/icons/gmail.svg" alt="" width="20" height="20"> Google Workspace, <img class="ic" data-icon="file:file-type-outlook" src="assets/icons/outlook.svg" alt="" width="20" height="20"> Outlook, and any mailbox that sends over SMTP. Emails go out from your own address.</p></div>
+          <div class="faq__item"><h3>What counts toward my plan each month?</h3><p>Each new company added to your list counts once, whatever you do with it.</p></div>
+          <div class="faq__item"><h3>Can I take my data out of Frithly?</h3><p>Yes. Export your companies and people as CSV whenever you like.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer closing footer--dark ground-inverse" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="closing__cta close--type">
+      <div class="section-head">
+        <h2 id="close-h">See this week’s companies</h2>
+        <p class="t-small muted">Free for 14 days, 100 companies, no card needed.</p>
+      </div>
+      <a class="btn btn--primary btn--xl btn--wide" href="/login">Start a free trial<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+    </div>
+    <div class="closing__links">
+      <div class="grid">
+        <div class="span-4 stack-4">
+          <a class="footer__mark" href="#top"><img src="logo.png" alt="" width="20" height="24">Frithly</a>
+        </div>
+        <div class="span-2 footer__col"><h3>Product</h3><ul><li><a href="#product">Today’s list</a></li><li><a href="#features">Features</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Sending</h3><ul><li><a href="#connect">Mailboxes</a></li><li><a href="#connect">Exports</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Plans</h3><ul><li><a href="#pricing">Pricing</a></li><li><a href="#faq">Questions</a></li></ul></div>
+        <div class="span-2 footer__col"><h3>Account</h3><ul><li><a href="/login">Sign in</a></li><li><a href="mailto:hello@frithly.com">Contact</a></li></ul></div>
+      </div>
+      <div class="footer__legal">
+        <span>&copy; 2026 Frithly &nbsp; <a href="/privacy">Privacy</a> &nbsp; <a href="/terms">Terms</a></span>
+        <div class="socials"></div>
+        <span>Product names and logos are trademarks of their owners</span>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script type="module" src="assets/diagrams/mount.js"></script>
+</body>
+</html>

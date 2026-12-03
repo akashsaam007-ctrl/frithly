@@ -10,3 +10,7 @@ coverage
 *.tsbuildinfo
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+# landing design workspace: the kit copy, screenshots and checker state are rebuilt locally
+design/landing/assets/
+design/landing/shots/
+design/landing/.taste-skill/
