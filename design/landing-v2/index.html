@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frithly: find the B2B companies that need you this week</title>
+<meta name="description" content="Frithly reads job posts, funding news and company sites for buying signals, finds the person to write to and drafts the first email. Approve each one, or let it run.">
+<meta property="og:title" content="Frithly: the reason to write, not just a list">
+<meta property="og:description" content="Companies with a reason to talk this week, the person to write to, and a first email. 14 days free, no card.">
+<meta property="og:image" content="/landing/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/landing/logo.png">
+<meta name="theme-color" content="#f6f5f2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #f6f5f2;
+  --paper-2: #ecebe6;
+  --ink: #15171a;
+  --ink-2: #3b3f45;
+  --mute: #6b6f75;
+  --rule: rgb(21 23 26 / .12);
+  --night: #121417;
+  --night-2: #1c1f23;
+  --peach: #ffb27d;
+  --pink: #f59ad0;
+  --mark: linear-gradient(100deg, rgb(255 178 125 / .85), rgb(245 154 208 / .85));
+  --ok: #2f7d5b;
+  --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --serif: "Newsreader", Georgia, serif;
+  --wrap: min(1240px, 100% - 48px);
+  --r: 14px;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 17px/1.6 var(--display); font-optical-sizing: auto; -webkit-font-smoothing: antialiased; }
+img { display: block; max-width: 100%; }
+a { color: inherit; }
+.wrap { width: var(--wrap); margin-inline: auto; }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--ink); color: var(--paper); padding: 10px 14px; border-radius: 8px; z-index: 50; }
+.skip:focus { left: 12px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+
+/* the highlighter: Frithly's one colour, a marker stroke over the words that matter */
+.hl { background-image: var(--mark); background-repeat: no-repeat; background-size: 100% 78%; background-position: 0 70%; padding: 0 .12em; margin: 0 -.06em; border-radius: .18em .3em .22em .34em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.hl--draw { background-size: 0% 78%; transition: background-size 900ms cubic-bezier(.65,0,.25,1); }
+.hl--draw.is-on { background-size: 100% 78%; }
+@media (prefers-reduced-motion: reduce) { .hl--draw { transition: none; background-size: 100% 78%; } }
+
+/* buttons */
+.btn { --h: 48px; display: inline-flex; align-items: center; gap: 10px; height: var(--h); padding: 0 22px; border-radius: 999px; font: 600 16px/1 var(--display); text-decoration: none; border: 0; cursor: pointer; position: relative; isolation: isolate; overflow: hidden; transition: transform 160ms ease-out; white-space: nowrap; }
+.btn:active { transform: scale(.97); }
+.btn--ink { background: var(--ink); color: var(--paper); }
+.btn--ink::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform: translateX(-101%); transition: transform 280ms cubic-bezier(.65,0,.25,1); }
+.btn--ink:hover { color: var(--ink); }
+.btn--ink:hover::before { transform: none; }
+.btn--line { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.btn--line:hover { background: rgb(21 23 26 / .05); }
+.btn svg { width: 14px; height: 14px; transition: transform 200ms ease-out; }
+.btn:hover svg { transform: translateX(3px); }
+.on-night .btn--ink { background: var(--paper); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .btn, .btn::before, .btn svg { transition: none; } }
+
+/* nav */
+.nav { position: sticky; top: 0; z-index: 20; background: rgb(246 245 242 / .92); border-bottom: 1px solid var(--rule); backdrop-filter: saturate(1.2) blur(8px); }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 68px; }
+.logo { display: flex; align-items: center; gap: 9px; font: 700 21px/1 var(--display); letter-spacing: -.02em; text-decoration: none; }
+.logo img { height: 24px; width: auto; }
+.nav__links { display: flex; gap: 26px; margin-left: 12px; }
+.nav__links a { text-decoration: none; font-size: 15px; font-weight: 500; color: var(--ink-2); }
+.nav__links a:hover { color: var(--ink); }
+.nav__sp { flex: 1; }
+.nav__in { font-size: 15px; font-weight: 500; text-decoration: none; }
+.nav .btn { --h: 40px; font-size: 15px; padding: 0 18px; }
+@media (max-width: 860px) { .nav__links, .nav__in { display: none; } .nav .wrap { gap: 12px; } }
+
+/* hero */
+.hero { padding: 56px 0 72px; }
+.hero__grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; align-items: start; }
+.found { margin: 0; }
+.found__q { margin: 0; font: 400 clamp(34px, 4.6vw, 62px)/1.12 var(--serif); letter-spacing: -.015em; text-wrap: balance; min-height: 3.4em; }
+.found__q .q { color: var(--ink); }
+.found__src { margin-top: 18px; display: flex; align-items: center; gap: 10px; font: italic 400 16px/1.4 var(--serif); color: var(--mute); }
+.found__src i { width: 28px; height: 1px; background: var(--mute); display: inline-block; }
+.hero h1 { margin: 44px 0 0; font: 700 clamp(40px, 5.4vw, 76px)/.98 var(--display); font-stretch: 85%; letter-spacing: -.035em; text-wrap: balance; }
+.hero__lead { margin: 22px 0 0; max-width: 34em; font-size: 19px; line-height: 1.55; color: var(--ink-2); }
+.hero__cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.hero__note { margin: 14px 0 0; font-size: 14px; color: var(--mute); }
+.dots { display: flex; gap: 8px; margin-top: 26px; }
+.dots button { width: 26px; height: 26px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; }
+.dots button::after { content: ""; width: 26px; height: 4px; border-radius: 4px; background: var(--rule); transition: background 200ms; }
+.dots button[aria-current="true"]::after { background: var(--ink); }
+
+/* Frithly's read: the card beside the sentence */
+.read { position: sticky; top: 96px; background: #fff; border-radius: 20px; box-shadow: 0 1px 0 var(--rule), 0 24px 48px -28px rgb(21 23 26 / .35), 0 0 0 1px var(--rule); padding: 22px; }
+.read__top { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.read__top img { height: 16px; width: auto; }
+.read__top span:last-child { margin-left: auto; font-weight: 500; }
+.read__co { margin-top: 16px; display: flex; gap: 12px; align-items: center; }
+.read__av { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: #ffe3cf; }
+.read__co b { display: block; font-size: 18px; letter-spacing: -.01em; }
+.read__co small { color: var(--mute); font-size: 14px; }
+.read__rows { margin-top: 18px; display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.read__row { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 15px; line-height: 1.45; }
+.read__row dt { color: var(--mute); font-size: 13px; font-weight: 600; padding-top: 2px; }
+.read__row dd { margin: 0; }
+.ok { color: var(--ok); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.read__draft { margin-top: 14px; padding: 14px 16px; background: var(--paper); border-radius: 12px; font: 400 16px/1.5 var(--serif); color: var(--ink); }
+.read__acts { margin-top: 14px; display: flex; gap: 8px; }
+.read__acts span { height: 36px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; }
+.read__acts span:first-child { background: var(--ink); color: #fff; }
+.read__acts span + span { box-shadow: inset 0 0 0 1px var(--rule); }
+.swap { transition: opacity 260ms ease, transform 260ms ease; }
+.is-swapping .swap { opacity: 0; transform: translateY(6px); }
+@media (prefers-reduced-motion: reduce) { .swap { transition: none; } }
+@media (max-width: 960px) { .hero__grid { grid-template-columns: 1fr; gap: 40px; } .read { position: static; } .found__q { min-height: 0; } }
+
+/* sections */
+.sec { padding: 120px 0; }
+.sec__head { max-width: 760px; }
+.kicker { font: italic 400 18px/1.4 var(--serif); color: var(--mute); margin: 0 0 14px; }
+.sec h2 { margin: 0; font: 700 clamp(34px, 4.4vw, 60px)/1.02 var(--display); font-stretch: 88%; letter-spacing: -.03em; text-wrap: balance; }
+.sec__lead { margin: 20px 0 0; max-width: 36em; font-size: 19px; color: var(--ink-2); }
+@media (max-width: 640px) { .sec { padding: 80px 0; } }
+
+/* the contrast: a database row vs a Frithly row */
+.on-night { background: var(--night); color: #f2f1ed; }
+.on-night .kicker, .on-night .sec__lead { color: #a7aab0; }
+.versus { margin-top: 64px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.vs { border-radius: 20px; padding: 28px; }
+.vs h3 { margin: 0 0 20px; font-size: 15px; font-weight: 600; letter-spacing: 0; color: #a7aab0; }
+.vs--db { background: var(--night-2); }
+.vs--fr { background: #f6f5f2; color: var(--ink); }
+.vs--fr h3 { color: var(--mute); }
+.db-row { display: grid; grid-template-columns: 1.1fr 1fr 1.3fr; gap: 12px; padding: 12px 0; border-top: 1px solid rgb(255 255 255 / .08); font-size: 14px; color: #c9cbcf; white-space: nowrap; overflow: hidden; }
+.db-row span { overflow: hidden; text-overflow: ellipsis; }
+.db-row:nth-child(n+6) { opacity: .5; } .db-row:nth-child(n+8) { opacity: .25; }
+.db-more { margin-top: 14px; font: italic 400 16px/1.4 var(--serif); color: #8d9096; }
+.fr-item { padding: 16px 0; border-top: 1px solid var(--rule); }
+.fr-item:first-of-type { border-top: 0; padding-top: 0; }
+.fr-item b { font-size: 16px; }
+.fr-item p { margin: 6px 0 0; font: 400 17px/1.45 var(--serif); }
+.fr-item small { display: block; margin-top: 6px; color: var(--mute); font-size: 13px; }
+@media (max-width: 860px) { .versus { grid-template-columns: 1fr; } }
+
+/* the self-filling list */
+.fill { margin-top: 64px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; }
+.brief { background: #fff; border-radius: 20px; padding: 26px; box-shadow: 0 0 0 1px var(--rule); }
+.brief p { margin: 0; font: 400 21px/1.5 var(--serif); }
+.brief .chip { display: inline-block; padding: 0 8px; border-radius: 8px; background: var(--paper-2); font-family: var(--display); font-size: 16px; font-weight: 600; line-height: 1.7; }
+.brief small { display: block; margin-top: 16px; color: var(--mute); font-size: 14px; }
+.steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
+.steps li { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 16px; padding: 22px 0; border-top: 1px solid var(--rule); }
+.steps li:last-child { border-bottom: 1px solid var(--rule); }
+.steps li::before { content: counter(s); width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.steps b { display: block; font-size: 20px; letter-spacing: -.01em; }
+.steps span { display: block; margin-top: 4px; color: var(--ink-2); }
+@media (max-width: 860px) { .fill { grid-template-columns: 1fr; } }
+
+/* control or autopilot */
+.modes { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; }
+.switch { display: inline-grid; grid-template-columns: 1fr 1fr; padding: 5px; border-radius: 999px; background: var(--paper-2); position: relative; }
+.switch button { position: relative; z-index: 1; height: 48px; padding: 0 26px; border: 0; background: none; border-radius: 999px; font: 600 16px/1 var(--display); color: var(--ink-2); cursor: pointer; }
+.switch button[aria-pressed="true"] { color: var(--ink); }
+.switch i { position: absolute; z-index: 0; top: 5px; bottom: 5px; left: 5px; width: calc(50% - 5px); border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgb(21 23 26 / .12), 0 0 0 1px var(--rule); transition: transform 320ms cubic-bezier(.65,0,.25,1); }
+.switch[data-mode="auto"] i { transform: translateX(100%); }
+.mode-copy h3 { margin: 28px 0 0; font-size: 30px; line-height: 1.1; letter-spacing: -.02em; }
+.mode-copy p { margin: 12px 0 0; font-size: 18px; color: var(--ink-2); max-width: 30em; }
+.queue { background: #fff; border-radius: 20px; padding: 20px; box-shadow: 0 0 0 1px var(--rule), 0 24px 48px -30px rgb(21 23 26 / .35); }
+.queue__head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; color: var(--mute); padding: 4px 4px 12px; }
+.q-row { display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center; padding: 12px 4px; border-top: 1px solid var(--rule); font-size: 15px; }
+.q-row .av { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 12px; font-weight: 700; }
+.q-row b { display: block; font-weight: 600; }
+.q-row small { color: var(--mute); font-size: 13px; }
+.q-row .pill { font-size: 13px; font-weight: 600; height: 30px; padding: 0 12px; border-radius: 999px; display: inline-flex; align-items: center; }
+.pill--wait { background: var(--ink); color: #fff; }
+.pill--sent { background: #e3f1ea; color: var(--ok); }
+.pill--stop { background: var(--paper-2); color: var(--ink-2); }
+.modes [data-for] { display: none; }
+.modes[data-mode="control"] [data-for="control"], .modes[data-mode="auto"] [data-for="auto"] { display: block; }
+.modes[data-mode="control"] .q-row[data-for="control"], .modes[data-mode="auto"] .q-row[data-for="auto"] { display: grid; }
+@media (prefers-reduced-motion: reduce) { .switch i { transition: none; } }
+@media (max-width: 860px) { .modes { grid-template-columns: 1fr; } }
+
+/* pricing by companies */
+.plans { margin-top: 64px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border-top: 1.5px solid var(--ink); }
+.plan { padding: 28px 28px 32px 0; display: flex; flex-direction: column; }
+.plan + .plan { padding-left: 28px; border-left: 1px solid var(--rule); }
+.plan__name { font-size: 15px; font-weight: 600; color: var(--mute); }
+.plan__big { margin: 18px 0 0; font: 700 clamp(64px, 8vw, 112px)/.9 var(--display); font-stretch: 80%; letter-spacing: -.045em; }
+.plan__unit { margin-top: 10px; font: italic 400 19px/1.3 var(--serif); }
+.plan__price { margin-top: 26px; font-size: 20px; font-weight: 600; }
+.plan__price small { font-size: 15px; font-weight: 400; color: var(--mute); }
+.plan ul { list-style: none; margin: 18px 0 28px; padding: 0; display: grid; gap: 8px; font-size: 15px; color: var(--ink-2); }
+.plan ul li::before { content: "—"; color: var(--mute); margin-right: 8px; }
+.plan .btn { margin-top: auto; align-self: flex-start; }
+.plan--pro .plan__big { background: linear-gradient(100deg, #e9783a, #cf4f97); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.plans__foot { margin-top: 28px; max-width: 46em; color: var(--ink-2); font-size: 16px; }
+@media (max-width: 860px) { .plans { grid-template-columns: 1fr; } .plan, .plan + .plan { padding: 28px 0; border-left: 0; border-top: 1px solid var(--rule); } .plan:first-child { border-top: 0; } }
+
+/* questions */
+.faq { margin-top: 48px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
+.faq div { padding: 24px 0; border-top: 1px solid var(--rule); }
+.faq h3 { margin: 0; font-size: 19px; letter-spacing: -.01em; }
+.faq p { margin: 8px 0 0; color: var(--ink-2); }
+@media (max-width: 860px) { .faq { grid-template-columns: 1fr; } }
+
+/* close */
+.close { padding: 140px 0 72px; background: var(--night); color: #f2f1ed; }
+.close blockquote { margin: 0; font: 400 clamp(40px, 6.4vw, 92px)/1.05 var(--serif); letter-spacing: -.02em; max-width: 13em; }
+.close .hl { color: var(--ink); }
+.close p { margin: 28px 0 0; font-size: 20px; color: #c9cbcf; max-width: 30em; }
+.close .hero__cta { margin-top: 36px; }
+.close .btn--line { color: #f2f1ed; box-shadow: inset 0 0 0 1.5px #f2f1ed; }
+.foot { margin-top: 120px; padding-top: 28px; border-top: 1px solid rgb(255 255 255 / .12); display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: center; font-size: 14px; color: #a7aab0; }
+.foot a { text-decoration: none; } .foot a:hover { color: #fff; }
+.foot .logo { color: #f2f1ed; font-size: 18px; }
+.foot__sp { flex: 1; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="logo" href="#top"><img src="/landing/logo.png" alt="" width="20" height="24">Frithly</a>
+    <nav class="nav__links" aria-label="Main">
+      <a href="#reason">Why Frithly</a><a href="#modes">Control or autopilot</a><a href="#pricing">Pricing</a><a href="#faq">Questions</a>
+    </nav>
+    <span class="nav__sp"></span>
+    <a class="nav__in" href="/login">Sign in</a>
+    <a class="btn btn--ink" href="/login">Start free trial</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-h">
+    <div class="wrap hero__grid">
+      <div>
+        <figure class="found" aria-live="polite">
+          <blockquote class="found__q swap" id="quote">“This hire will <span class="hl hl--draw" id="mark">move our pipeline off spreadsheets</span> this quarter.”</blockquote>
+          <figcaption class="found__src swap"><i></i><span id="src">Halvard Freight, careers page, 3 days ago</span></figcaption>
+        </figure>
+        <h1 id="hero-h">Find the B2B companies that need you this week.</h1>
+        <p class="hero__lead">Frithly reads job posts, funding news and company sites for sentences like this one. Then it finds the person to write to and drafts the first email.</p>
+        <div class="hero__cta">
+          <a class="btn btn--ink" href="/login">Start free trial <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg></a>
+          <a class="btn btn--line" href="#reason">See what you get</a>
+        </div>
+        <p class="hero__note">14 days free with 100 companies. No card needed.</p>
+        <div class="dots" role="group" aria-label="Example signals">
+          <button type="button" aria-current="true" aria-label="Example 1: a new role"></button>
+          <button type="button" aria-current="false" aria-label="Example 2: new funding"></button>
+          <button type="button" aria-current="false" aria-label="Example 3: a tool change"></button>
+        </div>
+      </div>
+
+      <aside class="read" aria-label="What Frithly does with the sentence">
+        <div class="read__top"><img src="/landing/logo.png" alt="" width="14" height="16"><span>Frithly’s read</span><span id="when">Today, 9:00</span></div>
+        <div class="read__co swap"><span class="read__av" id="av">HF</span><div><b id="co">Halvard Freight</b><small id="meta">Logistics, 120 people, Gothenburg</small></div></div>
+        <dl class="read__rows swap">
+          <div class="read__row"><dt>Why now</dt><dd id="why">Hiring someone to fix the exact problem you solve.</dd></div>
+          <div class="read__row"><dt>Write to</dt><dd><span id="who">Marta Lindqvist, VP Sales</span> <span class="ok">✓ email checked</span></dd></div>
+        </dl>
+        <p class="read__draft swap" id="draft">Hi Marta, I saw the new RevOps role and the plan to leave spreadsheets behind this quarter. We help freight teams run one pipeline in one place. Worth 15 minutes next week?</p>
+        <div class="read__acts"><span>Approve</span><span>Edit</span></div>
+      </aside>
+    </div>
+  </section>
+
+  <section class="sec on-night" id="reason" aria-labelledby="reason-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <p class="kicker">Why Frithly</p>
+        <h2 id="reason-h">Other tools sell you contacts. Frithly hands you <span class="hl" style="color:var(--ink)">the reason to write.</span></h2>
+        <p class="sec__lead">A list tells you who exists. Frithly tells you who changed this week, what they said, and who to write to about it.</p>
+      </div>
+      <div class="versus">
+        <div class="vs vs--db" aria-label="A contact database">
+          <h3>A contact database</h3>
+          <div class="db-row"><span>Marta Lindqvist</span><span>VP Sales</span><span>Halvard Freight</span></div>
+          <div class="db-row"><span>Jonas Brandt</span><span>CEO</span><span>Corvel Health</span></div>
+          <div class="db-row"><span>Ana Ruiz</span><span>Head of Support</span><span>Brightmoor</span></div>
+          <div class="db-row"><span>Peter Holm</span><span>COO</span><span>Westrand Supply</span></div>
+          <div class="db-row"><span>Lea Vogt</span><span>VP Marketing</span><span>Tessel Quay</span></div>
+          <div class="db-row"><span>Omar Haddad</span><span>Head of Sales</span><span>Orrin Labs</span></div>
+          <div class="db-row"><span>Nina Berg</span><span>CFO</span><span>Pelkam Tools</span></div>
+          <div class="db-row"><span>Tom Keller</span><span>Founder</span><span>Nauvia</span></div>
+          <div class="db-row"><span>Sara Lind</span><span>VP Ops</span><span>Grenlow</span></div>
+          <p class="db-more">…and thousands more. Which one needs you today? It doesn’t say.</p>
+        </div>
+        <div class="vs vs--fr" aria-label="Frithly">
+          <h3>Frithly, this morning</h3>
+          <div class="fr-item"><b>Halvard Freight</b><p>“This hire will <span class="hl">move our pipeline off spreadsheets</span>.”</p><small>Job post, 3 days ago · Marta Lindqvist, VP Sales · draft ready</small></div>
+          <div class="fr-item"><b>Corvel Health</b><p>“The round funds <span class="hl">our first sales team outside Germany</span>.”</p><small>Funding news, yesterday · Jonas Brandt, CEO · draft ready</small></div>
+          <div class="fr-item"><b>Brightmoor</b><p>“Our <span class="hl">old help center closes on 31 January</span>.”</p><small>Company site, today · Ana Ruiz, Head of Support · draft ready</small></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="list" aria-labelledby="list-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <p class="kicker">No list building</p>
+        <h2 id="list-h">Describe your buyer once. The list fills itself.</h2>
+        <p class="sec__lead">You never upload a spreadsheet or search a database. Frithly builds the list from your description and keeps it fresh every day.</p>
+      </div>
+      <div class="fill">
+        <div class="brief">
+          <p>We sell to <span class="chip">logistics companies</span> with <span class="chip">50 to 500 people</span> in the <span class="chip">Nordics</span>, who run a <span class="chip">sales team of five or more</span>. Our buyer is the <span class="chip">VP of Sales</span>.</p>
+          <small>That is the whole setup. You can change it any time.</small>
+        </div>
+        <ol class="steps">
+          <li><div><b>It builds the list</b><span>Companies that match your description, found for you.</span></div></li>
+          <li><div><b>It checks every company</b><span>Each one is checked against your buyer before it reaches you. Companies that don’t fit never show up.</span></div></li>
+          <li><div><b>It watches them every day</b><span>Hiring, funding, new tools, new leaders, new regions. When one changes, it lands in your morning list with the sentence that proves it.</span></div></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="modes" aria-labelledby="modes-h" style="background: #fff">
+    <div class="wrap">
+      <div class="sec__head">
+        <p class="kicker">Your call</p>
+        <h2 id="modes-h">Approve every email, or let Frithly run.</h2>
+      </div>
+      <div class="modes" data-mode="control">
+        <div>
+          <div class="switch" role="group" aria-label="Sending mode" data-mode="control">
+            <i aria-hidden="true"></i>
+            <button type="button" aria-pressed="true" data-set="control">Full control</button>
+            <button type="button" aria-pressed="false" data-set="auto">Autopilot</button>
+          </div>
+          <div class="mode-copy" data-for="control">
+            <h3>Nothing goes out until you say so.</h3>
+            <p>Every first email waits for you. Approve, edit or skip in one click, from the same list where the reason sits.</p>
+          </div>
+          <div class="mode-copy" data-for="auto">
+            <h3>Set your rules once. Frithly does the rest.</h3>
+            <p>It sends the emails that pass your rules from your own mailbox, follows up, and stops the moment someone replies.</p>
+          </div>
+        </div>
+        <div class="queue" aria-live="polite">
+          <div class="queue__head"><span data-for="control">Waiting for you · 3</span><span data-for="auto">Sent this morning · 3</span><span>Thursday</span></div>
+          <div class="q-row" data-for="control"><span class="av" style="background:#ffe3cf">HF</span><div><b>Halvard Freight</b><small>To Marta Lindqvist, VP Sales</small></div><span class="pill pill--wait">Approve</span></div>
+          <div class="q-row" data-for="control"><span class="av" style="background:#fbd6ec">CV</span><div><b>Corvel Health</b><small>To Jonas Brandt, CEO</small></div><span class="pill pill--wait">Approve</span></div>
+          <div class="q-row" data-for="control"><span class="av" style="background:#dcebe3">BM</span><div><b>Brightmoor</b><small>To Ana Ruiz, Head of Support</small></div><span class="pill pill--wait">Approve</span></div>
+          <div class="q-row" data-for="auto"><span class="av" style="background:#ffe3cf">HF</span><div><b>Halvard Freight</b><small>Sent 9:02 from your mailbox</small></div><span class="pill pill--sent">Sent</span></div>
+          <div class="q-row" data-for="auto"><span class="av" style="background:#fbd6ec">CV</span><div><b>Corvel Health</b><small>Jonas replied at 10:41</small></div><span class="pill pill--stop">Follow-ups stopped</span></div>
+          <div class="q-row" data-for="auto"><span class="av" style="background:#dcebe3">BM</span><div><b>Brightmoor</b><small>Sent 9:14 from your mailbox</small></div><span class="pill pill--sent">Sent</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="pricing" aria-labelledby="pricing-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <p class="kicker">Pricing</p>
+        <h2 id="pricing-h">Pay for companies, not credits.</h2>
+        <p class="sec__lead">Each plan is a number of new companies a month. Every one arrives with its reason, the person to write to and a checked email. No maths.</p>
+      </div>
+      <div class="plans">
+        <div class="plan">
+          <span class="plan__name">Starter</span>
+          <p class="plan__big">300</p>
+          <p class="plan__unit">new companies a month</p>
+          <p class="plan__price">$49 <small>a month, $39 your first month</small></p>
+          <ul><li>2 mailboxes</li><li>1 seat</li><li>Control or autopilot</li></ul>
+          <a class="btn btn--line" href="/login">Start free trial</a>
+        </div>
+        <div class="plan plan--pro">
+          <span class="plan__name">Pro</span>
+          <p class="plan__big">750</p>
+          <p class="plan__unit">new companies a month</p>
+          <p class="plan__price">$149 <small>a month, $119 your first month</small></p>
+          <ul><li>4 mailboxes</li><li>3 seats</li><li>Phone numbers and LinkedIn add-ons</li></ul>
+          <a class="btn btn--ink" href="/login">Start free trial</a>
+        </div>
+        <div class="plan">
+          <span class="plan__name">Agency</span>
+          <p class="plan__big">1,800</p>
+          <p class="plan__unit">new companies a month</p>
+          <p class="plan__price">Priced on volume</p>
+          <ul><li>10 mailboxes</li><li>10 seats</li><li>Built for several clients</li></ul>
+          <a class="btn btn--line" href="mailto:hello@frithly.com">Email us</a>
+        </div>
+      </div>
+      <p class="plans__foot">Every plan starts with 14 days free: 100 companies, no card. Yearly billing gives you two months free.</p>
+    </div>
+  </section>
+
+  <section class="sec" id="faq" aria-labelledby="faq-h" style="padding-top: 40px">
+    <div class="wrap">
+      <h2 id="faq-h">Questions</h2>
+      <div class="faq">
+        <div><h3>Do I need a card for the trial?</h3><p>No. You get 14 days and 100 companies. We ask for a card only when you pick a plan.</p></div>
+        <div><h3>Can Frithly promise meetings?</h3><p>No. It finds companies with a reason to talk and gives you a strong start. Whether they answer depends on your offer.</p></div>
+        <div><h3>Which mailboxes work?</h3><p>Google Workspace, Outlook, and any mailbox that sends over SMTP. Emails go out from your own address.</p></div>
+        <div><h3>Can I switch between control and autopilot?</h3><p>Yes, any time. Many people start with full control and switch once the drafts sound like them.</p></div>
+        <div><h3>What counts toward my plan?</h3><p>Each new company added to your list counts once, whatever you do with it.</p></div>
+        <div><h3>Can I take my data out?</h3><p>Yes. Export your companies and people as CSV whenever you like.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="close on-night">
+  <div class="wrap">
+    <blockquote>“We <span class="hl">need help with this</span>.”</blockquote>
+    <p>Somewhere this week, a company you could help is writing that sentence. Frithly is built to find it for you.</p>
+    <div class="hero__cta"><a class="btn btn--ink" href="/login">Start free trial <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg></a><a class="btn btn--line" href="/login">Sign in</a></div>
+    <div class="foot">
+      <a class="logo" href="#top"><img src="/landing/logo.png" alt="" width="17" height="20">Frithly</a>
+      <span class="foot__sp"></span>
+      <a href="#pricing">Pricing</a><a href="#faq">Questions</a><a href="mailto:hello@frithly.com">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+      <span>© 2026 Frithly</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const X = [
+    { pre: '“This hire will ', mark: 'move our pipeline off spreadsheets', post: ' this quarter.”', src: 'Halvard Freight, careers page, 3 days ago', av: 'HF', avBg: '#ffe3cf', co: 'Halvard Freight', meta: 'Logistics, 120 people, Gothenburg', why: 'Hiring someone to fix the exact problem you solve.', who: 'Marta Lindqvist, VP Sales', draft: 'Hi Marta, I saw the new RevOps role and the plan to leave spreadsheets behind this quarter. We help freight teams run one pipeline in one place. Worth 15 minutes next week?' },
+    { pre: '“The round funds ', mark: 'our first sales team outside Germany', post: '.”', src: 'Corvel Health, funding news, yesterday', av: 'CV', avBg: '#fbd6ec', co: 'Corvel Health', meta: 'Healthtech, 60 people, Berlin', why: 'New money, and a sales team to build from zero.', who: 'Jonas Brandt, CEO', draft: 'Hi Jonas, congratulations on the round. Building a first sales team abroad is where we help most. Could I send over how two other health startups set theirs up?' },
+    { pre: '“Our ', mark: 'old help center closes on 31 January', post: '. Find us on Intercom.”', src: 'Brightmoor, company site, today', av: 'BM', avBg: '#dcebe3', co: 'Brightmoor', meta: 'Retail software, 85 people, Leeds', why: 'Switching support tools, with a hard date.', who: 'Ana Ruiz, Head of Support', draft: 'Hi Ana, I saw the help center moves to Intercom by 31 January. We move old articles and macros across in a week. Want the checklist we use?' },
+  ];
+  const $ = (id) => document.getElementById(id);
+  const hero = document.querySelector('.hero');
+  const dots = [...document.querySelectorAll('.dots button')];
+  let i = 0, timer = null;
+  const paint = (n) => {
+    const x = X[n];
+    $('quote').innerHTML = `${x.pre}<span class="hl hl--draw" id="mark">${x.mark}</span>${x.post}`;
+    $('src').textContent = x.src; $('av').textContent = x.av; $('av').style.background = x.avBg;
+    $('co').textContent = x.co; $('meta').textContent = x.meta; $('why').textContent = x.why; $('who').textContent = x.who; $('draft').textContent = x.draft;
+    dots.forEach((d, k) => d.setAttribute('aria-current', String(k === n)));
+    requestAnimationFrame(() => requestAnimationFrame(() => $('mark').classList.add('is-on')));
+  };
+  const go = (n) => {
+    if (reduce) { i = n; paint(n); return; }
+    hero.classList.add('is-swapping');
+    setTimeout(() => { i = n; paint(n); hero.classList.remove('is-swapping'); }, 270);
+  };
+  const loop = () => { clearInterval(timer); if (!reduce) timer = setInterval(() => go((i + 1) % X.length), 6500); };
+  dots.forEach((d, k) => d.addEventListener('click', () => { go(k); loop(); }));
+  hero.addEventListener('pointerenter', () => clearInterval(timer));
+  hero.addEventListener('pointerleave', loop);
+  setTimeout(() => $('mark').classList.add('is-on'), reduce ? 0 : 450);
+  loop();
+
+  const modes = document.querySelector('.modes'), sw = document.querySelector('.switch');
+  sw.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    const m = b.dataset.set; modes.dataset.mode = m; sw.dataset.mode = m;
+    sw.querySelectorAll('button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+  }));
+})();
+</script>
+</body>
+</html>
