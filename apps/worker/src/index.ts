@@ -4,6 +4,7 @@ import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from '
 import { enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
+import { learnAll } from './jobs/learn';
 import { log } from './lib';
 
 /**
@@ -29,6 +30,7 @@ const Q = {
   discoverTick: 'discover-tick',
   discover: 'discover-workspace',
   fit: 'fit-check',
+  learn: 'learn-tick',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -58,6 +60,8 @@ await boss.work(Q.discoverTick, one(() => discoverAll((wsId) => boss.send(Q.disc
 await boss.work<{ wsId: string }>(Q.discover, { batchSize: 1, localConcurrency: 1 }, one((d: { wsId: string }) => discoverForWorkspace(d.wsId, (companyId) => boss.send(Q.fit, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
 await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => checkFit(d.companyId, (companyId) => boss.send(Q.scanCompany, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
 
+await boss.work(Q.learn, one(() => learnAll()));
+await boss.schedule(Q.learn, '10 1 * * *'); // learn first, so tonight's discovery uses it
 await boss.schedule(Q.discoverTick, '40 1 * * *');
 await boss.schedule(Q.scanTick, '*/20 * * * *');
 await boss.schedule(Q.releaseTick, '5 * * * *');

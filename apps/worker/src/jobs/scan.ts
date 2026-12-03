@@ -237,7 +237,7 @@ export async function evaluateCompany(companyId: string) {
   const off = new Set(ws?.prefs?.unwatched ?? []);
   const ev = evaluate(
     rows.filter((r) => r.subtype && !off.has(r.subtype)).map((r) => ({ id: r.id, subtype: r.subtype as Subtype, eventDate: r.eventDate!, verified: r.verified, evidence: r.evidence, meta: r.meta ?? undefined })),
-    { gate: ws?.profile?.gate, cooldownUntil: co.cooldownUntil },
+    { gate: ws?.profile?.gate, cooldownUntil: co.cooldownUntil, multipliers: ws?.prefs?.tuning?.subtypes },
   );
   const top = ev.active[0]?.id ?? null;
   const manual = opp0Manual(await db.select({ p: opportunities.promotedBy }).from(opportunities).where(and(eq(opportunities.workspaceId, co.workspaceId), eq(opportunities.companyId, co.id))));

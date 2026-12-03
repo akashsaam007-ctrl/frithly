@@ -2,20 +2,34 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { SUBTYPES, type Subtype } from '@frithly/core/scoring';
-import type { Profile, Sending } from '@frithly/db/types';
+import type { IcpTrigger, Profile, Sending } from '@frithly/db/types';
 import { TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
-import { addDnc, cancelInvite, invite, removeDnc, removeMember, restartOnboarding, saveProfile, saveSignals } from '../actions';
+import { addDnc, addExclusions, cancelInvite, invite, refreshTriggers, removeDnc, removeExclusion, removeMember, restartOnboarding, saveFinding, saveProfile, saveSignals } from '../actions';
 
-const TABS: [string, string][] = [['profile', 'Profile'], ['signals', 'Signals'], ['dnc', 'Do-not-contact'], ['team', 'Team'], ['data', 'Your data']];
+const TABS: [string, string][] = [['profile', 'Profile'], ['finding', 'Finding companies'], ['signals', 'Signals'], ['dnc', 'Do-not-contact'], ['team', 'Team'], ['data', 'Your data']];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const CATS: [string, string][] = [['LEADERSHIP', 'Leadership'], ['HIRING_PAIN', 'Hiring'], ['COMPETITOR_PAIN', 'Competitors'], ['TECH_SHIFT', 'Tools and tech'], ['UPMARKET_PREP', 'Going upmarket'], ['EXPANSION', 'Growth']];
 
-export function SettingsView(p: { tab: string; me: string; ownerId: string; seats: number; ws: { name: string; website: string; profile: Profile | null; sending: Sending | null; unwatched: string[]; sender: string }; dnc: { id: string; email: string; reason: string; at: string }[]; team: { id: string; name: string; email: string; role: string }[]; invites: { id: string; email: string }[] }) {
+interface Finding {
+  perDay: number; triggers: IcpTrigger[]; triggersAt: string | null;
+  tiers: Record<string, number>; fits: Record<string, number>; addedWeek: Record<string, number>; boards: number;
+  tuning: { subtypes?: Record<string, number>; avoid?: string[]; updatedAt?: string } | null;
+  exclusions: { id: string; domain: string; reason: string }[];
+}
+const SOURCE: Record<string, string> = { trigger: 'From trigger news', directory: 'From directories', hiring: 'Hiring your roles', lookalike: 'Similar to your wins', import: 'Your imports', onboarding: 'Your imports', manual: 'Looked up by you', discovery: 'Hiring your roles' };
+const EXCL: Record<string, string> = { customer: 'Customer', deal: 'Open deal', competitor: 'Competitor', dnc: 'Do not contact', excluded: 'Skip' };
+
+function Stat({ n, label }: { n: number; label: string }) {
+  return <div className="col" style={{ minWidth: 120 }}><strong style={{ fontSize: 24 }}>{n.toLocaleString()}</strong><span className="xs mut">{label}</span></div>;
+}
+
+export function SettingsView(p: { finding: Finding; tab: string; me: string; ownerId: string; seats: number; ws: { name: string; website: string; profile: Profile | null; sending: Sending | null; unwatched: string[]; sender: string }; dnc: { id: string; email: string; reason: string; at: string }[]; team: { id: string; name: string; email: string; role: string }[]; invites: { id: string; email: string }[] }) {
   const { run } = useShell();
   const router = useRouter();
   const [tab, setTab] = useState(p.tab);
   const [dn, setDn] = useState(''); const [ie, setIe] = useState('');
+  const [ex, setEx] = useState(''); const [exWhy, setExWhy] = useState('customer');
   const pr = p.ws.profile, s = p.ws.sending;
   const submit = (fn: (fd: FormData) => Promise<{ msg?: string; err?: string }>) => (e: React.FormEvent<HTMLFormElement>) => { e.preventDefault(); const fd = new FormData(e.currentTarget); run(() => fn(fd)); };
   let body: React.ReactNode = null;
@@ -38,6 +52,65 @@ export function SettingsView(p: { tab: string; me: string; ownerId: string; seat
       <div><button className="btn p">Save profile</button></div>
     </form>
   );
+  if (tab === 'finding') {
+    const f = p.finding;
+    const watching = (f.tiers.hot ?? 0) + (f.tiers.warm ?? 0) + (f.tiers.cold ?? 0) - (f.fits.no ?? 0);
+    const added = Object.values(f.addedWeek).reduce((a, b) => a + b, 0);
+    const tuned = Object.entries(f.tuning?.subtypes ?? {}).filter(([, m]) => m !== 1).sort((a, b) => b[1] - a[1]);
+    body = (
+      <div className="col g16" style={{ maxWidth: 900 }}>
+        <div className="card pad col g12">
+          <p className="sm mut" style={{ margin: 0 }}>Every day Frithly looks for companies that match your profile: in the news for the triggers below, in startup directories and, once you have replies, among companies like the ones that answered. Each one is checked against your profile before it’s watched.</p>
+          <div className="row wrap g16">
+            <Stat n={Math.max(0, watching)} label="Companies watched" />
+            <Stat n={f.tiers.hot ?? 0} label="Hot · checked daily" />
+            <Stat n={f.tiers.warm ?? 0} label="Warm · every 3 days" />
+            <Stat n={added} label="Added this week" />
+            <Stat n={f.boards} label="Job boards found" />
+          </div>
+          <div className="row wrap g8 xs mut">
+            <span>Fit: {f.fits.yes ?? 0} good, {f.fits.maybe ?? 0} unsure, {f.fits.no ?? 0} not a fit, {f.fits.unchecked ?? 0} from your own lists</span>
+            {Object.entries(f.addedWeek).map(([k, n]) => <span key={k} className="chip gray">{SOURCE[k] ?? 'Your lists'}: {n}</span>)}
+          </div>
+        </div>
+        <form className="card pad col g12" onSubmit={submit(saveFinding)}>
+          <div className="row wrap g12" style={{ alignItems: 'flex-end' }}>
+            <label className="lb" style={{ maxWidth: 260 }}>New companies to check each day<input className="inp" name="perDay" type="number" min={0} max={500} defaultValue={f.perDay} /></label>
+            <span className="xs mut f1">0 pauses finding new companies. Your own lists are always watched.</span>
+          </div>
+          <div className="row wrap" style={{ alignItems: 'center' }}>
+            <h3 className="f1" style={{ margin: 0 }}>Triggers Frithly searches for</h3>
+            <button type="button" className="btn s" onClick={() => run(() => refreshTriggers())}>Suggest new triggers</button>
+          </div>
+          {f.triggers.length ? f.triggers.map((t) => (
+            <label key={t.id} className="row g8" style={{ padding: '8px 0', borderTop: '1px solid var(--line2)', alignItems: 'flex-start' }}>
+              <input type="checkbox" name="trigger" value={t.id} defaultChecked={t.enabled} style={{ accentColor: 'var(--acc)', width: 18, height: 18, marginTop: 2 }} />
+              <span className="col"><strong className="sm">{t.label}</strong><span className="xs mut">{t.query}</span></span>
+            </label>
+          )) : <p className="sm mut" style={{ margin: 0 }}>Frithly suggests triggers for your profile on its first run. Use “Suggest new triggers” to start now.</p>}
+          {f.triggersAt && <span className="xs mut">Suggested {new Date(f.triggersAt).toLocaleDateString()} · refreshed monthly; the ones you switch off stay off.</span>}
+          <div><button className="btn p">Save</button></div>
+        </form>
+        <div className="card pad col g12">
+          <h3 style={{ margin: 0 }}>What Frithly has learned</h3>
+          {tuned.length ? <div className="row wrap g8">{tuned.map(([k, m]) => <span key={k} className={`chip ${m > 1 ? 'lav' : 'gray'}`}>{SUBTYPES[k as Subtype]?.label ?? k} ×{m}</span>)}</div>
+            : <p className="sm mut" style={{ margin: 0 }}>Nothing yet. After about 8 replies, meetings or “Not a fit” marks for a kind of signal, Frithly starts weighting it up or down for you.</p>}
+          {!!f.tuning?.avoid?.length && <p className="xs mut" style={{ margin: 0 }}>Avoiding companies like: {f.tuning.avoid.slice(0, 5).map((a) => a.split(':')[0]).join(', ')}{f.tuning.avoid.length > 5 ? '…' : ''}</p>}
+        </div>
+        <div className="card pad col g12">
+          <h3 style={{ margin: 0 }}>Skip list</h3>
+          <p className="sm mut" style={{ margin: 0 }}>Companies Frithly must never add or watch: your customers, open deals, competitors. Paste domains, one per line or as CSV.</p>
+          <form className="col g8" onSubmit={(e) => { e.preventDefault(); run(() => addExclusions(ex, exWhy)); setEx(''); }}>
+            <label className="sr" htmlFor="ex">Domains to skip</label>
+            <textarea id="ex" className="inp" rows={3} placeholder={'acme.com\nglobex.com'} value={ex} onChange={(e) => setEx(e.target.value)} required />
+            <div className="row g8"><label className="sr" htmlFor="exw">Why</label><select id="exw" className="inp" style={{ maxWidth: 200 }} value={exWhy} onChange={(e) => setExWhy(e.target.value)}>{Object.entries(EXCL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><button className="btn p">Add to skip list</button></div>
+          </form>
+          {f.exclusions.map((x) => <div key={x.id} className="row sm" style={{ padding: '8px 0', borderTop: '1px solid var(--line2)' }}><span className="f1">{x.domain}</span><span className="chip gray">{EXCL[x.reason] ?? x.reason}</span><button className="btn s" onClick={() => run(() => removeExclusion(x.id))}>Remove</button></div>)}
+          {!f.exclusions.length && <p className="sm mut" style={{ margin: 0 }}>Nothing on your skip list yet.</p>}
+        </div>
+      </div>
+    );
+  }
   if (tab === 'signals') {
     const g = pr?.gate ?? {};
     body = (

@@ -1,8 +1,8 @@
-import { and, companies, count, db, eq, exclusions, gte, inArray, orgs, workspaces } from '@frithly/db';
+import { and, companies, count, db, eq, exclusions, gte, inArray, opportunities, orgs, workspaces } from '@frithly/db';
 import type { IcpTrigger, Profile, Prefs } from '@frithly/db/types';
 import {
   addressText, canonicalDomain, classifyFit, companiesInHeadlines, defaultTriggers, discoverHiring, hasAI, headlineSubject, normDomain, normName,
-  proposeTriggers, resolveDomain, ruleFit, scanSite, searchNews, siteRank, tooBigFor, ycCandidates, type IcpBrief,
+  proposeTriggers, resolveDomain, ruleFit, scanSite, searchNews, similarCompanies, siteRank, tooBigFor, ycCandidates, type IcpBrief,
 } from '@frithly/engine';
 import { log } from '../lib';
 
@@ -37,7 +37,7 @@ export async function ensureTriggers(ws: typeof workspaces.$inferSelect): Promis
   return merged;
 }
 
-interface Candidate { name: string; domain?: string; via: string; source: 'trigger' | 'directory' | 'hiring'; hot: boolean }
+interface Candidate { name: string; domain?: string; via: string; source: 'trigger' | 'directory' | 'hiring' | 'lookalike'; hot: boolean }
 
 async function triggerCandidates(triggers: IcpTrigger[], perRun = 6): Promise<Candidate[]> {
   const on = triggers.filter((t) => t.enabled).sort(() => Math.random() - 0.5).slice(0, perRun);
@@ -71,7 +71,7 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
   const budget = ws.prefs.discoveryPerDay ?? PER_DAY[ws.plan] ?? 25;
   const since = new Date(); since.setUTCHours(0, 0, 0, 0);
   const [done] = await db.select({ n: count() }).from(companies)
-    .where(and(eq(companies.workspaceId, ws.id), inArray(companies.source, ['trigger', 'directory', 'hiring']), gte(companies.createdAt, since)));
+    .where(and(eq(companies.workspaceId, ws.id), inArray(companies.source, ['trigger', 'directory', 'hiring', 'lookalike']), gte(companies.createdAt, since)));
   let room = budget - done.n;
   if (room <= 0) return;
 
@@ -80,6 +80,15 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
   const cands: Candidate[] = await triggerCandidates(triggers);
   if (ws.profile.industries.some((i) => STARTUP_INDUSTRIES.test(i))) {
     for (const c of await ycCandidates(brief, 80).catch(() => [])) cands.push({ name: c.name, domain: c.domain, via: c.why, source: 'directory', hot: false });
+  }
+  // Lookalikes of companies that replied, booked a meeting or became a deal.
+  if (hasAI()) {
+    const wins = await db.select({ name: companies.name, domain: companies.domain, about: orgs.summary }).from(opportunities)
+      .innerJoin(companies, eq(companies.id, opportunities.companyId)).leftJoin(orgs, eq(orgs.domain, companies.domain))
+      .where(and(eq(opportunities.workspaceId, ws.id), inArray(opportunities.status, ['replied', 'meeting', 'won']))).limit(8);
+    for (const name of await similarCompanies(brief, wins.map((w) => ({ name: w.name, domain: w.domain, about: w.about ?? undefined }))).catch(() => [])) {
+      cands.push({ name, via: `Similar to ${wins.map((w) => w.name).slice(0, 3).join(', ')}`, source: 'lookalike', hot: false });
+    }
   }
   if (process.env.THEIRSTACK_API_KEY && ws.profile.hiringRoles.length) {
     for (const f of await discoverHiring(ws.profile.hiringRoles, ws.profile.countries, 40).catch(() => [])) {
@@ -95,8 +104,13 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
   if (ws.website) excluded.add(normDomain(ws.website));
 
   let added = 0, unresolved = 0, skipped = 0;
-  for (const c of cands.sort((a, b) => Number(b.hot) - Number(a.hot))) {
+  // Trigger news fills at most 70% of the day, so directories and lookalikes always get a turn.
+  let triggerRoom = Math.ceil(room * 0.7);
+  const others = cands.filter((c) => c.source !== 'trigger');
+  const ordered = [...cands.filter((c) => c.source === 'trigger'), ...others];
+  for (const c of ordered) {
     if (room <= 0) break;
+    if (c.source === 'trigger' && triggerRoom <= 0) continue;
     const n = normName(c.name);
     if (!n || haveNames.has(n)) { skipped++; continue; }
     haveNames.add(n);
@@ -120,7 +134,7 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
     const [row] = await db.insert(companies).values({
       workspaceId: ws.id, domain, name: c.name, source: c.source, discoveredVia: c.via.slice(0, 300), tier: c.hot ? 'hot' : 'warm',
     }).onConflictDoNothing().returning({ id: companies.id });
-    if (row) { await enqueueFit(row.id); added++; room--; }
+    if (row) { await enqueueFit(row.id); added++; room--; if (c.source === 'trigger') triggerRoom--; }
   }
   log('discover', 'workspace', { ws: ws.id, candidates: cands.length, added, unresolved, skipped });
 }

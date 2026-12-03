@@ -280,3 +280,22 @@ Reply as JSON: {"fit":"yes|maybe|no","industry":"","model":"B2B|B2C|both","count
   const v = json<FitVerdict>(text(m));
   return v && ['yes', 'maybe', 'no'].includes(v.fit) ? v : null;
 }
+
+/** Companies like the ones that replied or booked a meeting. Names only; each still goes through domain lookup and a fit check. */
+export async function similarCompanies(icp: IcpBrief, seeds: { name: string; domain: string; about?: string }[], n = 15): Promise<string[]> {
+  if (!seeds.length) return [];
+  const m = await claude().messages.create({
+    model: FAST,
+    max_tokens: 700,
+    system: 'You suggest real, existing companies for B2B prospecting. Reply with JSON only.',
+    messages: [{
+      role: 'user',
+      content: `These companies responded well to an offer (${icp.offer}):
+${seeds.map((s) => `- ${s.name} (${s.domain})${s.about ? `: ${s.about.slice(0, 200)}` : ''}`).join('\n')}
+
+List up to ${n} other real companies that are similar (same kind of business, similar size, ${icp.countries.join(' or ') || 'same country'}). Only companies you are confident exist; no subsidiaries of the ones above; no household-name enterprises unless the seeds are that big.
+Reply as JSON: ["Company name", ...]`,
+    }],
+  });
+  return (json<string[]>(text(m)) ?? []).filter((x) => typeof x === 'string' && x.trim().length > 1).slice(0, n);
+}

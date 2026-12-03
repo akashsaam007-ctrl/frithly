@@ -96,7 +96,7 @@ export interface Evaluation {
  * in the rolling window. Any active disqualifier or cooldown suppresses the account.
  * Unverified (null) text signals don't count until triage confirms them.
  */
-export function evaluate(signals: ScoredSignal[], opts: { gate?: Partial<Gate>; cooldownUntil?: Date | null; now?: Date } = {}): Evaluation {
+export function evaluate(signals: ScoredSignal[], opts: { gate?: Partial<Gate>; cooldownUntil?: Date | null; now?: Date; multipliers?: Partial<Record<string, number>> } = {}): Evaluation {
   const overrides = Object.fromEntries(Object.entries(opts.gate ?? {}).filter(([, v]) => (typeof v === 'number' && v >= 0) || typeof v === 'boolean'));
   const g: Gate = { ...DEFAULT_GATE, ...overrides };
   const now = opts.now ?? new Date();
@@ -109,7 +109,7 @@ export function evaluate(signals: ScoredSignal[], opts: { gate?: Partial<Gate>; 
   for (const s of live) {
     const d = SUBTYPES[s.subtype];
     if (d.category === 'DISQUALIFIER') continue;
-    const points = Math.round(d.weight * decay(s.eventDate, now));
+    const points = Math.round(d.weight * (opts.multipliers?.[s.subtype] ?? 1) * decay(s.eventDate, now));
     if (points <= 0) continue;
     const prev = best.get(s.subtype);
     if (!prev || points > prev.points) best.set(s.subtype, { ...s, points, category: d.category });
@@ -459,4 +459,31 @@ export function newLocations(current: string[], previous: string[]) {
   const before = new Set(previous.map(norm).filter(Boolean));
   if (before.size < 2) return [];
   return [...new Set(current.filter((l) => norm(l) && !before.has(norm(l))))];
+}
+
+/* ---------- Learning from what the user does ---------- */
+
+export interface Outcome { subtypes: string[]; good: boolean }
+
+/**
+ * Per-subtype weight multipliers from outcomes: replies, meetings and wins are good; "Not a fit" and
+ * lost deals are bad. A subtype needs 8 outcomes before it moves, and stays between ×0.6 and ×1.5,
+ * so a handful of clicks can't switch a signal off or blow it up.
+ */
+export function tuneSubtypes(outcomes: Outcome[], minSeen = 8): Record<string, number> {
+  if (!outcomes.length) return {};
+  const base = (outcomes.filter((o) => o.good).length + 1) / (outcomes.length + 2);
+  const tally = new Map<string, { good: number; n: number }>();
+  for (const o of outcomes) for (const st of new Set(o.subtypes)) {
+    const t = tally.get(st) ?? { good: 0, n: 0 };
+    t.n++; if (o.good) t.good++;
+    tally.set(st, t);
+  }
+  const out: Record<string, number> = {};
+  for (const [st, t] of tally) {
+    if (t.n < minSeen) continue;
+    const rate = (t.good + 1) / (t.n + 2);
+    out[st] = Math.round(Math.min(1.5, Math.max(0.6, rate / base)) * 100) / 100;
+  }
+  return out;
 }

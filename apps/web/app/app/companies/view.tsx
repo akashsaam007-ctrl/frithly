@@ -7,7 +7,9 @@ import { Ico } from '@/components/icons';
 import { Av, CHIP, STATUS, ago } from '@/components/ui';
 import { lookupCompany } from '../actions';
 
-interface Watch { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null; signals: number; scanned: string | null; source: string }
+interface Watch { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null; signals: number; scanned: string | null; source: string; fit: string | null; fitReasons: string | null; tier: string; via: string | null }
+const FIT: Record<string, [string, string]> = { yes: ['Good fit', 'mint'], maybe: ['Unsure', 'pea'], no: ['Not a fit', 'gray'] };
+const TIER: Record<string, string> = { hot: 'Watching daily', warm: 'Watching', cold: 'Checked monthly' };
 const ST: [string, string][] = [['all', 'All'], ['new', 'New'], ['approved', 'Queued'], ['sequencing', 'Sequence running'], ['replied', 'Replied'], ['meeting', 'Meeting'], ['skipped', 'Skipped'], ['nofit', 'Not a fit'], ['watching', 'Watching']];
 
 export function CompaniesView({ accounts, watching, open }: { accounts: Account[]; watching: Watch[]; open: string | null }) {
@@ -44,12 +46,12 @@ export function CompaniesView({ accounts, watching, open }: { accounts: Account[
                 ))}
                 {wl.map((w) => (
                   <tr key={w.id}>
-                    <td><div className="row"><span className="av gray" style={{ width: 30, height: 30, fontSize: 13 }}>{w.name[0]?.toUpperCase()}</span><div className="col"><strong>{w.name}</strong><span className="xs mut">{w.domain}</span></div></div></td>
+                    <td><div className="row"><span className="av gray" style={{ width: 30, height: 30, fontSize: 13 }}>{w.name[0]?.toUpperCase()}</span><div className="col"><strong>{w.name}</strong><span className="xs mut">{w.domain}</span>{w.via && <span className="xs mut" title={w.via} style={{ maxWidth: 280, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Found: {w.via}</span>}</div></div></td>
                     <td className="sm mut">{w.signals ? `${w.signals} signal${w.signals > 1 ? 's' : ''}, not enough yet` : w.scanned ? 'Nothing new yet' : 'First check queued'}</td>
                     <td className="hide-sm sm">{[w.industry, w.country].filter(Boolean).join(' · ') || '—'}</td>
                     <td className="hide-sm sm mut">{w.scanned ? `Checked ${ago(w.scanned)}` : '—'}</td>
-                    <td><span className="fit">–</span></td>
-                    <td><div className="row g6"><span className="chip gray">Watching</span><button className="btn s" onClick={() => run(() => lookupCompany(w.domain))}>Look up now · 2 credits</button></div></td>
+                    <td>{w.fit ? <span className={`chip ${FIT[w.fit]?.[1] ?? 'gray'}`} title={w.fitReasons ?? undefined}>{FIT[w.fit]?.[0] ?? w.fit}</span> : <span className="fit">–</span>}</td>
+                    <td><div className="row g6"><span className="chip gray">{w.fit === 'no' ? 'Not watched' : TIER[w.tier] ?? 'Watching'}</span><button className="btn s" onClick={() => run(() => lookupCompany(w.domain))}>Look up now · 2 credits</button></div></td>
                   </tr>
                 ))}
                 {!accs.length && !wl.length && <tr><td colSpan={6} className="mut">No companies match.</td></tr>}

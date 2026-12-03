@@ -11,5 +11,5 @@ export default async function Companies({ searchParams }: { searchParams: Promis
   const watching = await db.select({ c: companies, n: count(signals.id) }).from(companies)
     .leftJoin(signals, eq(signals.companyId, companies.id))
     .where(notExistsOpp(ws.id)).groupBy(companies.id).orderBy(desc(companies.createdAt)).limit(1000);
-  return <CompaniesView accounts={accounts} watching={watching.map(({ c, n }) => ({ id: c.id, name: c.name, domain: c.domain, industry: c.industry, size: c.size, country: c.country, signals: n, scanned: c.lastScannedAt?.toISOString() ?? null, source: c.source }))} open={sp.open ?? null} />;
+  return <CompaniesView accounts={accounts} watching={watching.map(({ c, n }) => ({ id: c.id, name: c.name, domain: c.domain, industry: c.industry, size: c.size, country: c.country, signals: n, scanned: c.lastScannedAt?.toISOString() ?? null, source: c.source, fit: c.fit, fitReasons: c.fitReasons, tier: c.tier, via: c.discoveredVia }))} open={sp.open ?? null} />;
 }

@@ -87,7 +87,8 @@ export async function resolveDomain(name: string, countries: string[] = []): Pro
   if (!want) return null;
   const hits = (d ?? []).filter((c) => c.domain && sameCompanyName(want, normName(c.name ?? ''))).map((c) => ({ domain: normDomain(c.domain), name: c.name })).filter((c) => c.domain);
   // Same name, several companies: prefer a domain from the ICP's countries (or a generic one), never a foreign ccTLD.
-  const rank = (domain: string) => { const c = tldCountry(domain); return c === null ? 1 : countries.includes(c) ? 0 : 2; };
+  // Clearbit lists the best-known match first; only push foreign ccTLDs behind it.
+  const rank = (domain: string) => { const c = tldCountry(domain); return c === null || countries.includes(c) ? 0 : 1; };
   return hits.sort((a, b) => rank(a.domain) - rank(b.domain))[0] ?? null;
 }
 

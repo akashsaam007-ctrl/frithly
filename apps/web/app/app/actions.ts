@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation';
 import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
-  messages, opportunities, sequences, signals, suppressions, tasks, users, workspaces,
+  exclusions, messages, opportunities, sequences, signals, suppressions, tasks, users, workspaces,
 } from '@/lib/db';
 import { ADDONS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
@@ -87,7 +87,11 @@ export async function skip(id: string, nofit = false): R {
   const r = await oppCtx(ws, id);
   if (!r) return {};
   await db.update(opportunities).set({ status: nofit ? 'nofit' : 'skipped', actedAt: new Date() }).where(eq(opportunities.id, id));
-  await db.update(companies).set({ cooldownUntil: new Date(Date.now() + (nofit ? 180 : 45) * DAY) }).where(eq(companies.id, r.c.id));
+  await db.update(companies).set({
+    cooldownUntil: new Date(Date.now() + (nofit ? 180 : 45) * DAY),
+    // "Not a fit" also stops watching it; tonight's learning run teaches the fit check from it.
+    ...(nofit ? { fit: 'no', fitReasons: 'Marked not a fit by you', tier: 'cold' } : {}),
+  }).where(eq(companies.id, r.c.id));
   if (nofit && r.o.releasedOn) {
     // Replace it with the next best account from the pool.
     const [next] = await db.select({ id: opportunities.id }).from(opportunities)
@@ -480,3 +484,42 @@ export async function removeAddon(key: keyof typeof ADDON_PRICE): R {
   return { msg: `${ADDONS[key].name} removed from your next invoice.` };
 }
 
+
+/* ---------- Finding companies: daily number, triggers, skip list ---------- */
+
+export async function saveFinding(fd: FormData): R {
+  const { ws } = await requireWorkspace();
+  if (!ws.profile) return {};
+  const perDay = Math.max(0, Math.min(500, Math.round(Number(fd.get('perDay')) || 0)));
+  const on = new Set(fd.getAll('trigger').map(String));
+  const triggers = (ws.profile.triggers ?? []).map((t) => ({ ...t, enabled: on.has(t.id) }));
+  await db.update(workspaces).set({ profile: { ...ws.profile, triggers }, prefs: { ...ws.prefs, discoveryPerDay: perDay } }).where(eq(workspaces.id, ws.id));
+  return { msg: perDay ? `Saved. Frithly checks up to ${perDay} new companies a day.` : 'Saved. Finding new companies is paused.' };
+}
+
+/** Ask for fresh trigger suggestions now (choices you switched off stay off) and run discovery. */
+export async function refreshTriggers(): R {
+  const { ws } = await requireWorkspace();
+  if (!ws.profile) return {};
+  await db.update(workspaces).set({ profile: { ...ws.profile, triggersAt: undefined } }).where(eq(workspaces.id, ws.id));
+  await enqueue('discover-workspace', { wsId: ws.id }, `${ws.id}:${Date.now()}`).catch(() => null);
+  return { msg: 'New trigger suggestions are on the way. Refresh this page in a minute.' };
+}
+
+/** Domains (one per line, or CSV with the domain first) that Frithly must never add or watch. */
+export async function addExclusions(text: string, reason: string): R {
+  const { ws } = await requireWorkspace();
+  const why = ['customer', 'deal', 'competitor', 'dnc', 'excluded'].includes(reason) ? reason : 'excluded';
+  const domains = [...new Set(text.split(/[\r\n,;\s]+/).map((d) => normDomain(d)).filter((d): d is string => !!d))];
+  if (!domains.length) return { err: 'No domains found. Paste one domain per line, like acme.com.' };
+  for (const d of domains) await db.insert(exclusions).values({ workspaceId: ws.id, domain: d, reason: why }).onConflictDoNothing();
+  // Already being watched: stop.
+  await db.update(companies).set({ fit: 'no', fitReasons: 'On your skip list', tier: 'cold' }).where(and(eq(companies.workspaceId, ws.id), inArray(companies.domain, domains)));
+  return { msg: `${domains.length} ${domains.length === 1 ? 'company' : 'companies'} added to your skip list.` };
+}
+
+export async function removeExclusion(id: string): R {
+  const { ws } = await requireWorkspace();
+  await db.delete(exclusions).where(and(eq(exclusions.id, id), eq(exclusions.workspaceId, ws.id)));
+  return { msg: 'Removed from your skip list.' };
+}
