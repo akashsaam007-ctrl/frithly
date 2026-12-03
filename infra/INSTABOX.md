@@ -10,6 +10,14 @@ test machine there runs in **safe mode**:
 Everything else works: sign-up, onboarding, the signal engine on real companies, opportunities,
 AI drafts (with `ANTHROPIC_API_KEY`), the inbox view and analytics.
 
+## Idle pauses
+
+InstaBox pauses a machine after 30 minutes without activity. Nothing is lost: the database is on
+disk, and queued work catches up when the machine wakes. A cron watchdog (`infra/box-start.sh`,
+every 2 minutes and at boot) restarts Postgres, the web app and the worker if a pause or reboot
+stopped them. The setup does not try to keep the machine awake; if you need it always on, use
+InstaBox's own setting for that.
+
 ## Set up
 
 On the InstaBox terminal:

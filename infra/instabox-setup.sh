@@ -51,13 +51,29 @@ pnpm install --frozen-lockfile
 pnpm db:migrate
 pnpm --filter @frithly/web build
 
-echo "6/6 Start"
+echo "6/6 Start, and restart after any pause or reboot"
 mkdir -p logs
+cat > "$APP/infra/box-start.sh" <<'SH'
+#!/usr/bin/env bash
+# Starts Postgres, the web app and the worker if any of them is not running. Safe to run any time.
+APP="$HOME/frithly"; cd "$APP" || exit 0
+SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
+pg_isready -q -h localhost || { $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql >/dev/null 2>&1; sleep 3; }
+set -a; . ./.env; set +a
+pgrep -f "next start" >/dev/null || (cd apps/web && nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 &)
+pgrep -f "tsx src/index.ts" >/dev/null || (cd apps/worker && nohup pnpm start >> "$APP/logs/worker.log" 2>&1 &)
+SH
+chmod +x "$APP/infra/box-start.sh"
 pkill -f "next start" 2>/dev/null || true
 pkill -f "tsx src/index.ts" 2>/dev/null || true
-(cd apps/web && nohup pnpm start -p 3000 > "$APP/logs/web.log" 2>&1 &)
-(cd apps/worker && nohup pnpm start > "$APP/logs/worker.log" 2>&1 &)
-sleep 6
+sleep 1
+"$APP/infra/box-start.sh"
+# Watchdog: after a pause or reboot, cron brings everything back within 2 minutes.
+command -v crontab >/dev/null || { $SUDO apt-get install -y cron >/dev/null; }
+$SUDO service cron start >/dev/null 2>&1 || true
+( crontab -l 2>/dev/null | grep -v box-start.sh; echo "@reboot $APP/infra/box-start.sh"; echo "*/2 * * * * $APP/infra/box-start.sh" ) | crontab -
+sleep 8
 curl -fs -o /dev/null http://localhost:3000 && echo "   Web app: http://localhost:3000" || echo "   Web app is starting; see logs/web.log"
 echo "   Worker log: tail -f $APP/logs/worker.log"
 echo "   Sign-in codes: grep -i code $APP/logs/web.log | tail -3"
+echo "   After a pause everything restarts by itself (cron runs infra/box-start.sh every 2 minutes)."
