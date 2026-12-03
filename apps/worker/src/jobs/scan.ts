@@ -2,10 +2,10 @@ import {
   and, asc, companies, db, desc, drafts, enrollments, eq, gte, inArray, isNull, jobPostings, lt, or, opportunities, signals, snapshots, workspaces,
 } from '@frithly/db';
 import {
-  DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isRepost, jobSignals, newLocations, sha256, stackMentions,
+  DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
-import { type AtsRef, certSubdomains, detectAts, dnsState, fetchJobs, githubStack, hnLaunches, newsByQuery, scanSite, triageSignals } from '@frithly/engine';
+import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, newsByQuery, scanSite, triageSignals } from '@frithly/engine';
 import { log } from '../lib';
 
 const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
@@ -54,10 +54,17 @@ export async function scanCompany(companyId: string) {
   let jobStack: string[] = [];
   let ats = co.ats;
   if (!ats) { ats = await detectAts(co.domain, co.name !== co.domain ? co.name : undefined); if (ats) patch.ats = ats; }
-  if (ats) {
-    const jobs = await fetchJobs(ats as AtsRef);
+  // A board we can't read right now (blocked, down) is unknown, not empty: skip it this scan.
+  const jobs = ats ? await fetchJobs(ats as AtsRef).catch((e) => { log('scan', 'job board unreadable', { company: co.domain, error: String(e) }); return null; }) : null;
+  if (ats && jobs) {
     const known = await db.select().from(jobPostings).where(eq(jobPostings.companyId, co.id));
     const byExt = new Map(known.map((k) => [k.extId, k]));
+    // Boards that list titles only: read the full post for new roles worth reading (8 per scan at most).
+    const worth = jobs.filter((j) => !j.text && !byExt.has(j.id) && (matchesRoles(j.title, profile?.hiringRoles ?? []) || isBackOffice(j.title))).slice(0, 8);
+    for (const j of worth) {
+      const d = await jobDetail(ats as AtsRef, j).catch(() => null);
+      if (d) { j.text = d.text; j.postedAt ??= d.postedAt; }
+    }
     const closed = known.filter((k) => k.closedAt).map((k) => ({ title: k.title, closedAt: k.closedAt! }));
     const live = new Set<string>();
     for (const j of jobs) {

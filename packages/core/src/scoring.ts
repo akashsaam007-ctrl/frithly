@@ -219,6 +219,7 @@ export function personaFor(e: Pick<Evaluation, 'combo' | 'active'>): string[] {
 
 /* ---------- Extraction rules: job posts ---------- */
 /** Back-office roles whose posts describe how the work gets done today. */
+export const isBackOffice = (title: string) => OPS_ROLE.test(title);
 const OPS_ROLE = /\b(account(ant|ing)|accounts (payable|receivable)|controller|fp&a|financ\w*|bookkeep\w*|billing|payroll|operations|ops\b|supply chain|planner|inventory|procurement|purchasing|buyer|logistics|order (entry|management)|customer (service|support|success)|data|analyst|it (manager|director)|systems|erp|crm|revops)\b/i;
 const MIGRATION = /\b(migrat(e|ing|ion) (from|off|away|to)|consolidat(e|ing)|re-?architect(ing|ure)?|rebuild(ing)?|building (it )?from scratch|0[- ]to[- ]1|zero[- ]to[- ]one|greenfield|replac(e|ing) our|(new|upcoming|ongoing) (erp|crm|wms|billing|accounting) (system|implementation|rollout)|(erp|crm|wms|system|software) (implementation|conversion|rollout|go-live|cutover)|implement(ing|ation of) (netsuite|sap|oracle|dynamics|acumatica|epicor|salesforce|hubspot|workday|sage intacct|infor)|(netsuite|sap|s\/4hana|oracle|dynamics( 365)?|acumatica|epicor|salesforce|hubspot|workday|sage intacct|infor|erp|crm|wms) (erp )?(implementation|rollout|migration|go-live|cutover|conversion)|go-live)\b/i;
 /** Manual work the hire is meant to absorb. Needs a work verb nearby, so "Excel skills" alone isn't pain. */

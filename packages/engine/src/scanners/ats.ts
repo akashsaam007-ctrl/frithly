@@ -98,10 +98,10 @@ export async function detectAts(domain: string, name?: string): Promise<AtsRef |
     for (const ref of refs) {
       const key = `${ref.provider}:${ref.slug}`.toLowerCase();
       if (tried.has(key) || tried.size >= 6) continue;
-      const n = (await fetchJobs(ref).catch(() => [])).length;
-      tried.set(key, n);
-      if (n > 0) return ref;
-      fallback ??= ref;
+      const jobs = await fetchJobs(ref).catch(() => null); // null: dead or blocked board, never kept
+      tried.set(key, jobs?.length ?? -1);
+      if (jobs?.length) return ref;
+      if (jobs) fallback ??= ref;
     }
     return null;
   };
@@ -148,7 +148,7 @@ export async function detectAts(domain: string, name?: string): Promise<AtsRef |
   if ((hit = await guessBoard(domain, name))) return hit;
   const withPostings = pages.find((p) => jsonLdJobs(p.html, p.url).length > 0);
   if (withPostings) return { provider: 'site', slug: withPostings.url };
-  if (process.env.THEIRSTACK_API_KEY && (await fetchJobs({ provider: 'theirstack', slug: domain })).length) return { provider: 'theirstack', slug: domain };
+  if (process.env.THEIRSTACK_API_KEY && (await fetchJobs({ provider: 'theirstack', slug: domain }).catch(() => [])).length) return { provider: 'theirstack', slug: domain };
   return null;
 }
 
@@ -212,17 +212,32 @@ export function jsonLdJobs(html: string, pageUrl: string): Job[] {
   return out.filter((j) => j.title);
 }
 
-/** Every open role on the board. Returns [] when the board can't be read, so a scan never fails on it. */
+/** The board could not be read (blocked, down, changed). Callers must not read this as "no open roles". */
+export class BoardUnreadable extends Error {
+  constructor(public ref: AtsRef, why: string) { super(`${ref.provider}:${ref.slug} unreadable (${why})`); }
+}
+
+/** Every open role on the board. Throws BoardUnreadable when the board can't be read, so an outage never looks like zero jobs. */
 export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
   const s = ref.slug;
+  const json = async <T>(url: string, o: Parameters<typeof getJson>[1] = {}) => {
+    const d = await getJson<T>(url, o);
+    if (d == null) throw new BoardUnreadable(ref, 'no JSON');
+    return d;
+  };
+  const page = async (url: string) => {
+    const r = await get(url, { skipRobots: true });
+    if (!r || r.status >= 400) throw new BoardUnreadable(ref, `HTTP ${r?.status ?? 'error'}`);
+    return r;
+  };
   switch (ref.provider) {
     case 'greenhouse': {
-      const d = await getJson<{ jobs: { id: number; title: string; location?: { name: string }; updated_at: string; first_published?: string; absolute_url: string; content?: string }[] }>(
+      const d = await json<{ jobs: { id: number; title: string; location?: { name: string }; updated_at: string; first_published?: string; absolute_url: string; content?: string }[] }>(
         `https://boards-api.greenhouse.io/v1/boards/${s}/jobs?content=true`);
       return (d?.jobs ?? []).map((j) => ({ id: String(j.id), title: j.title, location: j.location?.name ?? '', postedAt: date(j.first_published ?? j.updated_at), url: j.absolute_url, text: plain(j.content) }));
     }
     case 'lever': {
-      const d = await getJson<{ id: string; text: string; categories?: { location?: string }; createdAt: number; hostedUrl: string; descriptionPlain?: string; lists?: { text: string; content: string }[] }[]>(
+      const d = await json<{ id: string; text: string; categories?: { location?: string }; createdAt: number; hostedUrl: string; descriptionPlain?: string; lists?: { text: string; content: string }[] }[]>(
         `https://api.lever.co/v0/postings/${s}?mode=json`);
       return (Array.isArray(d) ? d : []).map((j) => ({
         id: j.id, title: j.text, location: j.categories?.location ?? '', postedAt: date(j.createdAt), url: j.hostedUrl,
@@ -230,17 +245,17 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       }));
     }
     case 'ashby': {
-      const d = await getJson<{ jobs: { id: string; title: string; location?: string; publishedAt?: string; jobUrl: string; descriptionPlain?: string }[] }>(
+      const d = await json<{ jobs: { id: string; title: string; location?: string; publishedAt?: string; jobUrl: string; descriptionPlain?: string }[] }>(
         `https://api.ashbyhq.com/posting-api/job-board/${s}`);
       return (d?.jobs ?? []).map((j) => ({ id: j.id, title: j.title, location: j.location ?? '', postedAt: date(j.publishedAt), url: j.jobUrl, text: j.descriptionPlain }));
     }
     case 'workable': {
-      const d = await getJson<{ jobs: { shortcode: string; title: string; city?: string; country?: string; published_on?: string; created_at?: string; url: string; description?: string }[] }>(
+      const d = await json<{ jobs: { shortcode: string; title: string; city?: string; country?: string; published_on?: string; created_at?: string; url: string; description?: string }[] }>(
         `https://apply.workable.com/api/v1/widget/accounts/${s}?details=true`);
       return (d?.jobs ?? []).map((j) => ({ id: j.shortcode, title: j.title, location: [j.city, j.country].filter(Boolean).join(', '), postedAt: date(j.published_on ?? j.created_at), url: j.url, text: plain(j.description) }));
     }
     case 'smartrecruiters': {
-      const d = await getJson<{ content: { id: string; name: string; releasedDate?: string; location?: { city?: string; country?: string } }[] }>(
+      const d = await json<{ content: { id: string; name: string; releasedDate?: string; location?: { city?: string; country?: string } }[] }>(
         `https://api.smartrecruiters.com/v1/companies/${s}/postings?limit=100`);
       return (d?.content ?? []).map((j) => ({ id: j.id, title: j.name, location: [j.location?.city, j.location?.country].filter(Boolean).join(', '), postedAt: date(j.releasedDate), url: `https://jobs.smartrecruiters.com/${s}/${j.id}` }));
     }
@@ -248,7 +263,7 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       const [host, tenant, site] = s.split('|');
       const out: Job[] = [];
       for (let offset = 0; offset < 200; offset += 20) {
-        const d = await getJson<{ total?: number; jobPostings?: { title: string; externalPath: string; locationsText?: string; postedOn?: string; bulletFields?: string[] }[] }>(
+        const d = await json<{ total?: number; jobPostings?: { title: string; externalPath: string; locationsText?: string; postedOn?: string; bulletFields?: string[] }[] }>(
           `https://${host}/wday/cxs/${tenant}/${site}/jobs`, { method: 'POST', body: { limit: 20, offset, searchText: '', appliedFacets: {} } });
         const page = d?.jobPostings ?? [];
         out.push(...page.map((j) => ({ id: j.bulletFields?.[0] ?? j.externalPath, title: j.title, location: j.locationsText ?? '', postedAt: workdayPosted(j.postedOn), url: `https://${host}/${site}${j.externalPath}` })));
@@ -257,20 +272,20 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       return out;
     }
     case 'paylocity': {
-      const r = await get(`https://recruiting.paylocity.com/Recruiting/Jobs/All/${s}`, { skipRobots: true });
+      const r = await page(`https://recruiting.paylocity.com/Recruiting/Jobs/All/${s}`);
       const m = r?.text.match(/window\.pageData\s*=\s*(\{[\s\S]*?\});\s*\n/);
-      if (!m) return [];
+      if (!m) throw new BoardUnreadable(ref, 'no pageData');
       try {
         const d = JSON.parse(m[1]) as { Jobs?: { JobId: number; JobTitle: string; PublishedDate?: string; Description?: string; JobLocation?: { City?: string; State?: string }; IsInternal?: boolean }[] };
         return (d.Jobs ?? []).filter((j) => !j.IsInternal).map((j) => ({
           id: String(j.JobId), title: j.JobTitle, location: [j.JobLocation?.City, j.JobLocation?.State].filter(Boolean).join(', '),
           postedAt: date(j.PublishedDate), url: `https://recruiting.paylocity.com/Recruiting/Jobs/Details/${j.JobId}`, text: plain(j.Description),
         }));
-      } catch { return []; }
+      } catch { throw new BoardUnreadable(ref, 'bad pageData'); }
     }
     case 'ukg': {
       const [host, tenant, board] = s.split('|');
-      const d = await getJson<{ opportunities?: { Id: string; Title: string; PostedDate?: string; BriefDescription?: string; Locations?: { Address?: { City?: string; State?: { Code?: string } } }[] }[] }>(
+      const d = await json<{ opportunities?: { Id: string; Title: string; PostedDate?: string; BriefDescription?: string; Locations?: { Address?: { City?: string; State?: { Code?: string } } }[] }[] }>(
         `https://${host}/${tenant}/JobBoard/${board}/JobBoardView/LoadSearchResults`,
         { method: 'POST', body: { opportunitySearch: { Top: 100, Skip: 0, QueryString: '', OrderBy: [{ Value: 'postedDateDesc', PropertyName: 'PostedDate', Ascending: false }], Filters: [] }, matchCriteria: { PreferredJobs: [], Educations: [], LicenseAndCertifications: [], Skills: [], hasNoLicenses: false, SkippedSkills: [] } } });
       return (d?.opportunities ?? []).map((j) => ({
@@ -279,9 +294,9 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       }));
     }
     case 'adp': {
-      const site = await getJson<{ orgoid?: string }>(`https://myjobs.adp.com/public/staffing/v1/career-site/${s}`);
-      if (!site?.orgoid) return [];
-      const d = await getJson<{ jobRequisitions?: { reqId: string; jobTitle?: string; requisitionTitle?: string; postDate?: string; requisitionLocations?: { address?: { cityName?: string; countrySubdivisionLevel1?: { codeValue?: string } } }[] }[] }>(
+      const site = await json<{ orgoid?: string }>(`https://myjobs.adp.com/public/staffing/v1/career-site/${s}`);
+      if (!site.orgoid) throw new BoardUnreadable(ref, 'no orgoid');
+      const d = await json<{ jobRequisitions?: { reqId: string; jobTitle?: string; requisitionTitle?: string; postDate?: string; requisitionLocations?: { address?: { cityName?: string; countrySubdivisionLevel1?: { codeValue?: string } } }[] }[] }>(
         `https://myjobs.adp.com/public/staffing/v1/job-requisitions?$top=200`, { headers: { orgoid: site.orgoid, 'accept-language': 'en-US' } });
       return (d?.jobRequisitions ?? []).map((j) => ({
         id: j.reqId, title: j.jobTitle ?? j.requisitionTitle ?? '', postedAt: date(j.postDate),
@@ -290,7 +305,7 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       })).filter((j) => j.title);
     }
     case 'adp_wfn': {
-      const d = await getJson<{ jobRequisitions?: { itemID: string; requisitionTitle: string; postDate?: string; requisitionLocations?: { nameCode?: { shortName?: string } }[] }[] }>(
+      const d = await json<{ jobRequisitions?: { itemID: string; requisitionTitle: string; postDate?: string; requisitionLocations?: { nameCode?: { shortName?: string } }[] }[] }>(
         `https://workforcenow.adp.com/mascsr/default/careercenter/public/events/staffing/v1/job-requisitions?cid=${s}&lang=en_US&iccFlag=yes&eccFlag=yes&$top=200`);
       return (d?.jobRequisitions ?? []).map((j) => ({
         id: j.itemID, title: j.requisitionTitle, location: j.requisitionLocations?.[0]?.nameCode?.shortName ?? '', postedAt: date(j.postDate),
@@ -298,11 +313,11 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       }));
     }
     case 'bamboohr': {
-      const d = await getJson<{ result?: { id: string; jobOpeningName: string; location?: { city?: string; state?: string } }[] }>(`https://${s}.bamboohr.com/careers/list`);
+      const d = await json<{ result?: { id: string; jobOpeningName: string; location?: { city?: string; state?: string } }[] }>(`https://${s}.bamboohr.com/careers/list`);
       return (d?.result ?? []).map((j) => ({ id: j.id, title: j.jobOpeningName, location: [j.location?.city, j.location?.state].filter(Boolean).join(', '), postedAt: null, url: `https://${s}.bamboohr.com/careers/${j.id}` }));
     }
     case 'jazzhr': {
-      const r = await get(`https://${s}.applytojob.com/apply`, { skipRobots: true });
+      const r = await page(`https://${s}.applytojob.com/apply`);
       const out = new Map<string, Job>();
       for (const m of (r?.text ?? '').matchAll(/href="(https:\/\/[a-z0-9-]+\.applytojob\.com\/apply\/([A-Za-z0-9]+)\/[^"?]*)[^"]*"[^>]*>([^<]+)</g)) {
         if (!out.has(m[2])) out.set(m[2], { id: m[2], title: plain(m[3]), location: '', postedAt: null, url: m[1] });
@@ -310,26 +325,26 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       return [...out.values()].filter((j) => j.title && !/^apply/i.test(j.title));
     }
     case 'breezy': {
-      const d = await getJson<{ id: string; name: string; published_date?: string; url: string; location?: { name?: string } }[]>(`https://${s}.breezy.hr/json`);
+      const d = await json<{ id: string; name: string; published_date?: string; url: string; location?: { name?: string } }[]>(`https://${s}.breezy.hr/json`);
       return (Array.isArray(d) ? d : []).map((j) => ({ id: j.id, title: j.name, location: j.location?.name ?? '', postedAt: date(j.published_date), url: j.url }));
     }
     case 'recruitee': {
-      const d = await getJson<{ offers?: { id: number; title: string; published_at?: string; careers_url: string; location?: string; description?: string }[] }>(`https://${s}.recruitee.com/api/offers/`);
+      const d = await json<{ offers?: { id: number; title: string; published_at?: string; careers_url: string; location?: string; description?: string }[] }>(`https://${s}.recruitee.com/api/offers/`);
       return (d?.offers ?? []).map((j) => ({ id: String(j.id), title: j.title, location: j.location ?? '', postedAt: date(j.published_at), url: j.careers_url, text: plain(j.description) }));
     }
     case 'rippling': {
-      const d = await getJson<{ items?: { id: string; name: string; url: string; locations?: { name?: string }[] }[] }>(`https://ats.rippling.com/api/v2/board/${s}/jobs?page=0&pageSize=100`);
+      const d = await json<{ items?: { id: string; name: string; url: string; locations?: { name?: string }[] }[] }>(`https://ats.rippling.com/api/v2/board/${s}/jobs?page=0&pageSize=100`);
       return (d?.items ?? []).map((j) => ({ id: j.id, title: j.name, location: j.locations?.[0]?.name ?? '', postedAt: null, url: j.url }));
     }
     case 'teamtailor': {
-      const r = await get(`https://${s}/jobs.rss`, { skipRobots: true });
+      const r = await page(`https://${s}/jobs.rss`);
       return [...(r?.text ?? '').matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
         const tag = (t: string) => (m[1].match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)) ?? [])[1]?.replace(/<!\[CDATA\[|\]\]>/g, '') ?? '';
         return { id: tag('guid') || tag('link'), title: plain(tag('title')), location: plain(tag('tt:city')), postedAt: date(tag('pubDate')), url: tag('link'), text: plain(tag('description')) };
       }).filter((j) => j.title);
     }
     case 'jobvite': {
-      const r = await get(`https://jobs.jobvite.com/${s}/jobs`, { skipRobots: true });
+      const r = await page(`https://jobs.jobvite.com/${s}/jobs`);
       const out = new Map<string, Job>();
       for (const m of (r?.text ?? '').matchAll(/href="(\/[a-z0-9_-]+\/job\/([A-Za-z0-9]+))[^"]*"[^>]*>([\s\S]{1,200}?)<\/a>/gi)) {
         if (!out.has(m[2])) out.set(m[2], { id: m[2], title: plain(m[3]), location: '', postedAt: null, url: `https://jobs.jobvite.com${m[1]}` });
@@ -337,7 +352,7 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
       return [...out.values()].filter((j) => j.title);
     }
     case 'icims': {
-      const r = await get(`https://${s}/jobs/search?ss=1&in_iframe=1&pr=0`, { skipRobots: true });
+      const r = await page(`https://${s}/jobs/search?ss=1&in_iframe=1&pr=0`);
       const out = new Map<string, Job>();
       for (const m of (r?.text ?? '').matchAll(/href="(https?:\/\/[^"]*\/jobs\/(\d+)\/([^/"]+)\/job)[^"]*"/gi)) {
         if (!out.has(m[2])) out.set(m[2], { id: m[2], title: decodeURIComponent(m[3]).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), location: '', postedAt: null, url: m[1] });
@@ -347,17 +362,50 @@ export async function fetchJobs(ref: AtsRef): Promise<Job[]> {
     case 'theirstack': {
       // Paid: TheirStack charges per job returned, so ask only for the last 60 days and at most 40.
       const key = process.env.THEIRSTACK_API_KEY;
-      if (!key) return [];
-      const d = await getJson<{ data?: { id: number; job_title: string; url?: string; final_url?: string; date_posted?: string; location?: string; description?: string }[] }>(
+      if (!key) throw new BoardUnreadable(ref, 'no TheirStack key');
+      const d = await json<{ data?: { id: number; job_title: string; url?: string; final_url?: string; date_posted?: string; location?: string; description?: string }[] }>(
         'https://api.theirstack.com/v1/jobs/search',
         { method: 'POST', headers: { authorization: `Bearer ${key}` }, body: { company_domain_or: [s], posted_at_max_age_days: 60, limit: 40, page: 0 }, timeoutMs: 30000 });
       return (d?.data ?? []).map((j) => ({ id: String(j.id), title: j.job_title, location: j.location ?? '', postedAt: date(j.date_posted), url: j.final_url ?? j.url ?? '', text: plain(j.description) }));
     }
     case 'site': {
-      const r = await get(s);
-      return r && r.status < 400 ? jsonLdJobs(r.text, r.url) : [];
+      const r = await page(s);
+      return jsonLdJobs(r.text, r.url);
     }
   }
+}
+
+/** Page text without scripts, styles and navigation, for boards whose pages carry no JobPosting data. */
+function pageText(html: string) {
+  const main = html.match(/<main[\s\S]*?<\/main>/i)?.[0] ?? html.match(/<body[\s\S]*?<\/body>/i)?.[0] ?? html;
+  return plain(main.replace(/<(script|style|nav|header|footer|noscript|svg)[\s\S]*?<\/\1>/gi, ' ')).slice(0, 8000);
+}
+
+/**
+ * The full description (and a date, if the list had none) for one job. Used for boards that list
+ * titles only, and only for roles worth reading. Returns null when the page can't be read.
+ */
+export async function jobDetail(ref: AtsRef, job: Job): Promise<{ text: string; postedAt: Date | null } | null> {
+  if (ref.provider === 'bamboohr') {
+    const d = await getJson<{ result?: { jobOpening?: { description?: string; datePosted?: string } } }>(`https://${ref.slug}.bamboohr.com/careers/${job.id}/detail`);
+    const o = d?.result?.jobOpening;
+    return o ? { text: plain(o.description), postedAt: date(o.datePosted) } : null;
+  }
+  if (ref.provider === 'workday') {
+    const [host, tenant, site] = ref.slug.split('|');
+    const path = job.url.split(`/${site}`)[1];
+    if (!path) return null;
+    const d = await getJson<{ jobPostingInfo?: { jobDescription?: string; startDate?: string } }>(`https://${host}/wday/cxs/${tenant}/${site}${path}`);
+    const o = d?.jobPostingInfo;
+    return o ? { text: plain(o.jobDescription), postedAt: date(o.startDate) } : null;
+  }
+  if (!job.url) return null;
+  const r = await get(job.url, { skipRobots: ref.provider !== 'site' });
+  if (!r || r.status >= 400) return null;
+  const ld = jsonLdJobs(r.text, r.url)[0];
+  if (ld?.text) return { text: ld.text, postedAt: ld.postedAt };
+  const text = pageText(r.text);
+  return text.length > 200 ? { text, postedAt: null } : null;
 }
 
 /** Group fresh postings that match the roles the user cares about into one signal. */
