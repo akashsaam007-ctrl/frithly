@@ -18,7 +18,7 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
 fi
 command -v psql >/dev/null || $SUDO apt-get install -y postgresql postgresql-contrib
 command -v git >/dev/null || $SUDO apt-get install -y git
-command -v pnpm >/dev/null || $SUDO npm i -g pnpm@9
+command -v pnpm >/dev/null || $SUDO npm i -g pnpm@10.12.1
 
 echo "2/6 Postgres"
 $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql || true
