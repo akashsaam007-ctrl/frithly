@@ -4,20 +4,23 @@
 #   curl -fsSL https://raw.githubusercontent.com/akashsaam007-ctrl/frithly/main/infra/instabox-setup.sh | bash
 # Run it again any time to pull the latest code and restart.
 set -euo pipefail
+# Everything below is one block, so bash reads the whole script before running any of it.
+{
 APP="$HOME/frithly"
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 PGSU=$([ "$(id -u)" = 0 ] && echo "runuser -u postgres --" || echo "sudo -u postgres")
 
 echo "1/6 System packages"
-export DEBIAN_FRONTEND=noninteractive
-$SUDO apt-get update -y
-$SUDO apt-get install -y curl ca-certificates gnupg openssl
+# Never let apt ask questions: this script is piped into bash, so a prompt would read the script itself.
+APT="$SUDO env DEBIAN_FRONTEND=noninteractive apt-get -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+$APT update </dev/null
+$APT install curl ca-certificates gnupg openssl </dev/null
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
-  curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO bash -
-  $SUDO apt-get install -y nodejs
+  curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO env DEBIAN_FRONTEND=noninteractive bash -
+  $APT install nodejs </dev/null
 fi
-command -v psql >/dev/null || $SUDO apt-get install -y postgresql postgresql-contrib
-command -v git >/dev/null || $SUDO apt-get install -y git
+command -v psql >/dev/null || $APT install postgresql postgresql-contrib </dev/null
+command -v git >/dev/null || $APT install git </dev/null
 command -v pnpm >/dev/null || $SUDO npm i -g pnpm@10.12.1
 
 echo "2/6 Postgres"
@@ -65,8 +68,8 @@ APP="$HOME/frithly"; cd "$APP" || exit 0
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 pg_isready -q -h localhost || { $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql >/dev/null 2>&1; sleep 3; }
 while IFS= read -r l || [ -n "$l" ]; do case "$l" in [A-Za-z_]*=*) export "$l";; esac; done < .env
-pgrep -f "next start" >/dev/null || (cd apps/web && nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 &)
-pgrep -f "tsx src/index.ts" >/dev/null || (cd apps/worker && nohup pnpm start >> "$APP/logs/worker.log" 2>&1 &)
+pgrep -f "next start" >/dev/null || (cd apps/web && nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 </dev/null &)
+pgrep -f "tsx src/index.ts" >/dev/null || (cd apps/worker && nohup pnpm start >> "$APP/logs/worker.log" 2>&1 </dev/null &)
 SH
 chmod +x "$APP/infra/box-start.sh"
 pkill -f "next start" 2>/dev/null || true
@@ -74,7 +77,7 @@ pkill -f "tsx src/index.ts" 2>/dev/null || true
 sleep 1
 "$APP/infra/box-start.sh"
 # Watchdog: after a pause or reboot, cron brings everything back within 2 minutes.
-command -v crontab >/dev/null || { $SUDO apt-get install -y cron >/dev/null; }
+command -v crontab >/dev/null || { $APT install cron </dev/null >/dev/null; }
 $SUDO service cron start >/dev/null 2>&1 || true
 ( crontab -l 2>/dev/null | grep -v box-start.sh; echo "@reboot $APP/infra/box-start.sh"; echo "*/2 * * * * $APP/infra/box-start.sh" ) | crontab -
 sleep 8
@@ -82,3 +85,5 @@ curl -fs -o /dev/null http://localhost:3000 && echo "   Web app: http://localhos
 echo "   Worker log: tail -f $APP/logs/worker.log"
 echo "   Sign-in codes: grep -i code $APP/logs/web.log | tail -3"
 echo "   After a pause everything restarts by itself (cron runs infra/box-start.sh every 2 minutes)."
+}
+exit 0
