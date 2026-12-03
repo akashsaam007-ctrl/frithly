@@ -106,7 +106,7 @@ export const companies = pgTable('companies', {
   country: text('country'),
   source: text('source').notNull().default('import'),
   /** e.g. { provider: 'greenhouse', slug: 'acme' } */
-  ats: jsonb('ats').$type<{ provider: 'greenhouse' | 'lever' | 'ashby' | 'workable' | 'smartrecruiters'; slug: string } | null>(),
+  ats: jsonb('ats').$type<{ provider: string; slug: string } | null>(),
   githubOrg: text('github_org'),
   icpTier: text('icp_tier'),
   /** No new outreach to this company until this date. */

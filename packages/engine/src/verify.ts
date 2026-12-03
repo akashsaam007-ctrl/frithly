@@ -114,14 +114,19 @@ export async function prospeo(fullName: string, domain: string): Promise<FoundEm
   }
 }
 
-/** 'smtp' (default): in-house checks over port 25. 'prospeo': paid finder only, no port 25 needed. */
-export const finderMode = () => (process.env.EMAIL_FINDER === 'prospeo' ? 'prospeo' : 'smtp');
+/**
+ * 'smtp' (default): in-house checks over port 25. 'prospeo': paid finder only, no port 25 needed.
+ * 'off': find no emails at all (testing hosts that forbid contacting other mail servers).
+ */
+export const finderMode = (): 'smtp' | 'prospeo' | 'off' =>
+  process.env.EMAIL_FINDER === 'prospeo' ? 'prospeo' : process.env.EMAIL_FINDER === 'off' ? 'off' : 'smtp';
 
 export interface DomainCache { mx?: string | null; catchAll?: boolean | null; pattern?: string | null }
 
 /** Permutations → SMTP probe → fallback. Returns what was found plus what we learned about the domain. */
 export async function findEmail(fullName: string, domain: string, cache: DomainCache = {}): Promise<{ found: FoundEmail; learned: DomainCache }> {
   if (PERSONAL_DOMAINS.has(domain)) return { found: { email: null, status: 'none', source: 'skip' }, learned: {} };
+  if (finderMode() === 'off') return { found: { email: null, status: 'unknown', source: 'off' }, learned: {} };
   const cands = emailCandidates(fullName, domain, cache.pattern ?? undefined).slice(0, 8);
   if (!cands.length) return { found: { email: null, status: 'none', source: 'none' }, learned: {} };
 

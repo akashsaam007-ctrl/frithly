@@ -34,7 +34,7 @@ async function disallowed(url: URL): Promise<boolean> {
   return robotsCache.get(url.host)!.some((p) => url.pathname.startsWith(p));
 }
 
-export interface GetOpts { json?: boolean; timeoutMs?: number; skipRobots?: boolean }
+export interface GetOpts { json?: boolean; timeoutMs?: number; skipRobots?: boolean; headers?: Record<string, string>; method?: 'GET' | 'POST'; body?: unknown }
 
 /** Returns null on any failure, so scanners can just move on. */
 export async function get(urlStr: string, o: GetOpts = {}): Promise<{ status: number; text: string; url: string } | null> {
@@ -43,7 +43,12 @@ export async function get(urlStr: string, o: GetOpts = {}): Promise<{ status: nu
     if (!o.skipRobots && (await disallowed(url))) return null;
     await spacing(url.host);
     const r = await fetch(url, {
-      headers: { 'user-agent': UA, accept: o.json ? 'application/json' : 'text/html,application/xhtml+xml,*/*' },
+      method: o.method ?? 'GET',
+      headers: {
+        'user-agent': UA, accept: o.json ? 'application/json' : 'text/html,application/xhtml+xml,*/*',
+        ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}), ...o.headers,
+      },
+      body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
       redirect: 'follow',
       signal: AbortSignal.timeout(o.timeoutMs ?? 15000),
     });
@@ -54,8 +59,8 @@ export async function get(urlStr: string, o: GetOpts = {}): Promise<{ status: nu
   }
 }
 
-export async function getJson<T>(url: string): Promise<T | null> {
-  const r = await get(url, { json: true, skipRobots: true });
+export async function getJson<T>(url: string, o: Omit<GetOpts, 'json'> = {}): Promise<T | null> {
+  const r = await get(url, { skipRobots: true, ...o, json: true });
   if (!r || r.status >= 400) return null;
   try { return JSON.parse(r.text) as T; } catch { return null; }
 }

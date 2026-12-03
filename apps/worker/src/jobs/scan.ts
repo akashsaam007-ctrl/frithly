@@ -2,10 +2,10 @@ import {
   and, asc, companies, db, desc, drafts, enrollments, eq, gte, inArray, isNull, jobPostings, lt, or, opportunities, signals, snapshots, workspaces,
 } from '@frithly/db';
 import {
-  DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, isRepost, jobSignals, sha256,
+  DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isRepost, jobSignals, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
-import { certSubdomains, detectAts, dnsState, fetchJobs, githubStack, hnLaunches, newsByQuery, scanSite, triageSignals } from '@frithly/engine';
+import { type AtsRef, certSubdomains, detectAts, dnsState, fetchJobs, githubStack, hnLaunches, newsByQuery, scanSite, triageSignals } from '@frithly/engine';
 import { log } from '../lib';
 
 const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
@@ -51,10 +51,11 @@ export async function scanCompany(companyId: string) {
     cands.push({ subtype, evidence, eventDate: o.eventDate ?? now, fingerprint: o.fingerprint ?? `${subtype}:${sha256(evidence).slice(0, 16)}`, needsTriage: o.needsTriage ?? false, meta: o.meta, url: o.url });
 
   /* A. Job boards: track every post, then read titles and descriptions. */
+  let jobStack: string[] = [];
   let ats = co.ats;
-  if (!ats) { ats = await detectAts(co.domain); if (ats) patch.ats = ats; }
+  if (!ats) { ats = await detectAts(co.domain, co.name !== co.domain ? co.name : undefined); if (ats) patch.ats = ats; }
   if (ats) {
-    const jobs = await fetchJobs(ats);
+    const jobs = await fetchJobs(ats as AtsRef);
     const known = await db.select().from(jobPostings).where(eq(jobPostings.companyId, co.id));
     const byExt = new Map(known.map((k) => [k.extId, k]));
     const closed = known.filter((k) => k.closedAt).map((k) => ({ title: k.title, closedAt: k.closedAt! }));
@@ -62,7 +63,10 @@ export async function scanCompany(companyId: string) {
     for (const j of jobs) {
       live.add(j.id);
       const prev = byExt.get(j.id);
-      const firstSeen = prev?.firstSeen ?? (j.postedAt < now ? j.postedAt : now);
+      const firstSeen = prev?.firstSeen ?? (j.postedAt && j.postedAt < now ? j.postedAt : now);
+      // A board with no dates, read for the first time: these roles were already open, so don't call them new.
+      const baseline = !j.postedAt && !prev && !known.length;
+      const postedAt = j.postedAt ?? (baseline ? new Date(now.getTime() - 30 * 86_400_000) : undefined);
       if (!prev) {
         await db.insert(jobPostings).values({ companyId: co.id, extId: j.id, title: j.title, location: j.location, url: j.url, textHash: sha256(j.text ?? ''), postedAt: j.postedAt, firstSeen }).onConflictDoNothing();
         const repost = known.length ? isRepost(j.title, closed, now) : null;
@@ -70,10 +74,30 @@ export async function scanCompany(companyId: string) {
       } else {
         await db.update(jobPostings).set({ lastSeen: now, closedAt: null, title: j.title }).where(eq(jobPostings.id, prev.id));
       }
-      cands.push(...jobSignals({ id: j.id, title: j.title, text: j.text, location: j.location, firstSeen, postedAt: j.postedAt }, {
+      cands.push(...jobSignals({ id: j.id, title: j.title, text: j.text, location: j.location, firstSeen, postedAt }, {
         competitors: profile?.competitors ?? [], roles: profile?.hiringRoles ?? [], sizeBand: co.size, now, url: j.url,
       }));
     }
+    // Tools named across open job posts: kept on the company, and a newly named system is a signal.
+    jobStack = [...new Set(jobs.flatMap((j) => stackMentions(`${j.title}. ${j.text ?? ''}`)))].sort();
+    if (jobStack.length) patch.tech = [...new Set([...(co.tech ?? []), ...jobStack])];
+    const st = await snapshot(co.id, 'job_stack', { tools: jobStack });
+    const added = st.status === 'changed' ? jobStack.filter((t) => !(st.prev?.tools ?? []).includes(t)) : [];
+    if (added.length) add('TECH_ADOPTION', `Job posts now mention ${added.join(', ')}`, { fingerprint: `TECH_ADOPTION:jobs:${added.join(',')}`, meta: { tools: added.join(', ') } });
+
+    // Hiring surge, counted only on roles whose start we know (a date on the board, or seen appearing).
+    const seen = jobs.map((j) => ({ title: j.title, seenAt: j.postedAt ?? byExt.get(j.id)?.firstSeen ?? (known.length ? now : null) }))
+      .filter((x): x is { title: string; seenAt: Date } => !!x.seenAt);
+    const surge = hiringSurge(seen, jobs.length, now);
+    if (surge) add('HIRING_SURGE', surge.evidence, { fingerprint: `HIRING_SURGE:${now.toISOString().slice(0, 7)}:${surge.family ?? 'all'}`, meta: { family: surge.family ?? '' } });
+
+    // A role in a city they've never hired in before.
+    if (known.length) {
+      for (const l of newLocations(jobs.filter((j) => !byExt.has(j.id)).map((j) => j.location), known.map((k) => k.location ?? ''))) {
+        add('REGIONAL', `First role posted in ${l}`, { fingerprint: `REGIONAL:job:${sha256(l.toLowerCase()).slice(0, 12)}`, meta: { location: l } });
+      }
+    }
+
     const gone = known.filter((k) => !k.closedAt && !live.has(k.extId)).map((k) => k.id);
     if (gone.length) await db.update(jobPostings).set({ closedAt: now }).where(inArray(jobPostings.id, gone));
 
@@ -95,7 +119,7 @@ export async function scanCompany(companyId: string) {
     }
     if (!co.siteHash && site.problems.length) add('SITE_HEALTH', site.problems.join('; '), { fingerprint: `SITE_HEALTH:${sha256(site.problems.join('|')).slice(0, 12)}`, url: `https://${co.domain}` });
     patch.siteHash = site.hash;
-    patch.tech = site.tech;
+    patch.tech = [...new Set([...site.tech, ...jobStack])];
   }
 
   /* C. DNS: vendor verifications added or removed, mail gateway and outbound senders. Baseline on first sight. */

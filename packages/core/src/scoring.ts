@@ -13,7 +13,7 @@ export type Subtype =
   | 'COMPLIANCE' | 'SSO_SUBDOMAIN' | 'ENTERPRISE_AE' | 'TRUST_SUBDOMAIN' | 'SECURITY_GATEWAY'
   | 'FUNDING' | 'REGIONAL'
   | 'DEV_SUBDOMAIN' | 'TECH_ADOPTION' | 'OUTBOUND_INFRA' | 'LAUNCH' | 'PRICING_CHANGE' | 'SITE_HEALTH'
-  | 'ROLE_MATCH'
+  | 'ROLE_MATCH' | 'PROCESS_PAIN' | 'HIRING_SURGE'
   | 'LAYOFF' | 'HEADCOUNT_DROP' | 'STAFFING_AGENCY';
 
 export const SUBTYPES: Record<Subtype, { category: Category; weight: number; label: string }> = {
@@ -37,6 +37,8 @@ export const SUBTYPES: Record<Subtype, { category: Category; weight: number; lab
   PRICING_CHANGE: { category: 'TECH_SHIFT', weight: 15, label: 'Pricing page changed' },
   SITE_HEALTH: { category: 'TECH_SHIFT', weight: 15, label: 'Website problems' },
   ROLE_MATCH: { category: 'HIRING_PAIN', weight: 10, label: 'Hiring a role you serve' },
+  PROCESS_PAIN: { category: 'HIRING_PAIN', weight: 25, label: 'Job post describes manual work' },
+  HIRING_SURGE: { category: 'EXPANSION', weight: 25, label: 'Hiring surge' },
   LAYOFF: { category: 'DISQUALIFIER', weight: 0, label: 'Layoffs or restructuring' },
   HEADCOUNT_DROP: { category: 'DISQUALIFIER', weight: 0, label: 'Job openings fell sharply' },
   STAFFING_AGENCY: { category: 'DISQUALIFIER', weight: 0, label: 'Staffing agency' },
@@ -216,7 +218,11 @@ export function personaFor(e: Pick<Evaluation, 'combo' | 'active'>): string[] {
 }
 
 /* ---------- Extraction rules: job posts ---------- */
-const MIGRATION = /\b(migrat(e|ing|ion) (from|off|away)|consolidat(e|ing)|re-?architect(ing|ure)?|rebuild(ing)?|building (it )?from scratch|0[- ]to[- ]1|zero[- ]to[- ]one|greenfield|replac(e|ing) our)\b/i;
+/** Back-office roles whose posts describe how the work gets done today. */
+const OPS_ROLE = /\b(account(ant|ing)|accounts (payable|receivable)|controller|fp&a|financ\w*|bookkeep\w*|billing|payroll|operations|ops\b|supply chain|planner|inventory|procurement|purchasing|buyer|logistics|order (entry|management)|customer (service|support|success)|data|analyst|it (manager|director)|systems|erp|crm|revops)\b/i;
+const MIGRATION = /\b(migrat(e|ing|ion) (from|off|away|to)|consolidat(e|ing)|re-?architect(ing|ure)?|rebuild(ing)?|building (it )?from scratch|0[- ]to[- ]1|zero[- ]to[- ]one|greenfield|replac(e|ing) our|(new|upcoming|ongoing) (erp|crm|wms|billing|accounting) (system|implementation|rollout)|(erp|crm|wms|system|software) (implementation|conversion|rollout|go-live|cutover)|implement(ing|ation of) (netsuite|sap|oracle|dynamics|acumatica|epicor|salesforce|hubspot|workday|sage intacct|infor)|(netsuite|sap|s\/4hana|oracle|dynamics( 365)?|acumatica|epicor|salesforce|hubspot|workday|sage intacct|infor|erp|crm|wms) (erp )?(implementation|rollout|migration|go-live|cutover|conversion)|go-live)\b/i;
+/** Manual work the hire is meant to absorb. Needs a work verb nearby, so "Excel skills" alone isn't pain. */
+const PROCESS_PAIN = /\b(manual(ly)? (process|entry|work|reconcil\w*|reporting|data)|spreadsheet[- ]driven|reconcil(e|iation)s? (across|between)|month[- ]end close (process )?(improvement|acceleration)|reduce (the )?(close|backlog)|clear(ing)? (a|the) backlog|backlog of|streamline (our|the) (process|close|workflow)\w*|automate (manual|repetitive)|clean(ing)? up (our|the) (data|crm|process)\w*|stand up (our|the|a) (process|function|team)|build(ing)? (out )?(our|the) (process|processes|reporting) from)\b/i;
 const FIRST_IN_FUNCTION = /\b(founding|first)\b|\bhead of\b/i;
 const ENTERPRISE_AE = /\benterprise\b.*\b(account executive|ae|sales|seller)\b|\bstrategic account/i;
 const SPECIALIST = /\b(revops|revenue operations|sales ops|security|devsecops|data engineer|analytics engineer|solutions engineer|sales engineer|platform engineer|sre|site reliability|compliance|salesforce admin|hubspot admin)\b/i;
@@ -291,13 +297,19 @@ export function jobSignals(job: JobLike, o: { competitors: string[]; roles: stri
   // A stale role is a signal from the day it crosses 45 days, so it decays from then.
   if (specialist && ageDays >= 45) add('STALE_ROLE', `${job.title}, open since ${job.firstSeen.toISOString().slice(0, 10)}`, false, new Date(job.firstSeen.getTime() + 45 * 86_400_000));
   if (relevant) add('ROLE_MATCH', job.title, false);
+  if (!o.roles.length || relevant || OPS_ROLE.test(job.title)) add('PROCESS_PAIN', snippet(text, PROCESS_PAIN), true);
   return out;
 }
 
 /** "Head of Demand Generation" matches role "Demand Generation"; "AE" matches "Account Executive". */
 export function matchesRoles(title: string, roles: string[]) {
   const t = title.toLowerCase();
-  const alias: Record<string, string[]> = { ae: ['account executive'], 'account executive': ['ae'], sdr: ['sales development'], bdr: ['business development'], revops: ['revenue operations'], 'revenue operations': ['revops'] };
+  const alias: Record<string, string[]> = {
+    ae: ['account executive'], 'account executive': ['ae'], sdr: ['sales development'], bdr: ['business development'], revops: ['revenue operations'], 'revenue operations': ['revops'],
+    ap: ['accounts payable'], 'accounts payable': ['ap specialist', 'ap clerk'], ar: ['accounts receivable'], 'accounts receivable': ['ar specialist'],
+    'fp&a': ['financial planning', 'financial analyst'], 'financial planning': ['fp&a'], cs: ['customer success'], 'customer success': ['csm'],
+    controller: ['comptroller', 'accounting manager'], cfo: ['chief financial officer', 'vp finance', 'vp of finance'],
+  };
   return roles.some((r) => {
     const k = r.toLowerCase();
     return [k, ...(alias[k] ?? [])].some((x) => new RegExp(`\\b${escapeRe(x)}\\b`).test(t));
@@ -388,4 +400,62 @@ export function classifyNews(title: string, query: keyof typeof NEWS_QUERIES): S
   // Funding needs money or a round in the headline ("raises concerns" is not a round).
   if (/raise|funding|series [a-e]|seed|investment|backed|secures/.test(t) && /[$€£₹]\s?\d|\d+(\.\d+)?\s?(m|mn|million|bn|billion|crore|cr)\b|series [a-e]\b|seed round|pre-seed|funding round/.test(t)) return 'FUNDING';
   return null;
+}
+
+/* ---------- Job-board history: surges, new locations, the tools a company runs ---------- */
+
+/** Systems named in job posts. Names that are everyday words need a tool context, like competitor mentions. */
+export const STACK_TOOLS = [
+  'NetSuite', 'SAP', 'Oracle', 'Microsoft Dynamics', 'Dynamics 365', 'Dynamics GP', 'Acumatica', 'Epicor', 'Infor', 'Sage Intacct', 'Sage', 'QuickBooks', 'Xero', 'Fishbowl', 'Prophet 21', 'Eclipse', 'JD Edwards', 'Syspro', 'Plex', 'Odoo',
+  'Salesforce', 'HubSpot', 'Pipedrive', 'Zoho', 'Microsoft Excel', 'Excel', 'Power BI', 'Tableau', 'Looker', 'Snowflake', 'BigQuery', 'dbt', 'Fivetran',
+  'Stripe', 'Chargebee', 'Zuora', 'Maxio', 'Recurly', 'Bill.com', 'Coupa', 'Concur', 'Ramp', 'Brex', 'Avalara', 'Workday', 'ADP', 'Paylocity', 'UKG', 'Rippling',
+  'Shopify', 'Shopify Plus', 'BigCommerce', 'Magento', 'WooCommerce', 'Amazon Seller Central', 'ShipStation', 'ShipBob', 'Klaviyo', 'Gorgias', 'Zendesk', 'Intercom', 'Freshdesk',
+  'Jira', 'ServiceNow', 'Manhattan', 'Blue Yonder', 'Fishbowl', 'Katana', 'Cin7', 'Linnworks', 'EDI',
+];
+const STACK_AMBIGUOUS = /^(Sage|Excel|Eclipse|Plex|Ramp|EDI|Manhattan|Oracle|Infor|Katana)$/;
+
+export function stackMentions(text: string) {
+  const found = new Set<string>();
+  for (const t of STACK_TOOLS) {
+    const re = new RegExp(`(?<![\\w-])${escapeRe(t)}(?![\\w-])`);
+    const m = re.exec(text);
+    if (!m) continue;
+    if (STACK_AMBIGUOUS.test(t) && !TOOL_CONTEXT.test(text.slice(Math.max(0, m.index - 160), m.index + 160).replace(re, ''))) continue;
+    found.add(t === 'Excel' ? 'Microsoft Excel' : t === 'Dynamics 365' || t === 'Dynamics GP' ? 'Microsoft Dynamics' : t);
+  }
+  return [...found];
+}
+
+const FAMILIES: [string, RegExp][] = [
+  ['finance', /\b(ap|ar|account(ant|ing)|accounts (payable|receivable)|controller|fp&a|financ\w*|billing|payroll|tax|treasury)\b/i],
+  ['operations', /\b(operations|supply chain|planner|inventory|procurement|purchasing|buyer|logistics|warehouse|fulfil+ment|order)\b/i],
+  ['sales', /\b(sales|account executive|business development|sdr|bdr|account manager)\b/i],
+  ['customer', /\b(customer (service|success|support|experience)|support)\b/i],
+  ['engineering', /\b(engineer|developer|devops|sre|architect)\b/i],
+  ['data', /\b(data|analytics|analyst|bi\b)\b/i],
+  ['marketing', /\b(marketing|brand|content|growth|seo|ecommerce|e-commerce)\b/i],
+];
+export const jobFamily = (title: string) => FAMILIES.find(([, re]) => re.test(title))?.[0] ?? 'other';
+
+/**
+ * A surge: at least 5 roles first seen in the last 30 days that make up 40%+ of what's open,
+ * or 3+ new roles in one function. Needs real dates, so call it with roles whose dates are known.
+ */
+export function hiringSurge(jobs: { title: string; seenAt: Date }[], openCount: number, now = new Date()) {
+  const fresh = jobs.filter((j) => now.getTime() - j.seenAt.getTime() <= 30 * 86_400_000);
+  const byFamily = new Map<string, number>();
+  for (const j of fresh) { const f = jobFamily(j.title); byFamily.set(f, (byFamily.get(f) ?? 0) + 1); }
+  const [topFamily, topCount] = [...byFamily.entries()].filter(([f]) => f !== 'other').sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
+  const overall = fresh.length >= 5 && fresh.length >= openCount * 0.4;
+  if (!overall && topCount < 3) return null;
+  const detail = topCount >= 3 ? `, ${topCount} of them in ${topFamily}` : '';
+  return { count: fresh.length, family: topCount >= 3 ? topFamily : null, evidence: `${fresh.length} new roles in the last 30 days${detail}` };
+}
+
+/** Locations where a role is open now but none has been posted before. */
+export function newLocations(current: string[], previous: string[]) {
+  const norm = (l: string) => l.toLowerCase().replace(/\b(remote|hybrid|on-?site|united states|usa|us)\b/g, '').replace(/[^a-z]+/g, ' ').trim();
+  const before = new Set(previous.map(norm).filter(Boolean));
+  if (before.size < 2) return [];
+  return [...new Set(current.filter((l) => norm(l) && !before.has(norm(l))))];
 }

@@ -6,7 +6,7 @@ import { pollAll } from './jobs/poll';
 import { log } from './lib';
 
 /**
- * Background worker. Runs on the VPS (needs outbound port 25 for email verification).
+ * Background worker. Runs on the VPS (outbound port 25 only when EMAIL_FINDER=smtp).
  * Queues live in Postgres (pg-boss), so there is no Redis to run.
  */
 const url = process.env.DATABASE_URL;
@@ -41,7 +41,10 @@ await boss.work(Q.scanTick, one(async () => {
 await boss.work<{ companyId: string }>(Q.scanCompany, { batchSize: 1, localConcurrency: Number(process.env.SCAN_CONCURRENCY ?? 4) }, one((d: { companyId: string }) => scanCompany(d.companyId)));
 await boss.work(Q.releaseTick, one(() => releaseAll((oppId) => boss.send(Q.enrich, { oppId }, { singletonKey: oppId, retryLimit: 2, retryDelay: 300 }))));
 await boss.work<{ oppId: string }>(Q.enrich, { batchSize: 1, localConcurrency: Number(process.env.ENRICH_CONCURRENCY ?? 3) }, one((d: { oppId: string }) => enrichOpportunity(d.oppId)));
-await boss.work(Q.sendTick, one(async () => { await enrollApproved(); await runDue(); }));
+/** SENDING_DISABLED=1: scan, score and draft, but never send. For test machines and hosts that forbid outbound email. */
+const sendingOff = process.env.SENDING_DISABLED === '1';
+if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
+await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await enrollApproved(); await runDue(); }));
 await boss.work(Q.pollTick, one(() => pollAll()));
 await boss.work<{ contactId: string; makeMain?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean }) => findContactEmail(d.contactId, d.makeMain)));
 await boss.work<{ companyId: string }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => lookupCompany(d.companyId, scanCompany)));
