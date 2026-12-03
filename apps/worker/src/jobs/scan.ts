@@ -1,5 +1,5 @@
 import {
-  and, asc, companies, db, desc, drafts, enrollments, eq, gte, inArray, isNull, jobPostings, lt, or, opportunities, signals, snapshots, workspaces,
+  and, asc, companies, count, db, desc, drafts, enrollments, eq, gt, gte, inArray, isNull, jobPostings, lt, max, ne, or, opportunities, signals, snapshots, workspaces,
 } from '@frithly/db';
 import {
   DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
@@ -11,13 +11,23 @@ import { log } from '../lib';
 const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
 
 /** Companies not scanned in the last 24 hours, oldest first. */
+/** How often each tier is re-scanned: hot = something is happening, warm = good fit and quiet, cold = weak fit or long quiet. */
+export const TIER_HOURS = { hot: 24, warm: 72, cold: 24 * 14 } as const;
+
 export async function dueCompanies(limit = 50) {
-  const cutoff = new Date(Date.now() - 24 * 3_600_000);
+  const ago = (h: number) => new Date(Date.now() - h * 3_600_000);
+  const due = or(
+    isNull(companies.lastScannedAt),
+    and(eq(companies.tier, 'hot'), lt(companies.lastScannedAt, ago(TIER_HOURS.hot))),
+    and(eq(companies.tier, 'warm'), lt(companies.lastScannedAt, ago(TIER_HOURS.warm))),
+    and(eq(companies.tier, 'cold'), lt(companies.lastScannedAt, ago(TIER_HOURS.cold))),
+  );
   return db
     .select({ id: companies.id })
     .from(companies)
     .innerJoin(workspaces, eq(workspaces.id, companies.workspaceId))
-    .where(and(or(isNull(companies.lastScannedAt), lt(companies.lastScannedAt, cutoff)), inArray(workspaces.plan, [...ACTIVE_PLANS]), eq(companies.isAgency, false)))
+    // fit = 'no' is never watched; null (the user's own list) and maybe/yes are.
+    .where(and(due, or(isNull(companies.fit), ne(companies.fit, 'no')), inArray(workspaces.plan, [...ACTIVE_PLANS]), eq(companies.isAgency, false)))
     .orderBy(asc(companies.lastScannedAt))
     .limit(limit);
 }
@@ -200,7 +210,18 @@ export async function scanCompany(companyId: string) {
   }
 
   const e = await evaluateCompany(co.id);
+  await retier(co);
   log('scan', 'company scanned', { domain: co.domain, candidates: cands.length, triaged: fresh.length, score: e?.score, promote: e?.promotedBy, suppressed: e?.suppressed });
+}
+
+/** Hot while something is happening (a live signal in 30 days), cold when a weak fit stays quiet for 60, warm otherwise. */
+async function retier(co: typeof companies.$inferSelect) {
+  const [recent] = await db.select({ n: count() }).from(signals)
+    .where(and(eq(signals.companyId, co.id), ne(signals.category, 'DISQUALIFIER'), or(isNull(signals.verified), eq(signals.verified, true)), gt(signals.seenAt, new Date(Date.now() - 30 * 86_400_000))));
+  const [ever] = await db.select({ last: max(signals.seenAt) }).from(signals).where(eq(signals.companyId, co.id));
+  const quietDays = (Date.now() - (ever?.last ?? co.createdAt).getTime()) / 86_400_000;
+  const tier = recent.n > 0 ? 'hot' : co.fit === 'maybe' && quietDays > 60 ? 'cold' : 'warm';
+  if (tier !== co.tier) await db.update(companies).set({ tier }).where(eq(companies.id, co.id));
 }
 
 /**

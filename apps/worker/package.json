@@ -8,7 +8,8 @@
     "start": "tsx src/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "scan-now": "tsx src/cli/scan-now.ts"
+    "scan-now": "tsx src/cli/scan-now.ts",
+    "discover-now": "tsx src/cli/discover-now.ts"
   },
   "dependencies": {
     "@frithly/core": "workspace:*",

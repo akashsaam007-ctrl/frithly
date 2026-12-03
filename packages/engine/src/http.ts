@@ -34,7 +34,7 @@ async function disallowed(url: URL): Promise<boolean> {
   return robotsCache.get(url.host)!.some((p) => url.pathname.startsWith(p));
 }
 
-export interface GetOpts { json?: boolean; timeoutMs?: number; skipRobots?: boolean; headers?: Record<string, string>; method?: 'GET' | 'POST'; body?: unknown }
+export interface GetOpts { json?: boolean; timeoutMs?: number; skipRobots?: boolean; headers?: Record<string, string>; method?: 'GET' | 'POST'; body?: unknown; maxBytes?: number }
 
 /** Returns null on any failure, so scanners can just move on. */
 export async function get(urlStr: string, o: GetOpts = {}): Promise<{ status: number; text: string; url: string } | null> {
@@ -53,7 +53,7 @@ export async function get(urlStr: string, o: GetOpts = {}): Promise<{ status: nu
       signal: AbortSignal.timeout(o.timeoutMs ?? 15000),
     });
     const text = await r.text();
-    return { status: r.status, text: text.slice(0, 2_000_000), url: r.url };
+    return { status: r.status, text: text.slice(0, o.maxBytes ?? 2_000_000), url: r.url };
   } catch {
     return null;
   }

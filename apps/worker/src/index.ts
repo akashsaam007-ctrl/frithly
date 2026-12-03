@@ -3,6 +3,7 @@ import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from './jobs/release';
 import { enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
+import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
 import { log } from './lib';
 
 /**
@@ -25,6 +26,9 @@ const Q = {
   pollTick: 'poll-tick',
   findEmail: 'find-email',
   lookup: 'lookup-company',
+  discoverTick: 'discover-tick',
+  discover: 'discover-workspace',
+  fit: 'fit-check',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -49,6 +53,12 @@ await boss.work(Q.pollTick, one(() => pollAll()));
 await boss.work<{ contactId: string; makeMain?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean }) => findContactEmail(d.contactId, d.makeMain)));
 await boss.work<{ companyId: string }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => lookupCompany(d.companyId, scanCompany)));
 
+/* The self-filling list: daily discovery per workspace, then a fit check per new company. */
+await boss.work(Q.discoverTick, one(() => discoverAll((wsId) => boss.send(Q.discover, { wsId }, { singletonKey: wsId, retryLimit: 1 }))));
+await boss.work<{ wsId: string }>(Q.discover, { batchSize: 1, localConcurrency: 1 }, one((d: { wsId: string }) => discoverForWorkspace(d.wsId, (companyId) => boss.send(Q.fit, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
+await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => checkFit(d.companyId, (companyId) => boss.send(Q.scanCompany, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
+
+await boss.schedule(Q.discoverTick, '40 1 * * *');
 await boss.schedule(Q.scanTick, '*/20 * * * *');
 await boss.schedule(Q.releaseTick, '5 * * * *');
 await boss.schedule(Q.sendTick, '* * * * *');

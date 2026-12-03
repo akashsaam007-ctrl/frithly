@@ -210,3 +210,73 @@ Reply: {"persona":"","hypothesis":"","angle":""}`,
     angle: o?.angle || input.combo?.angle || '',
   };
 }
+
+/* ---------- Discovery: ICP → trigger searches, headlines → companies, website → fit ---------- */
+
+export interface IcpBrief { offer: string; industries: string[]; sizes: string[]; countries: string[]; titles: string[]; keywords: string[]; avoid?: string[] }
+export const hasAI = () => !!process.env.ANTHROPIC_API_KEY;
+
+/** Trigger searches for this ICP: events that make a company likely to buy now, as news-search queries. */
+export async function proposeTriggers(icp: IcpBrief): Promise<{ label: string; query: string }[]> {
+  const m = await claude().messages.create({
+    model: FAST,
+    max_tokens: 1200,
+    system: 'You design B2B buying-signal searches. Reply with JSON only.',
+    messages: [{
+      role: 'user',
+      content: `A company sells: ${icp.offer}
+Ideal customers: industries ${icp.industries.join(', ') || 'any'}; size ${icp.sizes.join(', ') || 'any'} people; countries ${icp.countries.join(', ') || 'any'}; buyers ${icp.titles.join(', ') || 'not given'}.
+List 8 to 12 public trigger events that make such a company likely to need this offer in the next 90 days (new finance or operations leader, acquisition, new facility, ERP or system change, funding, expansion, a launch, a hiring push, etc., whichever fit). For each, write a Google News search query that finds such announcements by companies in these industries. Queries: under 14 words, use OR and quotes where useful, no site: filters, no company names.
+Reply as JSON: [{"label":"short trigger name","query":"news search query"}]`,
+    }],
+  });
+  return (json<{ label: string; query: string }[]>(text(m)) ?? []).filter((t) => t?.label && t?.query).slice(0, 12);
+}
+
+export interface HeadlineCompany { i: number; company: string; isSubject: boolean }
+
+/** Which company each headline is about. Only the company the news is about counts, not one merely mentioned. */
+export async function companiesInHeadlines(headlines: string[]): Promise<HeadlineCompany[]> {
+  if (!headlines.length) return [];
+  const m = await claude().messages.create({
+    model: FAST,
+    max_tokens: 2500,
+    system: 'You extract structured data from news headlines. Reply with JSON only.',
+    messages: [{
+      role: 'user',
+      content: `For each headline, give the company the news is about (the one acquiring, hiring, raising, opening, launching or appointing). Skip headlines about people only, governments, schools, market reports or lists. Use the company's own short name as written.
+Reply as JSON: [{"i":0,"company":"Acme Corp","isSubject":true}]
+
+${headlines.map((h, i) => `${i}. ${h}`).join('\n')}`,
+    }],
+  });
+  return (json<HeadlineCompany[]>(text(m)) ?? []).filter((x) => Number.isInteger(x?.i) && x.company && x.isSubject !== false);
+}
+
+export interface FitVerdict { fit: 'yes' | 'maybe' | 'no'; industry: string; model: string; country: string; size: string; reasons: string }
+
+/** Does this company match the ICP? Judged from its own website text, never from a guess. */
+export async function classifyFit(icp: IcpBrief, company: { name: string; domain: string; siteText: string; extra?: string }): Promise<FitVerdict | null> {
+  const m = await claude().messages.create({
+    model: FAST,
+    max_tokens: 400,
+    system: 'You qualify B2B prospects against an ideal customer profile. Reply with JSON only.',
+    messages: [{
+      role: 'user',
+      content: `Ideal customer: industries ${icp.industries.join(', ') || 'any'}; size ${icp.sizes.join(', ') || 'any'} people; countries ${icp.countries.join(', ') || 'any'}.${icp.avoid?.length ? ` The user has rejected companies like: ${icp.avoid.join('; ')}.` : ''}
+The seller offers: ${icp.offer}
+
+Company: ${company.name} (${company.domain})${company.extra ? `\nKnown: ${company.extra}` : ''}
+Website text:
+<site>
+${company.siteText.slice(0, 5000)}
+</site>
+
+Judge only from the text. If the website is clearly a different company from the one described under Known (same name, different business), fit = "no" with reason "different company".
+fit = "yes" if it clearly matches industry and country and could plausibly be in the size range; "maybe" if one of these is unclear; "no" if it is clearly outside the ICP (wrong industry, consumer-only, a government body, school, staffing agency, or the seller's competitor).
+Reply as JSON: {"fit":"yes|maybe|no","industry":"","model":"B2B|B2C|both","country":"","size":"best estimate of employees or unknown","reasons":"one sentence"}`,
+    }],
+  });
+  const v = json<FitVerdict>(text(m));
+  return v && ['yes', 'maybe', 'no'].includes(v.fit) ? v : null;
+}

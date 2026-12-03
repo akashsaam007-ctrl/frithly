@@ -50,9 +50,13 @@ export interface Profile {
   hiringRoles: string[];
   /** Competitor product names to look for in job posts. */
   competitors?: string[];
+  /** Trigger searches for this ICP (AI-proposed, user can switch each off). Used to find new companies. */
+  triggers?: IcpTrigger[];
+  triggersAt?: string;
   /** Promotion gate overrides; defaults are 60 points across 2 categories. */
   gate?: { minScore?: number; minCategories?: number; strongSingle?: number; allowCombos?: boolean; allowSingle?: boolean };
 }
+export interface IcpTrigger { id: string; label: string; query: string; enabled: boolean }
 export interface Sending {
   signature: string;
   postalAddress: string;
@@ -87,6 +91,10 @@ export interface Prefs {
   /** Signal subtypes switched off by the user */
   unwatched?: string[];
   notesClearedAt?: string;
+  /** Learned from the user's actions: weight multipliers per signal subtype, and what "Not a fit" taught. */
+  tuning?: { subtypes?: Record<string, number>; avoid?: string[]; updatedAt?: string };
+  /** Companies the engine may add to the watch list per day (fit checks). */
+  discoveryPerDay?: number;
 }
 
 export const members = pgTable('members', {
@@ -114,6 +122,14 @@ export const companies = pgTable('companies', {
   isAgency: boolean('is_agency').notNull().default(false),
   siteHash: text('site_hash'),
   tech: jsonb('tech').$type<string[]>().notNull().default([]),
+  /** ICP fit for this workspace: yes | maybe | no (no = never scanned). null = not checked (own imports). */
+  fit: text('fit'),
+  fitReasons: text('fit_reasons'),
+  fitCheckedAt: timestamp('fit_checked_at', { withTimezone: true }),
+  /** How often it's watched: hot (daily), warm (weekly), cold (monthly). */
+  tier: text('tier').notNull().default('warm'),
+  /** Headline, list or lookalike that brought it in. */
+  discoveredVia: text('discovered_via'),
   lastScannedAt: timestamp('last_scanned_at', { withTimezone: true }),
   createdAt: created(),
 }, (t) => [uniqueIndex('company_ws_domain').on(t.workspaceId, t.domain)]);
@@ -153,6 +169,32 @@ export const contacts = pgTable('contacts', {
   source: text('source'),
   createdAt: created(),
 }, (t) => [index('contact_company').on(t.companyId)]);
+
+/** Shared across workspaces: facts about a company, fetched once and reused by everyone. */
+export const orgs = pgTable('orgs', {
+  domain: text('domain').primaryKey(),
+  name: text('name'),
+  summary: text('summary'),
+  industry: text('industry'),
+  model: text('model'),
+  size: text('size'),
+  country: text('country'),
+  tech: jsonb('tech').$type<string[]>().notNull().default([]),
+  ats: jsonb('ats').$type<{ provider: string; slug: string } | null>(),
+  /** Redirect target, when this domain is an alias of another. */
+  canonical: text('canonical'),
+  siteOk: boolean('site_ok'),
+  checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Companies a workspace never wants added: customers, open deals, competitors, do-not-contact. */
+export const exclusions = pgTable('exclusions', {
+  id: id(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  domain: text('domain').notNull(),
+  reason: text('reason').notNull().default('excluded'),
+  createdAt: created(),
+}, (t) => [uniqueIndex('excl_ws_domain').on(t.workspaceId, t.domain)]);
 
 /** Delta memory: one row each time a source's content changes for a company. Unchanged = skipped, no AI spent. */
 export const snapshots = pgTable('snapshots', {

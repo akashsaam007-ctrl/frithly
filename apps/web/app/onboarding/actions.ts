@@ -50,6 +50,8 @@ export async function finishOnboarding(f: OnboardInput): Promise<{ err?: string 
   }
   if (f.companies.trim()) await importCompanies(wsId, f.companies, 'onboarding');
   for (const c of await db.select({ id: companies.id }).from(companies).where(eq(companies.workspaceId, wsId))) await enqueue('scan-company', { companyId: c.id }, c.id).catch(() => null);
+  // Start filling the list from the ICP right away instead of waiting for tonight's run.
+  await enqueue('discover-workspace', { wsId }, wsId).catch(() => null);
   await db.update(workspaces).set({ onboardedAt: new Date() }).where(eq(workspaces.id, wsId));
   return {};
 }

@@ -4,7 +4,7 @@ import * as schema from './schema';
 
 export * from './schema';
 export { schema };
-export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, isNotNull, like, lt, lte, ne, or, sql, sum } from 'drizzle-orm';
+export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, isNotNull, like, lt, lte, max, ne, or, sql, sum } from 'drizzle-orm';
 
 const g = globalThis as unknown as { __frithlySql?: postgres.Sql };
 
