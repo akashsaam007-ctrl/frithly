@@ -64,18 +64,24 @@ mkdir -p logs
 cat > "$APP/infra/box-start.sh" <<'SH'
 #!/usr/bin/env bash
 # Starts Postgres, the web app and the worker if any of them is not running. Safe to run any time.
+# Usage: box-start.sh            start what is missing
+#        box-start.sh restart    stop both apps first (after an update)
 APP="$HOME/frithly"; cd "$APP" || exit 0
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
+mkdir -p logs
+# Processes are found by the folder they run in, never by matching command text.
+pids_in() { for p in $(pgrep -u "$(id -u)" 2>/dev/null); do [ "$(readlink "/proc/$p/cwd" 2>/dev/null)" = "$1" ] && echo "$p"; done; }
+running() { [ -n "$(pids_in "$APP/apps/$1")" ]; }
+stop() { for p in $(pids_in "$APP/apps/$1"); do [ "$p" != "$$" ] && kill "$p" 2>/dev/null; done; }
+if [ "${1:-}" = restart ]; then stop web; stop worker; sleep 2; fi
 pg_isready -q -h localhost || { $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql >/dev/null 2>&1; sleep 3; }
 while IFS= read -r l || [ -n "$l" ]; do case "$l" in [A-Za-z_]*=*) export "$l";; esac; done < .env
-pgrep -f "next start" >/dev/null || (cd apps/web && nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 </dev/null &)
-pgrep -f "tsx src/index.ts" >/dev/null || (cd apps/worker && nohup pnpm start >> "$APP/logs/worker.log" 2>&1 </dev/null &)
+running web    || (cd apps/web && setsid nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 </dev/null &)
+running worker || (cd apps/worker && setsid nohup pnpm start >> "$APP/logs/worker.log" 2>&1 </dev/null &)
+exit 0
 SH
 chmod +x "$APP/infra/box-start.sh"
-pkill -f "next start" 2>/dev/null || true
-pkill -f "tsx src/index.ts" 2>/dev/null || true
-sleep 1
-"$APP/infra/box-start.sh"
+"$APP/infra/box-start.sh" restart
 # Watchdog: after a pause or reboot, cron brings everything back within 2 minutes.
 command -v crontab >/dev/null || { $APT install cron </dev/null >/dev/null; }
 $SUDO service cron start >/dev/null 2>&1 || true
