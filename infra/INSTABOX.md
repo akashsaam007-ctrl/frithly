@@ -34,7 +34,7 @@ Run the same command again to update to the latest code.
   `grep -i code ~/frithly/logs/web.log | tail -3`
 - AI drafts and triage: add `ANTHROPIC_API_KEY=...` to `~/frithly/.env` and run the command again.
 - Logs: `tail -f ~/frithly/logs/worker.log`
-- Scan one workspace now: `cd ~/frithly/apps/worker && set -a && . ../../.env && pnpm scan-now <workspace-id>`
+- Scan one workspace now: `cd ~/frithly/apps/worker && env $(grep -v '^#' ../../.env | grep = | xargs -d '\n') pnpm scan-now <workspace-id>`
 
 Do not set `SENDING_DISABLED=0` or `EMAIL_FINDER=smtp` on this machine. Real sending belongs on the
 production worker (Google Cloud, then your own server).

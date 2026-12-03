@@ -47,7 +47,8 @@ if [ ! -f .env ]; then
   set_env SCANNER_MIN_GAP_MS 1500
   echo "   Created .env in safe test mode. Add ANTHROPIC_API_KEY to it for AI drafts and triage (optional)."
 fi
-set -a; . ./.env; set +a
+# Read .env line by line (values can hold < > and spaces, which `source` would choke on).
+while IFS= read -r l || [ -n "$l" ]; do case "$l" in [A-Za-z_]*=*) export "$l";; esac; done < .env
 if [ "${SENDING_DISABLED:-0}" != 1 ]; then echo "   Warning: SENDING_DISABLED is not 1 in .env; this machine could send email."; fi
 
 echo "5/6 Install, migrate, build"
@@ -63,7 +64,7 @@ cat > "$APP/infra/box-start.sh" <<'SH'
 APP="$HOME/frithly"; cd "$APP" || exit 0
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 pg_isready -q -h localhost || { $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql >/dev/null 2>&1; sleep 3; }
-set -a; . ./.env; set +a
+while IFS= read -r l || [ -n "$l" ]; do case "$l" in [A-Za-z_]*=*) export "$l";; esac; done < .env
 pgrep -f "next start" >/dev/null || (cd apps/web && nohup pnpm start -p 3000 >> "$APP/logs/web.log" 2>&1 &)
 pgrep -f "tsx src/index.ts" >/dev/null || (cd apps/worker && nohup pnpm start >> "$APP/logs/worker.log" 2>&1 &)
 SH
