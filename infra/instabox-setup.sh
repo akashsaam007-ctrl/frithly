@@ -6,6 +6,7 @@
 set -euo pipefail
 APP="$HOME/frithly"
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
+PGSU=$([ "$(id -u)" = 0 ] && echo "runuser -u postgres --" || echo "sudo -u postgres")
 
 echo "1/6 System packages"
 export DEBIAN_FRONTEND=noninteractive
@@ -21,10 +22,10 @@ command -v pnpm >/dev/null || $SUDO npm i -g pnpm@9
 
 echo "2/6 Postgres"
 $SUDO service postgresql start >/dev/null 2>&1 || $SUDO systemctl start postgresql || true
-$SUDO -u postgres psql -tc "SELECT 1 FROM pg_roles WHERE rolname='frithly'" | grep -q 1 || \
-  $SUDO -u postgres psql -c "CREATE ROLE frithly LOGIN PASSWORD 'frithly'"
-$SUDO -u postgres psql -tc "SELECT 1 FROM pg_database WHERE datname='frithly'" | grep -q 1 || \
-  $SUDO -u postgres psql -c "CREATE DATABASE frithly OWNER frithly"
+$PGSU psql -tc "SELECT 1 FROM pg_roles WHERE rolname='frithly'" | grep -q 1 || \
+  $PGSU psql -c "CREATE ROLE frithly LOGIN PASSWORD 'frithly'"
+$PGSU psql -tc "SELECT 1 FROM pg_database WHERE datname='frithly'" | grep -q 1 || \
+  $PGSU psql -c "CREATE DATABASE frithly OWNER frithly"
 
 echo "3/6 Code"
 [ -d "$APP" ] || git clone https://github.com/akashsaam007-ctrl/frithly "$APP"
