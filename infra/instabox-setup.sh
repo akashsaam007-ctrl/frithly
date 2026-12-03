@@ -8,6 +8,9 @@ APP="$HOME/frithly"
 SUDO=$([ "$(id -u)" = 0 ] && echo "" || echo sudo)
 
 echo "1/6 System packages"
+export DEBIAN_FRONTEND=noninteractive
+$SUDO apt-get update -y
+$SUDO apt-get install -y curl ca-certificates gnupg openssl
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | $SUDO bash -
   $SUDO apt-get install -y nodejs
