@@ -8,3 +8,5 @@ dist
 .turbo
 coverage
 *.tsbuildinfo
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
