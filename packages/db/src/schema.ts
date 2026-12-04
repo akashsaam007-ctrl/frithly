@@ -252,7 +252,8 @@ export const previews = pgTable('previews', {
   /** The parsed buyer (industries, sizes, countries, roles), so the same description reuses one search. */
   key: text('key').notNull(),
   buyer: text('buyer').notNull(),
-  results: jsonb('results').$type<{ name: string; domain: string; signal: string; title: string; url: string; source: string; at: string }[]>().notNull(),
+  /** why: the plain-words note for the visitor's own product (top result only). */
+  results: jsonb('results').$type<{ name: string; domain: string; signal: string; title: string; url: string; source: string; at: string; why?: string }[]>().notNull(),
   /** Hashed visitor IP, only to limit fresh searches per visitor. */
   ipHash: text('ip_hash'),
   createdAt: created(),
@@ -311,6 +312,8 @@ export const opportunities = pgTable('opportunities', {
   persona: text('persona'),
   hypothesis: text('hypothesis'),
   angle: text('angle'),
+  /** Plain-words note to the user: what happened, what it usually causes, where their product helps. */
+  whyNow: text('why_now'),
   evaluatedAt: timestamp('evaluated_at', { withTimezone: true }),
   /** When the user last acted on it (approve, skip), for the activity log. */
   actedAt: timestamp('acted_at', { withTimezone: true }),

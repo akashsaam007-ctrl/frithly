@@ -256,7 +256,7 @@ export async function ycCandidates(icp: IcpBrief, limit = 50): Promise<{ domain:
 
 /* ---------- Landing-page preview: a few real companies in the news for a described buyer ---------- */
 
-export interface PreviewCompany { name: string; domain: string; signal: string; title: string; url: string; source: string; at: string }
+export interface PreviewCompany { name: string; domain: string; signal: string; title: string; url: string; source: string; at: string; why?: string }
 
 /** Trigger searches most likely to name a company, best first. */
 const PREVIEW_TRIGGERS = ['Funding round', 'New facility or expansion', 'System change', 'New sales leader', 'New operations leader', 'Acquisition'];

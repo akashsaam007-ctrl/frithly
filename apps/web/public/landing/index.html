@@ -87,6 +87,7 @@ mark{background:var(--acc-soft);color:inherit;padding:0 3px;border-radius:3px;bo
 .card__sec{padding:18px 22px;border-bottom:1px solid var(--line)}.card__sec:last-child{border:0}
 .k{display:block;font-size:12px;color:var(--faint);margin-bottom:6px;font-weight:500}
 .q{font-size:18px;line-height:1.5;letter-spacing:-.005em}
+.why{font-size:16px;line-height:1.6;margin:0;color:var(--ink)}.q--sm{font-size:15px;color:var(--muted)}.card__sec .k+.why{margin-top:6px}
 .src{display:block;color:var(--faint);font-size:12.5px;margin-top:8px}
 .mail{color:var(--muted);font-size:14px;margin-top:2px}
 .ok{color:var(--ok);font-weight:600;white-space:nowrap}
@@ -367,9 +368,9 @@ dialog.start::backdrop{background:rgba(17,24,39,.45)}
         <h1>Find B2B companies with a reason to buy this week.</h1>
         <p class="lede">Describe your buyer once. Each morning Frithly brings companies that just said something that makes them a fit, in their own words, with the decision maker and a checked email.</p>
         <form class="ask" id="ask">
-          <label for="buyer">Describe your buyer</label>
+          <label for="buyer">What you sell, and who to</label>
           <div class="ask__row">
-            <input id="buyer" name="buyer" autocomplete="off" placeholder="e.g. US logistics firms, 20 to 100 staff, hiring ops leads" value="US logistics firms, 20 to 100 staff, hiring ops leads">
+            <input id="buyer" name="buyer" autocomplete="off" placeholder="e.g. Dispatch software for US logistics firms, 20 to 100 staff" value="Dispatch software for US logistics firms, 20 to 100 staff">
             <button class="btn" type="submit">Find companies</button>
           </div>
           <div class="chips" role="group" aria-label="Examples"><span>Try</span>
@@ -428,7 +429,7 @@ dialog.start::backdrop{background:rgba(17,24,39,.45)}
       <div class="fields">
         <div class="field">
           <div class="ico"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h12M4 10h8M4 15h10" stroke-linecap="round"/></svg></div>
-          <h3>Why now</h3><p>Their own sentence, with the page and how long ago.</p>
+          <h3>Why now, for you</h3><p>What happened, what it usually causes, and where what you sell helps. Their own words underneath.</p>
           <span class="val">Careers page, 18h ago</span>
         </div>
         <div class="field">
@@ -647,9 +648,9 @@ dialog.start::backdrop{background:rgba(17,24,39,.45)}
       <h2>Describe your buyer. Frithly does the watching.</h2>
       <p class="lede">Start with a sentence. Change it any time.</p>
       <form class="ask" id="ask2">
-        <label for="buyer2">Describe your buyer</label>
+        <label for="buyer2">What you sell, and who to</label>
         <div class="ask__row">
-          <input id="buyer2" autocomplete="off" placeholder="e.g. B2B SaaS, 50 to 300 staff, hiring RevOps">
+          <input id="buyer2" autocomplete="off" placeholder="e.g. Billing software for B2B SaaS, 50 to 300 staff">
           <button class="btn" type="submit">Start free trial</button>
         </div>
       </form>
@@ -682,15 +683,15 @@ dialog.start::backdrop{background:rgba(17,24,39,.45)}
   const chk = '<svg><use href="#chk"/></svg>';
   // Example data only. Replace with real app output before launch.
   const EX = {
-    logistics: { buyer: 'US logistics firms, 20 to 100 staff, hiring ops leads', co: 'Halden Freight', meta: 'Austin, TX · 42 staff', a: 'We’re ', hl: 'moving our dispatch off spreadsheets', b: ' before peak season, and this hire owns it.', src: 'Careers page · 18 hours ago', who: 'Dana Ruiz', role: 'Head of Operations', mail: 'd••••@halden••••.com', subj: 'dispatch off spreadsheets', body: ['Hi Dana, saw the ops lead role says the hire owns moving dispatch off spreadsheets before peak.', 'Switching mid-season usually means running both systems through the busiest weeks.', 'Is the new tool already picked, or still open?'] },
-    finance: { buyer: 'US B2B SaaS, 50 to 300 staff, hiring finance or RevOps leads', co: 'Ledgerline', meta: 'Denver, CO · 120 staff', a: 'This hire will ', hl: 'consolidate three billing systems', b: ' before our Series B audit.', src: 'Careers page · 2 days ago', who: 'Mara Reyes', role: 'Controller', mail: 'm••••@ledger••••.io', subj: 'three billing systems', body: ['Hi Mara, saw the controller role is there to consolidate three billing systems before your Series B audit.', 'Merging billing mid-audit usually means reconciling the same invoice in two places for a quarter.', 'Is the target system already chosen?'] },
-    devtools: { buyer: 'Developer tool companies, 20 to 150 staff, selling to engineering teams', co: 'Quarrylabs', meta: 'Seattle, WA · 64 staff', a: 'A ', hl: 'self-hosted option is coming in Q1', b: ' for teams that can’t use the cloud.', src: 'Docs · 3 days ago', who: 'Sam Tran', role: 'VP Product', mail: 's••••@quarry••••.io', subj: 'self-hosted in q1', body: ['Hi Sam, read in your docs that a self-hosted option is coming in Q1.', 'Self-hosted launches usually bring security reviews the sales team was not sized for.', 'Who owns those reviews today?'] },
-    agency: { buyer: 'B2B marketing agencies, 10 to 80 staff, UK and US', co: 'Pellmark', meta: 'Chicago, IL · 35 staff', a: 'Announcing ', hl: 'a new fintech practice', b: ' for payments companies.', src: 'Blog · 2 days ago', who: 'Rae Bell', role: 'Managing Partner', mail: 'r••••@pell••••.co', subj: 'new fintech practice', body: ['Hi Rae, saw the launch of your fintech practice for payments companies.', 'A new practice usually needs its first few clients before the case studies exist.', 'Is outbound part of the plan for it?'] },
+    logistics: { buyer: 'Dispatch software for US logistics firms, 20 to 100 staff', why: 'Halden is hiring someone to move dispatch off spreadsheets before peak season. That switch usually breaks handoffs between dispatchers and drivers for a few weeks. Your dispatch software is what they will be choosing now, while that hire is being made.', co: 'Halden Freight', meta: 'Austin, TX · 42 staff', a: 'We’re ', hl: 'moving our dispatch off spreadsheets', b: ' before peak season, and this hire owns it.', src: 'Careers page · 18 hours ago', who: 'Dana Ruiz', role: 'Head of Operations', mail: 'd••••@halden••••.com', subj: 'dispatch off spreadsheets', body: ['Hi Dana, saw the ops lead role says the hire owns moving dispatch off spreadsheets before peak.', 'Switching mid-season usually means running both systems through the busiest weeks.', 'Is the new tool already picked, or still open?'] },
+    finance: { buyer: 'Billing software for US B2B SaaS, 50 to 300 staff', why: 'Ledgerline is hiring to merge three billing systems before its Series B audit. Merges like that usually stall on messy invoice history and revenue reports that don’t match. That is the job your billing software does, and the audit gives them a deadline.', co: 'Ledgerline', meta: 'Denver, CO · 120 staff', a: 'This hire will ', hl: 'consolidate three billing systems', b: ' before our Series B audit.', src: 'Careers page · 2 days ago', who: 'Mara Reyes', role: 'Controller', mail: 'm••••@ledger••••.io', subj: 'three billing systems', body: ['Hi Mara, saw the controller role is there to consolidate three billing systems before your Series B audit.', 'Merging billing mid-audit usually means reconciling the same invoice in two places for a quarter.', 'Is the target system already chosen?'] },
+    devtools: { buyer: 'Deployment tooling for developer tool companies, 20 to 150 staff', why: 'Quarrylabs plans a self-hosted version in Q1. Shipping self-hosted usually means install, upgrade and licence work the team hasn’t done before. Your deployment tooling covers that, and they are deciding how to build it now.', co: 'Quarrylabs', meta: 'Seattle, WA · 64 staff', a: 'A ', hl: 'self-hosted option is coming in Q1', b: ' for teams that can’t use the cloud.', src: 'Docs · 3 days ago', who: 'Sam Tran', role: 'VP Product', mail: 's••••@quarry••••.io', subj: 'self-hosted in q1', body: ['Hi Sam, read in your docs that a self-hosted option is coming in Q1.', 'Self-hosted launches usually bring security reviews the sales team was not sized for.', 'Who owns those reviews today?'] },
+    agency: { buyer: 'Fintech writers for B2B marketing agencies in the UK and US', why: 'Pellmark just opened a fintech practice for payments companies. New practices usually need writers who already know the space before the first clients arrive. Your writers fill that gap while they are still staffing up.', co: 'Pellmark', meta: 'Chicago, IL · 35 staff', a: 'Announcing ', hl: 'a new fintech practice', b: ' for payments companies.', src: 'Blog · 2 days ago', who: 'Rae Bell', role: 'Managing Partner', mail: 'r••••@pell••••.co', subj: 'new fintech practice', body: ['Hi Rae, saw the launch of your fintech practice for payments companies.', 'A new practice usually needs its first few clients before the case studies exist.', 'Is outbound part of the plan for it?'] },
   };
   const body = $('card-body');
   const render = (e) => `
     <div class="card__head"><div><strong>${esc(e.co)}</strong><span>${esc(e.meta)}</span></div><span class="tag">Example data</span></div>
-    <div class="card__sec"><span class="k">Why now, their words</span><p class="q">“${esc(e.a)}<mark>${esc(e.hl)}</mark>${esc(e.b)}”</p><span class="src">${esc(e.src)}</span></div>
+    <div class="card__sec"><span class="k">Why now, for you</span><p class="why">${esc(e.why)}</p><span class="k" style="margin-top:12px">Their words</span><p class="q q--sm">“${esc(e.a)}<mark>${esc(e.hl)}</mark>${esc(e.b)}”</p><span class="src">${esc(e.src)}</span></div>
     <div class="card__sec"><span class="k">Decision maker</span><p><strong>${esc(e.who)}</strong>, ${esc(e.role)}</p><p class="mail">${esc(e.mail)} <span class="ok">${chk}Checked</span></p></div>
     <div class="card__sec"><span class="k">First email <span class="ok" style="margin-left:6px">${chk}10 of 10 checks</span></span>
       <div class="em"><p class="em__subj">${esc(e.subj)}</p><div class="em__body">${e.body.map((l) => `<p>${esc(l)}</p>`).join('')}</div></div></div>
@@ -712,7 +713,7 @@ dialog.start::backdrop{background:rgba(17,24,39,.45)}
   let lastBuyer = '';
   const renderLive = (r, total) => `
     <div class="card__head"><div><strong>${esc(r.name)}</strong><span>${esc(r.domain)}</span></div><span class="tag tag--live">Live</span></div>
-    <div class="card__sec"><span class="k">Why now · ${esc(r.signal)}</span><p class="q">“${esc(r.title)}”</p><span class="src">${esc(r.source || 'News')} · ${ago(r.at)}</span></div>
+    <div class="card__sec">${r.why ? `<span class="k">Why now, for you</span><p class="why">${esc(r.why)}</p><span class="k" style="margin-top:12px">What happened · ${esc(r.signal)}</span>` : `<span class="k">What happened · ${esc(r.signal)}</span>`}<p class="q q--sm">“${esc(r.title)}”</p><span class="src">${esc(r.source || 'News')} · ${ago(r.at)}</span></div>
     <div class="card__sec"><span class="k">Decision maker</span><p class="lock">${lockIco}Name, role and a checked email appear after you sign up.</p></div>
     <div class="card__sec card__foot"><p class="small">${total > 1 ? `1 of ${total} companies found for this buyer` : 'Found for this buyer'}</p>
       <div class="card__acts"><button class="btn btn--sm" type="button" data-start>${total > 1 ? `See all ${total}` : 'See the details'}</button></div></div>`;

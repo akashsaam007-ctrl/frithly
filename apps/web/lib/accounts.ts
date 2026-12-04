@@ -11,7 +11,7 @@ export const CHIP: Record<string, string> = { LEADERSHIP: 'lav', EXPANSION: 'pin
 
 export interface Account {
   id: string; status: string; score: number; promotedBy: string | null; combo: string | null;
-  persona: string | null; hypothesis: string | null; angle: string | null; releasedOn: string | null;
+  persona: string | null; hypothesis: string | null; angle: string | null; whyNow: string | null; releasedOn: string | null;
   company: { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null };
   contact: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null } | null;
   contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null }[];
@@ -80,7 +80,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
     ].sort((a, b) => b.w.localeCompare(a.w));
     const mapCt = (x: (typeof cts)[number]) => ({ id: x.id, name: x.name, role: x.role, email: x.email, emailStatus: x.emailStatus, emailConfidence: x.emailConfidence, linkedin: x.linkedinUrl });
     return {
-      id: o.id, status: o.status, score: o.score, promotedBy: o.promotedBy, combo: o.combo, persona: o.persona, hypothesis: o.hypothesis, angle: o.angle, releasedOn: o.releasedOn,
+      id: o.id, status: o.status, score: o.score, promotedBy: o.promotedBy, combo: o.combo, persona: o.persona, hypothesis: o.hypothesis, angle: o.angle, whyNow: o.whyNow, releasedOn: o.releasedOn,
       company: { id: c.id, name: c.name, domain: c.domain, industry: c.industry, size: c.size, country: c.country },
       contact: ct ? mapCt(ct) : null,
       contacts: cts.filter((x) => x.companyId === c.id).map(mapCt),

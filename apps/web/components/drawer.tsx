@@ -76,7 +76,10 @@ export function Drawer({ a, onDone }: { a: Account; onDone?: () => void }) {
 
         {tab === 'sig' && (
           <>
-            {a.combo && <div className="hero sm"><strong>{a.combo}</strong>{a.angle && <><br /><span className="mut">{a.angle}</span></>}</div>}
+            {a.whyNow
+              ? <div className="hero col g4"><span className="xs b" style={{ color: 'var(--acct)' }}>Why now, for you</span><p className="sm" style={{ margin: 0, lineHeight: 1.6 }}>{a.whyNow}</p></div>
+              : a.combo && <div className="hero sm"><strong>{a.combo}</strong>{a.hypothesis && <><br /><span className="mut">{a.hypothesis}</span></>}</div>}
+            {a.signals.some((s) => s.counted) && <span className="xs mut">What we found</span>}
             {a.signals.filter((s) => s.counted).map((s) => (
               <div key={s.id} className="card pad col g6">
                 <div className="row"><strong className="f1">{s.label}</strong><span className={`chip ${CHIP[s.category] ?? 'gray'}`}>{s.category.replace('_', ' ').toLowerCase()}</span><span className="ml b" style={{ color: s.category === 'DISQUALIFIER' ? 'var(--bad)' : 'var(--acct)' }}>{s.category === 'DISQUALIFIER' ? 'Holds back' : `+${s.points}`}</span></div>

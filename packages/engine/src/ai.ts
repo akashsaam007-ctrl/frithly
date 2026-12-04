@@ -191,6 +191,16 @@ Reply: {"staffing_agency": false, "verdicts": [{"id":"","verified":true,"reason"
   return { verdicts: out?.verdicts ?? [], staffingAgency: !!out?.staffing_agency };
 }
 
+/**
+ * The "why now, for you" note: written to the person using Frithly, like a colleague explaining a lead.
+ * What happened, what that usually causes, and where what they sell helps. Plain words, no pitch.
+ */
+const WHY_NOW_RULES = `Write "why_now": 2 or 3 short sentences, under 55 words, spoken to the person who sells the product (say "you" and "your").
+1. What happened at the company, as a plain fact with the specific detail from the evidence (the amount, the role, the place).
+2. What that usually means for them in practice: the concrete problem or job it creates. Use "usually" or "often"; never claim to know their internal state.
+3. Where the seller's product helps with exactly that, in the seller's own terms. If the link is weak, say so plainly ("only a loose fit unless…").
+Write like a sharp colleague, not marketing: no hype, no "leverage", "streamline", "unlock", "game-changer", "perfect timing", no exclamation marks, no dashes, no flattery. Never mention DNS, certificates, code repositories or how this was noticed.`;
+
 /** For a promoted account: who owns the pain, what the pain probably is, and the angle — grounded in the evidence and the user's offer. */
 export async function writeHypothesis(input: {
   company: { name: string; domain: string };
@@ -198,10 +208,10 @@ export async function writeHypothesis(input: {
   targetTitles: string[];
   combo: { name: string; personaTitles: string[]; hypothesis: string; angle: string } | null;
   signals: { label: string; evidence: string; eventDate: Date }[];
-}): Promise<{ persona: string; hypothesis: string; angle: string }> {
+}): Promise<{ persona: string; hypothesis: string; angle: string; whyNow: string }> {
   const m = await claude().messages.create({
     model: FAST,
-    max_tokens: 400,
+    max_tokens: 600,
     system: 'You write short, concrete sales hypotheses. Reply with JSON only.',
     messages: [{
       role: 'user',
@@ -215,15 +225,45 @@ ${input.signals.map((s) => `- ${s.label} (${s.eventDate.toISOString().slice(0, 1
 1. persona: the single job title who owns this problem AND would buy what we sell.
 2. hypothesis: one sentence on the operational problem these signals point to. Only claim what the evidence supports.
 3. angle: one sentence on how to open the email. Problem first. Never mention DNS records, certificates, code repositories or how we noticed; public news and job posts may be referenced.
-Reply: {"persona":"","hypothesis":"","angle":""}`,
+4. ${WHY_NOW_RULES}
+Reply: {"persona":"","hypothesis":"","angle":"","why_now":""}`,
     }],
   });
-  const o = json<{ persona: string; hypothesis: string; angle: string }>(text(m));
+  const o = json<{ persona: string; hypothesis: string; angle: string; why_now?: string }>(text(m));
   return {
+    whyNow: cleanWhy(o?.why_now),
     persona: o?.persona || input.combo?.personaTitles[0] || input.targetTitles[0] || 'Founder',
     hypothesis: o?.hypothesis || input.combo?.hypothesis || '',
     angle: o?.angle || input.combo?.angle || '',
   };
+}
+
+/** Drops dashes and exclamation marks the model sometimes slips in; caps length. */
+const cleanWhy = (s?: string | null) => (s ?? '').replace(/\s*[—–]\s*/g, ', ').replace(/!/g, '.').replace(/\s+/g, ' ').trim().slice(0, 420);
+
+/**
+ * The same note for the landing page: the visitor typed what they sell and who to, and we found one company.
+ * One small call per fresh search (cached with it). Returns '' without an AI key or on any failure.
+ */
+export async function explainWhyNow(input: { company: string; offer: string; signal: string; headline: string; source: string }): Promise<string> {
+  if (!hasAI()) return '';
+  try {
+    const m = await claude().messages.create({
+      model: FAST,
+      max_tokens: 300,
+      system: 'You explain B2B sales leads in plain words. Reply with JSON only.',
+      messages: [{ role: 'user', content: `What the seller does and who they sell to, in their words: "${input.offer.slice(0, 300)}"
+Company found: ${input.company}
+What happened (${input.signal}, from ${input.source}): "${input.headline.slice(0, 300)}"
+
+${WHY_NOW_RULES}
+If the seller's words don't say what they sell, write sentence 3 about who usually buys at this moment instead.
+Reply: {"why_now":""}` }],
+    });
+    return cleanWhy(json<{ why_now?: string }>(text(m))?.why_now);
+  } catch {
+    return '';
+  }
 }
 
 /* ---------- Discovery: ICP → trigger searches, headlines → companies, website → fit ---------- */

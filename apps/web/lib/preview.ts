@@ -1,12 +1,15 @@
 import 'server-only';
 import { cookies } from 'next/headers';
-import { PLANS, planLimits, sha256, type PlanKey } from '@frithly/core';
+import { PLANS, SUBTYPES, planLimits, sha256, type PlanKey, type Subtype } from '@frithly/core';
 import { and, companies, db, eq, monthKey, opportunities, previews, signals, sql, usage } from '@/lib/db';
 import { todayIn } from '@/lib/ctx';
 import { enqueue } from '@/lib/queue';
 
 /** How many of the landing-page finds move into a new workspace. They count against the month's opportunities. */
 export const PREVIEW_CARRY = 5;
+
+/** The landing search's trigger names, as the workspace's signal types (so they score and show like any other). */
+const SUBTYPE_OF: Record<string, Subtype> = { 'Funding round': 'FUNDING', 'New facility or expansion': 'REGIONAL', 'System change': 'MIGRATION', 'New sales leader': 'NEW_LEADER', 'New operations leader': 'NEW_LEADER', Acquisition: 'REGIONAL' };
 
 /**
  * At the end of onboarding: the companies the visitor saw on the landing page become today's first opportunities,
@@ -32,10 +35,12 @@ export async function carryPreview(wsId: string, plan: PlanKey, tz: string): Pro
     if (taken) continue;
     const [sig] = await db.insert(signals).values({
       workspaceId: wsId, companyId: co.id, type: r.signal === 'Funding round' ? 'funding' : 'news', label: r.signal, detail: r.title, url: r.url,
-      evidence: r.title, eventDate: new Date(r.at), fingerprint: sha256(`landing:${wsId}:${r.url}`), meta: { source: r.source },
+      subtype: SUBTYPE_OF[r.signal] ?? 'LAUNCH', category: SUBTYPES[SUBTYPE_OF[r.signal] ?? 'LAUNCH'].category, baseWeight: SUBTYPES[SUBTYPE_OF[r.signal] ?? 'LAUNCH'].weight,
+      evidence: r.title, eventDate: new Date(r.at), verified: true, fingerprint: sha256(`landing:${wsId}:${r.url}`), meta: { source: r.source },
     }).onConflictDoNothing().returning();
     // promotedBy 'landing' keeps these out of the trial's drop count, so day one still gets its usual list too.
-    const [opp] = await db.insert(opportunities).values({ workspaceId: wsId, companyId: co.id, signalId: sig?.id ?? null, score: 70, status: 'new', releasedOn: today, promotedBy: 'landing', activeSignals: 1 }).returning();
+    // The landing note was written for the visitor's words; enrich rewrites it from their saved profile.
+    const [opp] = await db.insert(opportunities).values({ workspaceId: wsId, companyId: co.id, signalId: sig?.id ?? null, score: 70, status: 'new', releasedOn: today, promotedBy: 'landing', activeSignals: 1, whyNow: r.why || null }).returning();
     await enqueue('enrich-opportunity', { oppId: opp.id }, opp.id).catch(() => null);
     n++;
   }

@@ -267,7 +267,7 @@ export async function evaluateCompany(companyId: string) {
     // Cooldown is over (evaluate checks it) and a fresh stack qualified: start again.
     await db.delete(drafts).where(eq(drafts.opportunityId, opp.id));
     await db.delete(enrollments).where(eq(enrollments.opportunityId, opp.id));
-    await db.update(opportunities).set({ ...vals, status: 'new', releasedOn: null, contactId: null, persona: null, hypothesis: null, angle: null }).where(eq(opportunities.id, opp.id));
+    await db.update(opportunities).set({ ...vals, status: 'new', releasedOn: null, contactId: null, persona: null, hypothesis: null, angle: null, whyNow: null }).where(eq(opportunities.id, opp.id));
   }
   return ev;
 }

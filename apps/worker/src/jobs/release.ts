@@ -74,7 +74,8 @@ export async function enrichOpportunity(oppId: string) {
     .filter((s) => s.category !== 'DISQUALIFIER' && s.eventDate && Date.now() - s.eventDate.getTime() <= 45 * 86_400_000)
     .sort((a, b) => (b.baseWeight ?? 0) - (a.baseWeight ?? 0)).slice(0, 6);
   let persona = opp.persona, hypothesis = opp.hypothesis, angle = opp.angle;
-  if (!hypothesis && ws.profile && process.env.ANTHROPIC_API_KEY) {
+  // Also runs for companies written up before the why-now note existed.
+  if ((!hypothesis || !opp.whyNow) && ws.profile && process.env.ANTHROPIC_API_KEY) {
     const active = stack.map((s) => ({ subtype: s.subtype as never, eventDate: s.eventDate!, verified: true, evidence: s.evidence, meta: s.meta ?? undefined, points: s.baseWeight ?? 0, category: s.category as never }));
     const combo = matchCombo(active);
     const h = await writeHypothesis({
@@ -83,7 +84,7 @@ export async function enrichOpportunity(oppId: string) {
     });
     ({ persona, hypothesis, angle } = h);
     if (!persona) persona = personaFor({ combo, active })[0];
-    await db.update(opportunities).set({ persona, hypothesis, angle }).where(eq(opportunities.id, opp.id));
+    await db.update(opportunities).set({ persona, hypothesis, angle, whyNow: h.whyNow || opp.whyNow }).where(eq(opportunities.id, opp.id));
   }
 
   let contact = opp.contactId ? (await db.select().from(contacts).where(eq(contacts.id, opp.contactId)))[0] : undefined;
