@@ -79,15 +79,17 @@ export type ToolsState = {
   slack: { lastError: string | null } | null;
   zapier: { lastError: string | null } | null;
   calendly: { account: string; lastError: string | null } | null;
-  google: { account: string; lastError: string | null } | null;
+  google: { account: string; lastError: string | null; write: boolean } | null;
+  outlook: { account: string; lastError: string | null } | null;
   bookingLink: string | null;
   googleReady: boolean;
+  msReady: boolean;
 };
 
 /** One card: status line, what it does, then either a paste form / sign-in link or Disconnect. */
-function ToolCard({ name, letter, on, account, error, what, how, field, onSave, signIn, svc, children }: {
+function ToolCard({ name, letter, on, account, error, what, how, field, onSave, signIn, signInLabel = 'Sign in with Google', svc, children }: {
   name: string; letter: string; on: boolean; account?: string; error?: string | null; what: string; how: string[];
-  field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; svc: 'slack' | 'zapier' | 'calendly' | 'google'; children?: React.ReactNode;
+  field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; signInLabel?: string; svc: 'slack' | 'zapier' | 'calendly' | 'google' | 'microsoft'; children?: React.ReactNode;
 }) {
   const { run } = useShell();
   const [open, setOpen] = useState(false);
@@ -108,7 +110,7 @@ function ToolCard({ name, letter, on, account, error, what, how, field, onSave, 
       )}
       <div className="row g8">
         {(!on || error) && !open && (signIn !== undefined
-          ? (signIn ? <a className="btn s p" href={signIn}>{on ? 'Sign in again' : 'Sign in with Google'}</a> : null)
+          ? (signIn ? <a className="btn s p" href={signIn}>{on ? 'Sign in again' : signInLabel}</a> : null)
           : <button className="btn s p" onClick={() => setOpen(true)}>{on ? 'Paste a new one' : 'Connect'}</button>)}
         {on && <button className="btn s" onClick={() => run(() => removeIntegration(svc))}>Disconnect</button>}
       </div>
@@ -146,9 +148,15 @@ function Tools({ t }: { t: ToolsState }) {
         <BookingLink initial={t.bookingLink} />
       </ToolCard>
       <ToolCard svc="google" name="Google Calendar" letter="G" on={!!t.google} account={t.google?.account} error={t.google?.lastError}
-        what="When a contact (or a colleague of theirs) is on an invite in your calendar, the company moves to Meeting and its follow-ups stop. Read-only."
-        how={['Click Sign in with Google and choose the account whose calendar you take meetings in.', 'Google asks to let Frithly see your calendar events. Click Continue. Frithly only reads them; it never changes your calendar.']}
-        signIn={t.googleReady ? '/api/calendar/google/start' : null} />
+        what="Meetings with your contacts show in Calendar, the company moves to Meeting and its follow-ups stop. In the inbox, suggest open times and send an invite with a Meet link. Only meetings with your contacts are kept."
+        how={['Click Sign in with Google and choose the account whose calendar you take meetings in.', 'Google asks to let Frithly see and add calendar events, and see when you’re free. Click Continue. Frithly only adds an event when you send an invite.']}
+        signIn={t.googleReady ? '/api/calendar/google/start' : null}>
+        {t.google && !t.google.write && !t.google.lastError && <div className="row wrap g8 sm"><span className="mut f1">Connected read-only. Sign in again to suggest times and send invites from the inbox.</span><a className="btn s" href="/api/calendar/google/start">Sign in again</a></div>}
+      </ToolCard>
+      <ToolCard svc="microsoft" name="Outlook Calendar" letter="O" on={!!t.outlook} account={t.outlook?.account} error={t.outlook?.lastError}
+        what="The same for Microsoft 365 and Outlook: meetings with your contacts show in Calendar and stop their follow-ups, and invites from the inbox get a Teams link."
+        how={['Click Sign in with Microsoft and choose the account whose calendar you take meetings in.', 'Microsoft asks to let Frithly read and write your calendar. Click Accept. Frithly only adds an event when you send an invite.']}
+        signIn={t.msReady ? '/api/calendar/microsoft/start' : null} signInLabel="Sign in with Microsoft" />
     </>
   );
 }

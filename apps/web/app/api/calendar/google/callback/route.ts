@@ -20,8 +20,8 @@ export async function GET(req: Request) {
     const now = new Date().toISOString();
     // Look back a week on the first check, so meetings already on the calendar are found too.
     const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
-    await db.update(workspaces).set({ integrations: { ...ws.integrations, google: { enc: encrypt(g.refresh), account: g.account, addedAt: now, checkedAt: weekAgo } } }).where(eq(workspaces.id, ws.id));
-    return back(`flash=${encodeURIComponent(`Connected to ${g.account}. Invites with your contacts will move them to Meeting.`)}`);
+    await db.update(workspaces).set({ integrations: { ...ws.integrations, google: { enc: encrypt(g.refresh), account: g.account, addedAt: now, checkedAt: weekAgo, write: g.write } } }).where(eq(workspaces.id, ws.id));
+    return back(`flash=${encodeURIComponent(`Connected to ${g.account}. Meetings with your contacts will show in Calendar.`)}`);
   } catch (e) {
     console.error('google calendar sign-in', (e as Error).message);
     return back(`e=${encodeURIComponent('Google didn’t connect. Try again, and allow calendar access when asked.')}`);

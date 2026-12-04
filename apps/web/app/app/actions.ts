@@ -637,7 +637,7 @@ export async function disconnectCrm(): R {
 
 /* ---------- Slack, Zapier, Calendly, booking link ---------- */
 
-type Svc = 'slack' | 'zapier' | 'calendly' | 'google';
+type Svc = 'slack' | 'zapier' | 'calendly' | 'google' | 'microsoft';
 async function setIntegrations(ws: WS, next: WorkspaceIntegrations) {
   await db.update(workspaces).set({ integrations: next }).where(eq(workspaces.id, ws.id));
   revalidatePath('/app/integrations');

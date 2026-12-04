@@ -98,8 +98,10 @@ export interface WorkspaceIntegrations {
   zapier?: Hook;
   /** enc: personal access token; user: the Calendly user URI. */
   calendly?: Hook & { user: string; account: string };
-  /** enc: refresh token. */
-  google?: Hook & { account: string; checkedAt?: string };
+  /** enc: refresh token. write: allowed to create events (invites). watch: the push channel, renewed before it expires. */
+  google?: Hook & { account: string; checkedAt?: string; write?: boolean; watch?: { id: string; resourceId: string; expires: string } };
+  /** Outlook calendar. enc: refresh token (Microsoft rotates it). sub: the Graph change subscription. */
+  microsoft?: Hook & { account: string; checkedAt?: string; sub?: { id: string; expires: string } };
   /** Pasted into replies with one click (Calendly or any booking page). */
   bookingLink?: string;
 }
@@ -424,6 +426,24 @@ export const messages = pgTable('messages', {
   readAt: timestamp('read_at', { withTimezone: true }),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('msg_ws_dir').on(t.workspaceId, t.direction, t.at), uniqueIndex('msg_mid').on(t.workspaceId, t.messageId)]);
+
+/** Meetings with prospects only (matched on a calendar, or sent from Frithly). Nothing else from the calendar is stored. */
+export const meetings = pgTable('meetings', {
+  id: id(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  opportunityId: uuid('opportunity_id').notNull().references(() => opportunities.id, { onDelete: 'cascade' }),
+  /** google | microsoft | calendly | frithly (an invite sent from the inbox) */
+  provider: text('provider').notNull(),
+  extId: text('ext_id').notNull(),
+  title: text('title').notNull(),
+  startsAt: timestamp('starts_at', { withTimezone: true }).notNull(),
+  endsAt: timestamp('ends_at', { withTimezone: true }),
+  joinUrl: text('join_url'),
+  attendee: text('attendee'),
+  /** Set after the call: held | no_show | rescheduled | won | lost */
+  outcome: text('outcome'),
+  createdAt: created(),
+}, (t) => [uniqueIndex('meeting_ext').on(t.workspaceId, t.provider, t.extId), index('meeting_ws_start').on(t.workspaceId, t.startsAt)]);
 
 export const tasks = pgTable('tasks', {
   id: id(),

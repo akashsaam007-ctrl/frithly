@@ -16,9 +16,11 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
     slack: i.slack ? { lastError: i.slack.lastError ?? null } : null,
     zapier: i.zapier ? { lastError: i.zapier.lastError ?? null } : null,
     calendly: i.calendly ? { account: i.calendly.account, lastError: i.calendly.lastError ?? null } : null,
-    google: i.google ? { account: i.google.account, lastError: i.google.lastError ?? null } : null,
+    google: i.google ? { account: i.google.account, lastError: i.google.lastError ?? null, write: !!i.google.write } : null,
+    outlook: i.microsoft ? { account: i.microsoft.account, lastError: i.microsoft.lastError ?? null } : null,
     bookingLink: i.bookingLink ?? null,
     googleReady: !!process.env.GOOGLE_CLIENT_ID,
+    msReady: !!process.env.MS_CLIENT_ID,
   };
   return <IntegrationsView tools={tools} microsoft={!!process.env.MS_CLIENT_ID} crm={crm} ready={ready} flash={sp.flash?.slice(0, 200)} error={sp.e?.slice(0, 200)} />;
 }

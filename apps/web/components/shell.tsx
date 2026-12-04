@@ -7,7 +7,7 @@ import { clearNotes } from '@/app/app/actions';
 import { Ico, LogoMark } from './icons';
 
 export const NAV: ([string, string, string] | 0)[] = [
-  ['today', 'Today', '/app'], ['inbox', 'Inbox', '/app/inbox'], ['companies', 'Companies', '/app/companies'], ['people', 'People', '/app/people'],
+  ['today', 'Today', '/app'], ['inbox', 'Inbox', '/app/inbox'], ['cal', 'Calendar', '/app/calendar'], ['companies', 'Companies', '/app/companies'], ['people', 'People', '/app/people'],
   ['deals', 'Deals', '/app/deals'], ['tasks', 'Tasks', '/app/tasks'], 0, ['enrich', 'Find & enrich', '/app/enrich'], ['outreach', 'Outreach', '/app/outreach'],
   ['analytics', 'Analytics', '/app/analytics'], 0, ['integrations', 'Integrations', '/app/integrations'], ['settings', 'Settings', '/app/settings'], ['billing', 'Billing', '/app/billing'],
 ];

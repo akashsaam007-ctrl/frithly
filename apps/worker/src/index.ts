@@ -2,7 +2,7 @@ import { PgBoss } from 'pg-boss';
 import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from './jobs/release';
 import { syncCrmAll } from './jobs/crm';
-import { integrationsAll } from './jobs/integrations';
+import { calendarPush, integrationsAll } from './jobs/integrations';
 import { autoApprove, enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
@@ -37,6 +37,7 @@ const Q = {
   crm: 'crm-tick',
   integrations: 'integrations-tick',
   pool: 'pool-tick',
+  calendarSync: 'calendar-sync',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -68,6 +69,8 @@ await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 
 
 await boss.work(Q.crm, one(() => syncCrmAll()));
 await boss.work(Q.integrations, one(() => integrationsAll()));
+// A calendar pushed a change: read that workspace's calendars now (singleton per workspace collapses bursts).
+await boss.work<{ wsId: string }>(Q.calendarSync, { batchSize: 1, localConcurrency: 2 }, one((d: { wsId: string }) => calendarPush(d.wsId)));
 await boss.work(Q.learn, one(async () => { await learnAll(); await pruneUnengaged(); }));
 await boss.schedule(Q.learn, '10 1 * * *'); // learn first, so tonight's discovery uses it
 await boss.work(Q.pool, one(() => poolDaily()));

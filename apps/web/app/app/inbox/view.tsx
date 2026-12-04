@@ -4,6 +4,7 @@ import { REPLY_LABEL, type ReplyClass } from '@frithly/core/compliance';
 import { TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
 import { CHIP, when } from '@/components/ui';
+import { suggestTimes, sendInvite } from '../calendar/actions';
 import { bookMeeting, markRead, sendReply, setReplyType, snoozeReply, toDeal } from '../actions';
 
 export interface Reply {
@@ -26,14 +27,15 @@ const sugg = (r: Reply) => ({
 } as Record<string, string>)[r.cls] ?? '';
 const strip = (t: string) => t.split(/\nOn .+wrote:|\n-{2,}\s*Original Message/)[0].trim();
 
-export function InboxView({ replies, signature, bookingLink }: { replies: Reply[]; signature: string; bookingLink: string | null }) {
+export function InboxView({ replies, signature, bookingLink, calendar }: { replies: Reply[]; signature: string; bookingLink: string | null; calendar: { write: boolean } | null }) {
+  const [slots, setSlots] = useState<{ iso: string; label: string }[] | null>(null);
   const { run } = useShell();
   const [g, setG] = useState('all');
   const [sel, setSel] = useState<string | null>(null);
   const list = replies.filter((r) => g === 'all' || GROUP.find((x) => x[0] === g)![3].includes(r.cls as ReplyClass));
   const r = list.find((x) => x.id === sel) ?? list[0];
   const [text, setText] = useState('');
-  useEffect(() => { if (r) { setText(sugg(r)); if (r.unread) markRead(r.id); } }, [r?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setSlots(null); if (r) { setText(sugg(r)); if (r.unread) markRead(r.id); } }, [r?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <TopBar title="Inbox" sub={`${replies.length} replies · any reply stops that company’s follow-ups`} />
@@ -69,15 +71,17 @@ export function InboxView({ replies, signature, bookingLink }: { replies: Reply[
               <div className="col g8" style={{ padding: '14px 24px', borderTop: '1px solid var(--line)' }}>
                 <span className="row g6 xs b" style={{ color: 'var(--acct)' }}><Ico k="spark" s={14} /> Suggested reply · edit before sending</span>
                 <label className="sr" htmlFor="rep">Reply</label>
-                <textarea id="rep" className="inp" rows={3} value={text} onChange={(e) => setText(e.target.value)} style={{ lineHeight: 1.55 }} />
+                <textarea id="rep" className="inp" rows={Math.min(10, Math.max(3, text.split('\n').length + 1))} value={text} onChange={(e) => setText(e.target.value)} style={{ lineHeight: 1.55 }} />
                 {signature && <span className="xs mut" style={{ whiteSpace: 'pre-line' }}>{signature}</span>}
                 <div className="row wrap g8">
                   <button className="btn p" disabled={!text.trim()} onClick={() => run(() => sendReply(r.id, text))}>Send reply</button>
                   {bookingLink && !text.includes(bookingLink) && <button className="btn" onClick={() => setText(`${text.trimEnd()}\n\nHere’s my calendar if it’s easier to pick a time: ${bookingLink}`.trimStart())}>Add booking link</button>}
+                  <button className="btn" onClick={async () => { const s = await suggestTimes(); if (s.err) { run(async () => ({ err: s.err })); return; } setText(`${text.trimEnd()}\n\n${s.text}`.trimStart()); setSlots(s.slots ?? null); if (!s.checked) run(async () => ({ msg: calendar ? 'Times are from your sending hours; your calendar couldn’t be read just now.' : 'Times are from your sending hours. Connect a calendar in Integrations to skip busy times.' })); }}>Suggest times</button>
                   <button className="btn" onClick={() => run(() => bookMeeting(r.oppId))}>Book a meeting</button>
                   <button className="btn" onClick={() => run(() => snoozeReply(r.oppId, r.first))}>Snooze to a task</button>
                   <button className="btn" onClick={() => run(() => toDeal(r.oppId))}>Move to deals</button>
                 </div>
+                {slots && calendar?.write && <div className="row wrap g6 sm"><span className="mut">When they pick one, send the invite:</span>{slots.map((s) => <button key={s.iso} className="btn s" onClick={async () => { const res = await run(() => sendInvite(r.id, s.iso)); if (!res.err) setSlots(null); }}>Invite for {s.label}</button>)}</div>}
               </div>
             ) : <div className="sm mut" style={{ padding: '14px 24px', borderTop: '1px solid var(--line)' }}>{r.cls === 'bounce' ? 'The address bounced. The contact is marked unreachable and a paid lookup credit is returned.' : r.cls === 'optout' ? 'They asked not to be contacted. They’re on the do-not-contact list for every Frithly user.' : 'No reply needed. Follow-ups are paused for five days.'}</div>}
           </section>

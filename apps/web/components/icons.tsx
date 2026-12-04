@@ -9,7 +9,7 @@ const IC: Record<string, string> = {
   billing: 'M3 6h18v12H3z M3 10h18 M7 15h4', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M20 20l-4-4',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4z M10 20h4', menu: 'M4 7h16 M4 12h16 M4 17h16', x: 'M6 6l12 12 M18 6L6 18',
   spark: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z', plus: 'M12 5v14 M5 12h14', down: 'M12 4v12 M7 11l5 5 5-5 M5 20h14', mail: 'M4 6h16v12H4z M4 7l8 6 8-6',
-  up: 'M12 19V5 M6 11l6-6 6 6', dn: 'M12 5v14 M6 13l6 6 6-6', lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+  up: 'M12 19V5 M6 11l6-6 6 6', lt: 'M15 6l-6 6 6 6', rt: 'M9 6l6 6-6 6', cal: 'M4 5h16v15H4z M4 9h16 M9 3v4 M15 3v4 M8 13h2 M12 13h2 M8 16h2', dn: 'M12 5v14 M6 13l6 6 6-6', lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3',
 };
 export function Ico({ k, s = 18 }: { k: string; s?: number }) {
   return <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={IC[k]} /></svg>;

@@ -284,3 +284,16 @@ describe('honest framing instead of one stock word', async () => {
     expect(cause('We sell dispatch software.')).toBe(false);
   });
 });
+
+describe('signed ids (calendar push)', () => {
+  it('accepts our own signature and nothing else', async () => {
+    process.env.ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString('base64');
+    const { signId, verifySigned } = await import('./crypto');
+    const v = signId('cal', 'ws-1');
+    expect(verifySigned('cal', v)).toBe('ws-1');
+    expect(verifySigned('cal', v.replace('ws-1', 'ws-2'))).toBeNull();
+    expect(verifySigned('other', v)).toBeNull();
+    expect(verifySigned('cal', 'ws-1')).toBeNull();
+    expect(verifySigned('cal', null)).toBeNull();
+  });
+});

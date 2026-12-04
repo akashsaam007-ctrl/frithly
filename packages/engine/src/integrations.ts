@@ -1,6 +1,6 @@
 /**
  * Slack and Zapier (we post to a link the user pasted), Calendly (personal access token) and Google Calendar
- * (sign-in, read-only). The calendars only tell us who booked a meeting; we never write to them.
+ * and Outlook calendars (calendar.ts). Calendly only tells us who booked a meeting.
  *
  * Google sign-in needs GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET with redirect {APP_URL}/api/calendar/google/callback.
  */
@@ -19,7 +19,7 @@ export const slackPost = (url: string, text: string) => post(url, { text }, 'Sla
 export const zapierPost = (url: string, payload: Record<string, unknown>) => post(url, payload, 'Zapier');
 
 /** A meeting found on a calendar: who it's with, and when. */
-export interface Meeting { id: string; start: string; title: string; emails: string[] }
+export interface Meeting { id: string; start: string; end?: string; title: string; emails: string[]; join?: string | null }
 
 /* ---------- Calendly ---------- */
 
@@ -67,35 +67,9 @@ export async function googleLoginEmail(code: string, redirectUri: string) {
 
 /* ---------- Google Calendar ---------- */
 
-const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
-export function googleAuthUrl(state: string, redirectUri: string) {
-  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', redirect_uri: redirectUri, response_type: 'code', scope: GOOGLE_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state })}`;
-}
 export async function googleToken(body: Record<string, string>) {
   const r = await fetch(process.env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '', ...body }), signal: AbortSignal.timeout(15_000) });
-  const d = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string };
+  const d = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; scope?: string; error?: string; error_description?: string };
   if (!r.ok || !d.access_token) throw new CrmError(`Google: ${d.error_description ?? d.error ?? r.status}`, d.error === 'invalid_grant' ? 401 : r.status);
   return d;
-}
-export async function googleExchangeCode(code: string, redirectUri: string) {
-  const t = await googleToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
-  if (!t.refresh_token) throw new Error('Google didn’t return offline access. Remove Frithly from your Google account’s third-party access and try again.');
-  const cal = await googleGet<{ id: string }>(t.access_token!, '/calendars/primary');
-  return { refresh: t.refresh_token, account: cal.id };
-}
-async function googleGet<T>(access: string, path: string): Promise<T> {
-  const r = await fetch(`${process.env.GOOGLE_CALENDAR_API_URL ?? 'https://www.googleapis.com/calendar/v3'}${path}`, { headers: { Authorization: `Bearer ${access}` }, signal: AbortSignal.timeout(15_000) });
-  if (!r.ok) throw new CrmError(`Google Calendar: ${r.status}`, r.status);
-  return r.json() as Promise<T>;
-}
-
-/** Events on the primary calendar changed since `since` (invites included), with attendee emails. */
-export async function googleMeetings(refresh: string, since: Date): Promise<Meeting[]> {
-  const { access_token } = await googleToken({ grant_type: 'refresh_token', refresh_token: refresh });
-  const q = new URLSearchParams({ updatedMin: since.toISOString(), singleEvents: 'true', showDeleted: 'false', maxResults: '250', timeMin: new Date(Date.now() - 864e5).toISOString() });
-  const { items = [] } = await googleGet<{ items?: { id: string; status?: string; summary?: string; start?: { dateTime?: string; date?: string }; attendees?: { email: string; self?: boolean; resource?: boolean }[] }[] }>(access_token!, `/calendars/primary/events?${q}`);
-  return items.filter((e) => e.status !== 'cancelled' && e.attendees?.length).map((e) => ({
-    id: e.id, start: e.start?.dateTime ?? e.start?.date ?? '', title: e.summary ?? 'Meeting',
-    emails: e.attendees!.filter((a) => !a.self && !a.resource).map((a) => a.email.toLowerCase()),
-  }));
 }

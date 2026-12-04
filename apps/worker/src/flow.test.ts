@@ -260,10 +260,20 @@ d('outreach flow', () => {
     expect((await db.select().from(enrollments).where(eq(enrollments.id, t.en.id)))[0]).toMatchObject({ status: 'stopped', stoppedReason: 'meeting booked' });
     expect((await db.select().from(deals).where(eq(deals.opportunityId, t.op.id)))[0].stage).toBe('Meeting');
     expect((await db.select().from(tasks).where(eq(tasks.opportunityId, t.op.id)))).toHaveLength(1);
+    // Kept as a meeting for the Calendar page, and moved when the invite moves (no second task).
+    const { meetings } = await import('@frithly/db');
+    await calendars(t.ws, 'calendly', async () => [{ ...meeting, start: '2026-12-11T10:00:00Z', end: '2026-12-11T10:30:00Z', join: 'https://meet.google.com/x' }]);
+    const ms = await db.select().from(meetings).where(eq(meetings.opportunityId, t.op.id));
+    expect(ms).toHaveLength(1);
+    expect(ms[0]).toMatchObject({ provider: 'calendly', extId: 'ev1', joinUrl: 'https://meet.google.com/x' });
+    expect(ms[0].startsAt.toISOString()).toBe('2026-12-11T10:00:00.000Z');
+    expect((await db.select().from(tasks).where(eq(tasks.opportunityId, t.op.id)))).toHaveLength(1);
     // A meeting with only personal addresses matches nobody.
     const u = await thread('cal2', 'max@q.test');
     await calendars(u.ws, 'google', async () => [{ id: 'ev2', start: '', title: 'x', emails: ['max@gmail.com'] }]);
     expect((await db.select().from(opportunities).where(eq(opportunities.id, u.op.id)))[0].status).toBe('sequencing');
+    // ...and nothing about it is stored.
+    expect(await db.select().from(meetings).where(eq(meetings.workspaceId, u.ws.id))).toHaveLength(0);
   });
 
   it('Slack gets good news once; Zapier gets every event once; a dead link is flagged', async () => {

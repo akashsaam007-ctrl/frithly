@@ -1,6 +1,6 @@
 /** Dev only: a Pro workspace with 60 days of sends, replies and deals, to look at Analytics. Never run against production. */
-import { companies, db, deals, enrollments, mailboxes, members, messages, opportunities, sequences, sessions, signals, sql, users, workspaces } from '@frithly/db';
-import { sha256 } from '@frithly/core';
+import { companies, db, deals, enrollments, eq, mailboxes, meetings, members, messages, opportunities, sequences, sessions, signals, sql, tasks, users, workspaces } from '@frithly/db';
+import { encrypt, sha256 } from '@frithly/core';
 if (!/test/.test(process.env.DATABASE_URL ?? '')) throw new Error('test databases only');
 const DAY = 86_400_000;
 await db.execute(sql`truncate users, workspaces cascade`);
@@ -41,5 +41,15 @@ for (let i = 0; i < 120; i++) {
     }
   }
 }
+// Calendar: meetings with some companies (past ones waiting for an outcome, upcoming ones), tasks, scheduled follow-ups.
+await db.update(workspaces).set({ sending: { tz: 'Asia/Kolkata', days: [1, 2, 3, 4, 5], startHour: 9, endHour: 18, signature: 'Demo', postalAddress: 'x', optOutLine: 'x' } as never,
+  integrations: { google: { enc: encrypt('x'), account: 'demo@frithly.test', addedAt: new Date().toISOString(), checkedAt: new Date(Date.now() - 3 * 60_000).toISOString(), write: true } } }).where(eq(workspaces.id, ws.id));
+const opps = await db.select({ id: opportunities.id }).from(opportunities).where(eq(opportunities.workspaceId, ws.id)).limit(12);
+const at = (d: number, h: number, m = 0) => { const x = new Date(); x.setUTCHours(h - 5, m - 30, 0, 0); return new Date(x.getTime() + d * DAY); }; // IST wall clock
+const plan: [number, number, number][] = [[-2, 11, 0], [-1, 15, 0], [0, 16, 30], [1, 10, 0], [1, 14, 30], [3, 11, 0], [6, 10, 30]];
+for (const [k, [d, h, m]] of plan.entries()) await db.insert(meetings).values({ workspaceId: ws.id, opportunityId: opps[k]!.id, provider: 'google', extId: `ev${k}`, title: 'Intro call', startsAt: at(d, h, m), endsAt: at(d, h, m + 30), joinUrl: 'https://meet.google.com/abc-defg-hij', attendee: `p${k}@x.test` });
+for (const [k, d] of [-1, 0, 0, 2, 4].entries()) await db.insert(tasks).values({ workspaceId: ws.id, opportunityId: opps[k + 7]!.id, type: ['call_task', 'linkedin_invite', 'linkedin_message', 'call_task', 'linkedin_invite'][k]!, title: 'Task', dueAt: at(d, 10) });
+const ens = await db.select({ id: enrollments.id }).from(enrollments).where(eq(enrollments.workspaceId, ws.id)).limit(8);
+for (const [k, e] of ens.entries()) await db.update(enrollments).set({ status: 'active', stepIndex: 1 + (k % 3), nextRunAt: at(k % 5, 9 + k, 15) }).where(eq(enrollments.id, e.id));
 console.log('seeded', ws.id);
 process.exit(0);

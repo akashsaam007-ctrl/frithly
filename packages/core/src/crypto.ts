@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** AES-256-GCM for mailbox passwords and OAuth tokens at rest. Key: 32 bytes, base64, in ENCRYPTION_KEY. */
 function key() {
@@ -33,3 +33,13 @@ export const token = (bytes = 24) => randomBytes(bytes).toString('base64url');
 
 /** 6-digit numeric code. */
 export const otpCode = () => (randomBytes(4).readUInt32BE() % 1_000_000).toString().padStart(6, '0');
+
+/** A value only this server can produce: `${id}.${signature}`. Used to prove a calendar push really is for this workspace. */
+export function signId(purpose: string, id: string) {
+  return `${id}.${createHmac('sha256', key()).update(`${purpose}:${id}`).digest('base64url').slice(0, 32)}`;
+}
+/** The id inside a signed value, or null when the signature doesn't match. */
+export function verifySigned(purpose: string, value: string | null | undefined) {
+  const id = (value ?? '').split('.')[0] ?? '';
+  return id && safeEqual(signId(purpose, id), value ?? '') ? id : null;
+}
