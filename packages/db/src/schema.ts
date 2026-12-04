@@ -35,6 +35,10 @@ export const sessions = pgTable('sessions', {
   id: text('id').primaryKey(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  /** Set when the founder opened this session from the admin app ("View as user"). */
+  impersonatedBy: text('impersonated_by'),
+  /** Impersonation starts read-only: the customer app refuses changes until the founder unlocks them. */
+  readOnly: boolean('read_only').notNull().default(false),
   createdAt: created(),
 });
 
@@ -88,6 +92,10 @@ export const workspaces = pgTable('workspaces', {
   crm: jsonb('crm').$type<WorkspaceCrm>(),
   /** The customer's own logo and country, read from their website at signup. Shown in their workspace, never in emails. */
   brand: jsonb('brand').$type<WorkspaceBrand>(),
+  /** Set by the founder: the workspace stops (plan held at expired) and its users see a notice. plan: what to restore. */
+  suspended: jsonb('suspended').$type<{ at: string; reason: string; by: string; plan: string } | null>(),
+  /** Add-ons granted for free from the admin app. Already counted inside addons; kept so a Stripe sync adds them back. */
+  bonus: jsonb('bonus').$type<Record<string, number>>().notNull().default({}),
   createdAt: created(),
 });
 
@@ -535,5 +543,56 @@ export const usage = pgTable('usage', {
 export const stripeEvents = pgTable('stripe_events', {
   id: text('id').primaryKey(),
   type: text('type').notNull(),
+  createdAt: created(),
+});
+
+/* ---------- Founder admin app (admin.frithly.com) ---------- */
+/** Admin sign-ins, separate from customer sessions. id: sha256 of the cookie token. */
+export const adminSessions = pgTable('admin_sessions', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull(),
+  ip: text('ip'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
+  createdAt: created(),
+});
+
+/** Every admin action with before and after. The database refuses updates and deletes on this table. */
+export const adminAudit = pgTable('admin_audit', {
+  id: id(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  admin: text('admin').notNull(),
+  action: text('action').notNull(),
+  workspaceId: uuid('workspace_id'),
+  target: text('target'),
+  before: jsonb('before'),
+  after: jsonb('after'),
+  ip: text('ip'),
+}, (t) => [index('admin_audit_at').on(t.at), index('admin_audit_ws').on(t.workspaceId, t.at)]);
+
+export const adminNotes = pgTable('admin_notes', {
+  id: id(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  admin: text('admin').notNull(),
+  body: text('body').notNull(),
+  createdAt: created(),
+}, (t) => [index('admin_notes_ws').on(t.workspaceId, t.createdAt)]);
+
+/** Platform switches the worker reads each run: sending (pause all or per provider), blockedDomains, costs. */
+export const adminSettings = pgTable('admin_settings', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: text('updated_by'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One-time "View as user" tickets: made by the admin app, spent once by the customer app within 2 minutes. */
+export const adminImpersonations = pgTable('admin_impersonations', {
+  id: text('id').primaryKey(),
+  admin: text('admin').notNull(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: created(),
 });

@@ -87,7 +87,7 @@ export async function relatedFreshSignal(companyId: string, original: typeof sig
 /** Pick a mailbox with room today. Sticky per enrollment so a thread stays on one sender. */
 async function pickMailbox(workspaceId: string, preferred: string | null, tz: string) {
   const today = todayIn(tz);
-  const list = await db.select().from(mailboxes).where(and(eq(mailboxes.workspaceId, workspaceId), eq(mailboxes.status, 'active')));
+  const list = (await db.select().from(mailboxes).where(and(eq(mailboxes.workspaceId, workspaceId), eq(mailboxes.status, 'active')))).filter((m) => !pausedProviders.includes(m.provider));
   const room = (m: typeof mailboxes.$inferSelect) => {
     const day = Math.floor((Date.now() - m.warmupStartedAt.getTime()) / 86_400_000) + 1;
     const used = m.sentDay === today ? m.sentToday : 0;
@@ -101,7 +101,11 @@ async function pickMailbox(workspaceId: string, preferred: string | null, tz: st
   return list.filter(ready).sort((a, b) => room(b) - room(a))[0] ?? null;
 }
 
-export async function runDue() {
+/** Mailbox providers the founder paused from the admin app; their mailboxes send nothing until resumed. */
+let pausedProviders: string[] = [];
+
+export async function runDue(paused: string[] = []) {
+  pausedProviders = paused;
   const due = await db
     .select()
     .from(enrollments)

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 /** AES-256-GCM for mailbox passwords and OAuth tokens at rest. Key: 32 bytes, base64, in ENCRYPTION_KEY. */
 function key() {
@@ -42,4 +42,42 @@ export function signId(purpose: string, id: string) {
 export function verifySigned(purpose: string, value: string | null | undefined) {
   const id = (value ?? '').split('.')[0] ?? '';
   return id && safeEqual(signId(purpose, id), value ?? '') ? id : null;
+}
+
+/* ---------- Founder admin sign-in ---------- */
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function base32(buf: Buffer) {
+  let bits = '', out = '';
+  for (const b of buf) bits += b.toString(2).padStart(8, '0');
+  for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)];
+  return out;
+}
+function unbase32(s: string) {
+  const bits = s.toUpperCase().replace(/[^A-Z2-7]/g, '').split('').map((c) => B32.indexOf(c).toString(2).padStart(5, '0')).join('');
+  return Buffer.from(bits.match(/.{8}/g)?.map((b) => parseInt(b, 2)) ?? []);
+}
+
+/** RFC 6238 code (SHA-1, 30 s steps) for an authenticator-app secret. */
+export function totp(secret: string, step = Math.floor(Date.now() / 30_000), digits = 6) {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(step));
+  const h = createHmac('sha1', unbase32(secret)).update(msg).digest();
+  const o = h[h.length - 1] & 0xf;
+  return ((h.readUInt32BE(o) & 0x7fffffff) % 10 ** digits).toString().padStart(digits, '0');
+}
+/** The step a code matches (now ± 30 s), or null. The caller refuses a step it already accepted. */
+export function totpStep(secret: string, code: string, now = Date.now()) {
+  const s = Math.floor(now / 30_000), c = code.replace(/\D/g, '');
+  for (const d of [0, -1, 1]) if (c.length === 6 && safeEqual(totp(secret, s + d), c)) return s + d;
+  return null;
+}
+
+/** "salt:hash" (scrypt, hex) for ADMIN_PASSWORD_HASH. */
+export function hashPassword(pw: string) {
+  const salt = randomBytes(16).toString('hex');
+  return `${salt}:${scryptSync(pw, salt, 64).toString('hex')}`;
+}
+export function checkPassword(pw: string, stored: string) {
+  const [salt, hash] = stored.split(':');
+  return !!salt && !!hash && safeEqual(scryptSync(pw, salt, 64).toString('hex'), hash);
 }

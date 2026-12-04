@@ -110,6 +110,13 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
           </div>
         </aside>
         <main className="main" id="main">
+          {ctx.viewAs && (
+            <div className="viewas" role="status">
+              <span><b>Viewing as {ctx.user.email}</b> · {ctx.ws.name}{ctx.viewAs.suspended ? ' · suspended' : ''} · {ctx.viewAs.readOnly ? 'Read-only' : 'Changes allowed, and logged'}</span>
+              <form action="/api/admin/mode" method="post" className="ml"><input type="hidden" name="write" value={ctx.viewAs.readOnly ? '1' : '0'} /><button className="btn s">{ctx.viewAs.readOnly ? 'Allow changes' : 'Back to read-only'}</button></form>
+              <form action="/api/admin/exit" method="post"><button className="btn s">Exit</button></form>
+            </div>
+          )}
           <MenuCtx.Provider value={() => setMenu((x) => !x)}>{children}</MenuCtx.Provider>
         </main>
       </div>

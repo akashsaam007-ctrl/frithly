@@ -1,6 +1,7 @@
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
+import { cache } from 'react';
 import { and, db, eq, gt, invites, isNull, members, otpCodes, sessions, users, workspaces } from '@frithly/db';
 import { otpCode, safeEqual, sha256, token } from '@frithly/core';
 import { sendSystemMail } from './mailer';
@@ -68,11 +69,16 @@ export async function signOut() {
   c.delete(COOKIE);
 }
 
-export async function currentUser() {
+/** The signed-in session and user. Cached per request (pages and the layout both ask). */
+export const currentSession = cache(async () => {
   const t = (await cookies()).get(COOKIE)?.value;
   if (!t) return null;
   const [r] = await db.select({ u: users, s: sessions }).from(sessions).innerJoin(users, eq(users.id, sessions.userId)).where(and(eq(sessions.id, sha256(t)), gt(sessions.expiresAt, new Date())));
-  return r?.u ?? null;
+  return r ?? null;
+});
+
+export async function currentUser() {
+  return (await currentSession())?.u ?? null;
 }
 
 async function load() {
@@ -98,6 +104,8 @@ export const requireUser = load;
 export async function requireWorkspace() {
   const { user, ws } = await load();
   if (!ws || !ws.onboardedAt) redirect('/onboarding');
+  // Suspended from the admin app: the founder viewing as this user still gets in.
+  if (ws.suspended && !(await currentSession())?.s.impersonatedBy) redirect('/suspended');
   return { user, ws };
 }
 

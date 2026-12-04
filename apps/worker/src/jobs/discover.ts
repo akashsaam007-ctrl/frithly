@@ -161,6 +161,10 @@ export async function checkFit(companyId: string, enqueueScan: (companyId: strin
   if (!ws?.profile) return;
 
   let [org] = await db.select().from(orgs).where(eq(orgs.domain, co.domain));
+  if (org?.retiredReason?.startsWith('Blocked by Frithly')) {
+    await db.update(companies).set({ fit: 'no', fitReasons: org.retiredReason, fitCheckedAt: new Date() }).where(eq(companies.id, co.id));
+    return;
+  }
   if (!org?.summary || Date.now() - org.checkedAt.getTime() > 30 * 86_400_000) {
     const site = await scanSite(co.domain);
     const values = { domain: co.domain, name: site.name || co.name, summary: site.text.slice(0, 4000), tech: site.tech, siteOk: site.ok, checkedAt: new Date() };

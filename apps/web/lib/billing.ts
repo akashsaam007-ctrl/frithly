@@ -100,10 +100,17 @@ export async function syncSubscription(sub: Stripe.Subscription) {
   }
   const active = ['active', 'trialing', 'past_due'].includes(sub.status);
   const end = sub.items.data[0]?.current_period_end;
+  const [ws] = await db.select({ bonus: workspaces.bonus, suspended: workspaces.suspended }).from(workspaces).where(eq(workspaces.id, workspaceId));
+  // Extras granted from the admin app ride on top of what Stripe bills for.
+  const paid = active ? addons : {};
+  for (const [k, n] of Object.entries(ws?.bonus ?? {})) paid[k] = (paid[k] ?? 0) + n;
+  const next = active && plan ? plan : 'expired';
   await db.update(workspaces).set({
-    plan: active && plan ? plan : 'expired',
+    // A suspended workspace stays stopped; the plan Stripe says is kept for when it's lifted.
+    plan: ws?.suspended ? 'expired' : next,
+    ...(ws?.suspended ? { suspended: { ...ws.suspended, plan: next } } : {}),
     stripeSubscriptionId: active ? sub.id : null,
-    addons: active ? addons : {},
+    addons: paid,
     periodEndsAt: end ? new Date(end * 1000) : null,
   }).where(eq(workspaces.id, workspaceId));
 }

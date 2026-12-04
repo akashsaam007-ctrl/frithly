@@ -6,9 +6,9 @@ import { calendarPush, integrationsAll } from './jobs/integrations';
 import { autoApprove, enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
-import { learnAll } from './jobs/learn';
+import { learnAll, learnWorkspace } from './jobs/learn';
 import { poolDaily } from './jobs/pool';
-import { log, pruneUnengaged } from './lib';
+import { adminSetting, log, pruneUnengaged, type SendingSwitch } from './lib';
 
 /**
  * Background worker. Runs on the VPS (outbound port 25 only when EMAIL_FINDER=smtp).
@@ -35,6 +35,7 @@ const Q = {
   discover: 'discover-workspace',
   fit: 'fit-check',
   learn: 'learn-tick',
+  learnWorkspace: 'learn-workspace',
   crm: 'crm-tick',
   integrations: 'integrations-tick',
   pool: 'pool-tick',
@@ -58,7 +59,13 @@ await boss.work<{ oppId: string }>(Q.enrich, { batchSize: 1, localConcurrency: N
 /** SENDING_DISABLED=1: scan, score and draft, but never send. For test machines and hosts that forbid outbound email. */
 const sendingOff = process.env.SENDING_DISABLED === '1';
 if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
-await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await autoApprove(); await enrollApproved(); await runDue(); }));
+await boss.work(Q.sendTick, one(async () => {
+  if (sendingOff) return;
+  // The admin app's circuit breaker: everything, or one provider (google | microsoft | smtp).
+  const sw = await adminSetting<SendingSwitch>('sending', {});
+  if (sw.all) return;
+  await autoApprove(); await enrollApproved(); await runDue(sw.providers ?? []);
+}));
 await boss.work(Q.pollTick, one(() => pollAll()));
 await boss.work<{ contactId: string; makeMain?: boolean; hold?: string }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean; hold?: string }) => findContactEmail(d.contactId, d.makeMain, d.hold)));
 await boss.work<{ contactId: string; hold?: string }>(Q.findPhone, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; hold?: string }) => findContactPhone(d.contactId, d.hold)));
@@ -75,6 +82,7 @@ await boss.work(Q.integrations, one(() => integrationsAll()));
 await boss.work<{ wsId: string }>(Q.calendarSync, { batchSize: 1, localConcurrency: 2 }, one((d: { wsId: string }) => calendarPush(d.wsId)));
 await boss.work(Q.learn, one(async () => { await learnAll(); await pruneUnengaged(); }));
 await boss.schedule(Q.learn, '10 1 * * *'); // learn first, so tonight's discovery uses it
+await boss.work<{ wsId: string }>(Q.learnWorkspace, one((d) => learnWorkspace(d.wsId))); // "Re-tune now" from the admin app
 await boss.work(Q.pool, one(() => poolDaily()));
 await boss.schedule(Q.pool, '20 1 * * *'); // new Form D raises in the pool before tonight's discovery
 await boss.schedule(Q.discoverTick, '40 1 * * *');

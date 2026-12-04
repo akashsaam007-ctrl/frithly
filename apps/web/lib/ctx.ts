@@ -4,7 +4,7 @@ import {
   and, companies, count, credits, db, deals, eq, gte, inArray, isNotNull, isNull, lte, mailboxes, messages, monthKey, opportunities, sql, tasks, usage,
 } from '@/lib/db';
 import { PLANS, mailboxCap, planLimits, type PlanKey } from '@frithly/core';
-import { requireWorkspace, type WS } from '@/lib/auth';
+import { currentSession, requireWorkspace, type WS } from '@/lib/auth';
 
 export const planKey = (ws: WS): PlanKey => (ws.plan === 'expired' ? 'trial' : ws.plan) as PlanKey;
 export const todayIn = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
@@ -12,28 +12,10 @@ export const tzOf = (ws: WS) => ws.sending?.tz || 'UTC';
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
 export const resetDay = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
 
-/**
- * Lookup credits left: the plan's monthly credits (used first, reset each month) plus credit packs (never expire).
- * Each month, whatever spending went past the monthly credits came out of packs.
- */
-export async function creditsLeft(ws: WS, q: Pick<typeof db, 'select'> = db) {
-  const lim = planLimits(planKey(ws), ws.addons);
-  const trial = planKey(ws) === 'trial';
-  const rows = await q.select({
-    month: sql<string>`to_char(${credits.at}, 'YYYY-MM')`,
-    spent: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} <> 'pack'),0)::int`,
-    packs: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} = 'pack'),0)::int`,
-  }).from(credits).where(eq(credits.workspaceId, ws.id)).groupBy(sql`1`);
-  const thisMonth = trial ? null : monthStart().toISOString().slice(0, 7);
-  // shortcut: past months are measured against today's plan size; plan changes mid-history shift pack balances slightly.
-  const over = (spent: number) => Math.max(0, -(lim.lookupCredits + spent));
-  const packsBought = rows.reduce((a, r) => a + r.packs, 0);
-  const now = trial ? rows.reduce((a, r) => a + r.spent, 0) : rows.find((r) => r.month === thisMonth)?.spent ?? 0;
-  const pastOver = trial ? 0 : rows.filter((r) => r.month < thisMonth!).reduce((a, r) => a + over(r.spent), 0);
-  const packs = Math.max(0, packsBought - pastOver - over(now));
-  const monthly = Math.max(0, lim.lookupCredits + now);
-  return { left: monthly + packs, total: lim.lookupCredits, monthly, packs };
-}
+import { lookupBalance } from '@frithly/db';
+
+/** Lookups left: monthly credits first, then packs (the maths is in @frithly/db, shared with the admin app). */
+export const creditsLeft = (ws: WS, q?: Pick<typeof db, 'select'>) => lookupBalance(ws, planLimits(planKey(ws), ws.addons).lookupCredits, q);
 
 /** How many new companies the connected mailboxes can start each day (5 touches per company). */
 export function startsPerDay(mbs: (typeof mailboxes.$inferSelect)[]) {
@@ -71,7 +53,10 @@ export const shellCtx = cache(async () => {
     ...reviews.map((t) => ({ t: t.title, w: t.createdAt, href: '/app/tasks' })),
   ].filter((n) => n.w > cleared).sort((a, b) => b.w.getTime() - a.w.getTime()).slice(0, 12);
   const trialLeft = ws.plan === 'trial' && ws.trialEndsAt ? Math.max(0, Math.ceil((ws.trialEndsAt.getTime() - Date.now()) / 86_400_000)) : null;
+  const sess = (await currentSession())?.s;
   return {
+    /** The founder is viewing as this user from the admin app. */
+    viewAs: sess?.impersonatedBy ? { by: sess.impersonatedBy, readOnly: sess.readOnly, suspended: !!ws.suspended } : null,
     user: { name: user.name ?? user.email.split('@')[0], email: user.email },
     ws: { id: ws.id, name: ws.name, logo: ws.brand?.logo ?? null, plan: ws.plan, planName: ws.plan === 'expired' ? 'Trial ended' : PLANS[planKey(ws)].name, seats: lim.seats, trialLeft },
     meter: { used: u?.opportunities ?? 0, limit: lim.month, credits: cr.left, creditsTotal: cr.total, resets: resetDay() },

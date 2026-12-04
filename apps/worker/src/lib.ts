@@ -1,4 +1,4 @@
-import { and, contacts, db, enrollments, eq, fetchCache, inArray, isNull, messages, opportunities, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
+import { adminSettings, and, contacts, db, enrollments, eq, fetchCache, inArray, isNull, messages, opportunities, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
 import { DEFAULT_WINDOW, type Window } from '@frithly/core';
 
 export const log = (scope: string, msg: string, extra?: unknown) =>
@@ -95,3 +95,10 @@ export async function cached<T>(key: string, ttlHours: number, fn: () => Promise
   }
   return v;
 }
+
+/** A switch set from the admin app (admin_settings), read fresh each run. */
+export async function adminSetting<T>(key: string, fallback: T): Promise<T> {
+  const [r] = await db.select().from(adminSettings).where(eq(adminSettings.key, key));
+  return (r?.value as T) ?? fallback;
+}
+export interface SendingSwitch { all?: boolean; providers?: string[]; reason?: string }
