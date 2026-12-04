@@ -85,7 +85,7 @@ export function Drawer({ a, onDone }: { a: Account; onDone?: () => void }) {
                 <div className="row"><strong className="f1">{s.label}</strong><span className={`chip ${CHIP[s.category] ?? 'gray'}`}>{s.category.replace('_', ' ').toLowerCase()}</span><span className="ml b" style={{ color: s.category === 'DISQUALIFIER' ? 'var(--bad)' : 'var(--acct)' }}>{s.category === 'DISQUALIFIER' ? 'Holds back' : `+${s.points}`}</span></div>
                 <span className="sm">{s.url ? <a href={s.url} target="_blank" rel="noreferrer" style={{ textDecoration: 'underline' }}>{s.evidence}</a> : s.evidence}</span>
                 <span className="sm mut">{new Date(s.eventDate).toDateString()} · worth {s.weight} when fresh</span>
-                <div className="bar" style={{ margin: '4px 0' }}><i style={{ width: `${(s.daysLeft / 45) * 100}%` }} /></div>
+                <div className="bar" style={{ margin: '4px 0' }}><i style={{ width: `${(s.daysLeft / s.life) * 100}%` }} /></div>
                 <span className="xs mut">Useful for about {s.daysLeft} more days.</span>
               </div>
             ))}

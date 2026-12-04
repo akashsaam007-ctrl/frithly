@@ -2,7 +2,7 @@ import 'server-only';
 import {
   and, companies, contacts, db, deals, desc, drafts, enrollments, eq, gte, inArray, messages, opportunities, sequences, signals, type SQL,
 } from '@/lib/db';
-import { SUBTYPES, decay, footer, inEuUk, stepKindOf, type SeqStep, type StepKind, type Subtype } from '@frithly/core';
+import { MAX_LIFE, SUBTYPES, decay, footer, lifeOf, inEuUk, stepKindOf, type SeqStep, type StepKind, type Subtype } from '@frithly/core';
 import type { WS } from '@/lib/auth';
 
 export type Timing = 'Act today' | 'This week' | 'Soon';
@@ -15,7 +15,7 @@ export interface Account {
   company: { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null };
   contact: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null } | null;
   contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null }[];
-  signals: { id: string; subtype: string; label: string; category: string; evidence: string; url: string | null; eventDate: string; points: number; weight: number; verified: boolean | null; counted: boolean; daysLeft: number }[];
+  signals: { id: string; subtype: string; label: string; category: string; evidence: string; url: string | null; eventDate: string; points: number; weight: number; verified: boolean | null; counted: boolean; daysLeft: number; age: number; life: number }[];
   main: { label: string; category: string; evidence: string } | null;
   filter: string; timing: Timing;
   draft: { subject: string; body: string; approved: boolean } | null;
@@ -34,7 +34,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
     .where(and(eq(opportunities.workspaceId, ws.id), where)).orderBy(desc(opportunities.score)).limit(limit);
   if (!rows.length) return [];
   const oppIds = rows.map((r) => r.o.id), coIds = rows.map((r) => r.c.id);
-  const since = new Date(Date.now() - 60 * 86_400_000);
+  const since = new Date(Date.now() - MAX_LIFE * 86_400_000);
   const [cts, sigs, drs, enrs, dls, [seq]] = await Promise.all([
     db.select().from(contacts).where(inArray(contacts.companyId, coIds)),
     db.select().from(signals).where(and(inArray(signals.companyId, coIds), gte(signals.eventDate, since))),
@@ -53,7 +53,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
     const ct = cts.find((x) => x.id === o.contactId) ?? null;
     const mine = sigs.filter((x) => x.companyId === c.id && x.subtype && x.eventDate);
     // Same rule as scoring: strongest verified instance of each subtype counts.
-    const pts = (x: (typeof mine)[number]) => (x.verified && x.category !== 'DISQUALIFIER' && !off.has(x.subtype!) ? Math.round((x.baseWeight ?? 0) * decay(x.eventDate!)) : 0);
+    const pts = (x: (typeof mine)[number]) => (x.verified && x.category !== 'DISQUALIFIER' && !off.has(x.subtype!) ? Math.round((x.baseWeight ?? 0) * decay(x.eventDate!, undefined, lifeOf(x.subtype!))) : 0);
     const best = new Map<string, (typeof mine)[number]>();
     for (const x of mine) if (pts(x) > 0 && (!best.has(x.subtype!) || pts(x) > pts(best.get(x.subtype!)!))) best.set(x.subtype!, x);
     const counted = new Set([...best.values()].map((x) => x.id));
@@ -61,10 +61,11 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       id: x.id, subtype: x.subtype!, label: SUBTYPES[x.subtype as Subtype]?.label ?? x.label, category: x.category ?? '', evidence: x.evidence ?? x.detail ?? '',
       url: x.url, eventDate: x.eventDate!.toISOString(), points: pts(x), weight: x.baseWeight ?? 0, verified: x.verified,
       counted: counted.has(x.id) || (x.category === 'DISQUALIFIER' && !!x.verified),
-      daysLeft: Math.max(0, 45 - Math.floor((Date.now() - x.eventDate!.getTime()) / 86_400_000)),
+      age: Math.floor((Date.now() - x.eventDate!.getTime()) / 86_400_000), life: lifeOf(x.subtype!),
+      daysLeft: Math.max(0, lifeOf(x.subtype!) - Math.floor((Date.now() - x.eventDate!.getTime()) / 86_400_000)),
     })).sort((a, b) => Number(b.counted) - Number(a.counted) || b.points - a.points || b.eventDate.localeCompare(a.eventDate));
     const top = sg.find((x) => x.counted && x.points) ?? null;
-    const freshest = Math.min(...sg.filter((x) => x.counted && x.points).map((x) => 45 - x.daysLeft), 99);
+    const freshest = Math.min(...sg.filter((x) => x.counted && x.points).map((x) => x.age), 99);
     const timing: Timing = freshest <= 7 && (o.score >= 45 || o.promotedBy === 'combo' || o.promotedBy === 'single') ? 'Act today' : freshest <= 21 ? 'This week' : 'Soon';
     const d0 = drs.find((d) => d.opportunityId === o.id && d.stepIndex === 0);
     const e = enrs.find((x) => x.opportunityId === o.id) ?? null;

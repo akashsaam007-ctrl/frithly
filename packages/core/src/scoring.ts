@@ -44,13 +44,27 @@ export const SUBTYPES: Record<Subtype, { category: Category; weight: number; lab
   STAFFING_AGENCY: { category: 'DISQUALIFIER', weight: 0, label: 'Staffing agency' },
 };
 
-/** Age-based multiplier. Signals older than 45 days never trigger outreach. */
-export function decay(eventDate: Date, now = new Date()) {
+/**
+ * How many days each kind of signal stays worth acting on; everything else lasts 45.
+ * Raises and new leaders buy for about a quarter; launches and page changes go stale in three weeks;
+ * layoffs keep a company off the list for three months.
+ */
+export const LIFE: Partial<Record<Subtype, number>> = {
+  FUNDING: 90, NEW_LEADER: 90, MIGRATION: 90, COMPLIANCE: 90,
+  LAUNCH: 21, PRICING_CHANGE: 21, SITE_HEALTH: 21,
+  LAYOFF: 90, HEADCOUNT_DROP: 60,
+};
+export const lifeOf = (subtype: string, fallback = 45) => LIFE[subtype as Subtype] ?? fallback;
+/** The longest any signal lives: read this far back when scoring. */
+export const MAX_LIFE = Math.max(45, ...Object.values(LIFE));
+
+/** Age-based multiplier over a signal's life: full for the first sixth, 65% to under half, 35% to the end, then 0. */
+export function decay(eventDate: Date, now = new Date(), life = 45) {
   const days = (now.getTime() - eventDate.getTime()) / 86_400_000;
   if (days < 0) return 1;
-  if (days <= 7) return 1;
-  if (days <= 21) return 0.65;
-  if (days <= 45) return 0.35;
+  if (days <= life * 7 / 45) return 1;
+  if (days <= life * 21 / 45) return 0.65;
+  if (days <= life) return 0.35;
   return 0;
 }
 
@@ -100,8 +114,8 @@ export function evaluate(signals: ScoredSignal[], opts: { gate?: Partial<Gate>; 
   const overrides = Object.fromEntries(Object.entries(opts.gate ?? {}).filter(([, v]) => (typeof v === 'number' && v >= 0) || typeof v === 'boolean'));
   const g: Gate = { ...DEFAULT_GATE, ...overrides };
   const now = opts.now ?? new Date();
-  const windowStart = now.getTime() - g.windowDays * 86_400_000;
-  const live = signals.filter((s) => s.verified === true && s.eventDate.getTime() >= windowStart);
+  const life = (s: ScoredSignal) => lifeOf(s.subtype, g.windowDays);
+  const live = signals.filter((s) => s.verified === true && s.eventDate.getTime() >= now.getTime() - life(s) * 86_400_000);
 
   const disq = live.find((s) => SUBTYPES[s.subtype].category === 'DISQUALIFIER');
   // Keep only the strongest instance of each subtype, so ten job posts don't add up to ten signals.
@@ -109,7 +123,7 @@ export function evaluate(signals: ScoredSignal[], opts: { gate?: Partial<Gate>; 
   for (const s of live) {
     const d = SUBTYPES[s.subtype];
     if (d.category === 'DISQUALIFIER') continue;
-    const points = Math.round(d.weight * (opts.multipliers?.[s.subtype] ?? 1) * decay(s.eventDate, now));
+    const points = Math.round(d.weight * (opts.multipliers?.[s.subtype] ?? 1) * decay(s.eventDate, now, life(s)));
     if (points <= 0) continue;
     const prev = best.get(s.subtype);
     if (!prev || points > prev.points) best.set(s.subtype, { ...s, points, category: d.category });

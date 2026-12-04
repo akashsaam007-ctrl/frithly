@@ -1,5 +1,5 @@
 import { and, companies, contacts, db, desc, drafts, eq, inArray, isNotNull, isNull, ne, or, monthKey, opportunities, signals, usage, users, workspaces } from '@frithly/db';
-import { PLANS, TRIAL_RELEASE_DAYS, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
+import { PLANS, TRIAL_RELEASE_DAYS, lifeOf, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
 import { discoverHiring, findPeople, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
 import { findEmailFor } from '../email';
 import { bumpUsage, log, todayIn } from '../lib';
@@ -71,7 +71,7 @@ export async function enrichOpportunity(oppId: string) {
 
   // The stack behind this account, strongest first, and who owns the problem.
   const stack = (await db.select().from(signals).where(and(eq(signals.companyId, co.id), eq(signals.verified, true))))
-    .filter((s) => s.category !== 'DISQUALIFIER' && s.eventDate && Date.now() - s.eventDate.getTime() <= 45 * 86_400_000)
+    .filter((s) => s.category !== 'DISQUALIFIER' && s.eventDate && Date.now() - s.eventDate.getTime() <= lifeOf(s.subtype ?? '') * 86_400_000)
     .sort((a, b) => (b.baseWeight ?? 0) - (a.baseWeight ?? 0)).slice(0, 6);
   let persona = opp.persona, hypothesis = opp.hypothesis, angle = opp.angle;
   // Also runs for companies written up before the why-now note existed.

@@ -17,7 +17,7 @@ describe('evaluate', () => {
     const weakSingle = evaluate([{ subtype: 'NEW_LEADER', eventDate: daysAgo(15), verified: true }], { now }); // 26 pts
     expect(weakSingle.promote).toBe(false);
     const combo = evaluate([{ subtype: 'FUNDING', eventDate: daysAgo(30), verified: true }, { subtype: 'ROLE_MATCH', eventDate: daysAgo(30), verified: true, meta: { title: 'SDR' } }], { now });
-    expect([combo.score, combo.promotedBy, combo.combo?.key]).toEqual([13, 'combo', 'funded_hiring']);
+    expect([combo.score, combo.promotedBy, combo.combo?.key]).toEqual([20, 'combo', 'funded_hiring']);
     const stack = evaluate([{ subtype: 'TRUST_SUBDOMAIN', eventDate: daysAgo(1), verified: true }, { subtype: 'LAUNCH', eventDate: daysAgo(1), verified: true }, { subtype: 'PRICING_CHANGE', eventDate: daysAgo(1), verified: true }], { now });
     expect([stack.score, stack.promotedBy]).toEqual([55, null]);
     expect(evaluate([...[{ subtype: 'TRUST_SUBDOMAIN' as const, eventDate: daysAgo(1), verified: true }, { subtype: 'LAUNCH' as const, eventDate: daysAgo(1), verified: true }], { subtype: 'FUNDING', eventDate: daysAgo(1), verified: true }], { now }).promotedBy).toBe('stack');
@@ -29,7 +29,7 @@ describe('evaluate', () => {
     expect(one.score).toBe(65);
     expect(one.categories).toEqual(['TECH_SHIFT']);
     expect(one.promote).toBe(false);
-    const two = evaluate([{ subtype: 'NEW_LEADER', eventDate: daysAgo(2), verified: true }, { subtype: 'FUNDING', eventDate: daysAgo(12), verified: true }], { now, gate: off });
+    const two = evaluate([{ subtype: 'NEW_LEADER', eventDate: daysAgo(2), verified: true }, { subtype: 'FUNDING', eventDate: daysAgo(20), verified: true }], { now, gate: off });
     expect(two.score).toBe(40 + 16);
     expect(two.promote).toBe(false);
     const three = evaluate([{ subtype: 'NEW_LEADER', eventDate: daysAgo(2), verified: true }, { subtype: 'FUNDING', eventDate: daysAgo(5), verified: true }], { now });
@@ -45,7 +45,7 @@ describe('evaluate', () => {
       { subtype: 'MIGRATION', eventDate: daysAgo(1), verified: null },
       { subtype: 'STALE_ROLE', eventDate: daysAgo(1), verified: true },
       { subtype: 'STALE_ROLE', eventDate: daysAgo(2), verified: true },
-      { subtype: 'FUNDING', eventDate: daysAgo(60), verified: true },
+      { subtype: 'FUNDING', eventDate: daysAgo(100), verified: true },
     ], { now });
     expect(e.score).toBe(30);
   });
@@ -126,5 +126,25 @@ describe('live-run regressions', () => {
     expect(t).toEqual([]);
     expect(jobSignals({ id: 'y', title: 'Head of Demand Generation', firstSeen: daysAgo(1) }, { competitors: [], roles: ['Demand Generation'], now }).map((x) => x.subtype)).toEqual(['FIRST_IN_FUNCTION', 'ROLE_MATCH']);
     expect(snippet('We use Node.js and GCP. We are migrating from Heroku this year. Join us.', /migrating from/)).toBe('We are migrating from Heroku this year.');
+  });
+});
+
+describe('signal life', () => {
+  const now = new Date('2026-12-04T00:00:00Z');
+  const ago = (d: number) => new Date(now.getTime() - d * 86_400_000);
+  it('each kind of signal lives as long as it stays useful', async () => {
+    const { decay, lifeOf } = await import('./scoring');
+    expect(lifeOf('FUNDING')).toBe(90);
+    expect(lifeOf('PRICING_CHANGE')).toBe(21);
+    expect(lifeOf('ROLE_MATCH')).toBe(45);
+    // 45-day signals keep their old bands
+    expect([5, 15, 40, 46].map((d) => decay(ago(d), now))).toEqual([1, 0.65, 0.35, 0]);
+    expect([10, 60, 91].map((d) => decay(ago(d), now, 90))).toEqual([1, 0.35, 0]);
+    expect(decay(ago(25), now, 21)).toBe(0);
+  });
+  it('a 60-day-old raise still counts; a 60-day-old launch does not; layoffs block for 90 days', () => {
+    expect(evaluate([{ subtype: 'FUNDING', eventDate: ago(60), verified: true }], { now }).score).toBe(9);
+    expect(evaluate([{ subtype: 'LAUNCH', eventDate: ago(30), verified: true }], { now }).score).toBe(0);
+    expect(evaluate([{ subtype: 'NEW_LEADER', eventDate: ago(3), verified: true }, { subtype: 'LAYOFF', eventDate: ago(70), verified: true }], { now }).suppressed).toBe('Layoffs or restructuring');
   });
 });

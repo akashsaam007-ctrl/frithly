@@ -2,7 +2,7 @@ import {
   and, asc, companies, count, db, desc, drafts, enrollments, eq, fetchCache, gt, gte, inArray, isNull, jobPostings, lt, max, ne, or, opportunities, orgs, signals, snapshots, sql, workspaces,
 } from '@frithly/db';
 import {
-  DEFAULT_GATE, PLANS, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
+  DEFAULT_GATE, MAX_LIFE, PLANS, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
 import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, companyNews, scanSite, triageSignals } from '@frithly/engine';
@@ -269,7 +269,7 @@ export async function evaluateCompany(companyId: string) {
   const [co] = await db.select().from(companies).where(eq(companies.id, companyId));
   if (!co) return null;
   const [ws] = await db.select().from(workspaces).where(eq(workspaces.id, co.workspaceId));
-  const since = new Date(Date.now() - DEFAULT_GATE.windowDays * 86_400_000);
+  const since = new Date(Date.now() - Math.max(DEFAULT_GATE.windowDays, MAX_LIFE) * 86_400_000);
   const rows = await db.select().from(signals).where(and(eq(signals.companyId, co.id), gte(signals.eventDate, since)));
   const off = new Set(ws?.prefs?.unwatched ?? []);
   const ev = evaluate(
