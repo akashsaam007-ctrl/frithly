@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TopBar, useShell } from '@/components/shell';
 import { fmt } from '@/components/ui';
@@ -11,8 +11,10 @@ export type Range = '7' | '30' | 'mtd' | 'qtd' | 'custom';
 type Level = 'basic' | 'standard' | 'full' | 'team';
 type Delta = number | null;
 interface Kpi { actioned: number; sent: number; delivered: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; speedHours: number | null; d: { actioned: Delta; humanRate: Delta; positiveRate: Delta; meetings: Delta; speedHours: Delta } | null }
-interface Bucket { start: string; end: string; first: number; follow: number; replies: number; meetings: number }
-interface Step { label: string; n: number }
+interface Bucket { start: string; end: string; first: number; follow: number; replies: number; meetings: number; opps: string[] }
+interface Step { label: string; n: number; ids: string[] }
+type Who = Record<string, { name: string; domain: string }>;
+interface ListOpen { title: string; sub: string; ids: string[] }
 interface Reason { key: string; label: string; sent: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; meetingRate: number }
 interface StepRow { label: string; sent: number; replies: number; rate: number }
 interface Split { sent: number; replies: number; rate: number }
@@ -52,78 +54,128 @@ const dotsFor = (n: number, unit: number) => (n <= 0 ? 0 : Math.max(1, Math.roun
 
 const short = (iso: string, unit: 'day' | 'stretch') => new Date(iso).toLocaleDateString('en-GB', unit === 'day' ? { weekday: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' });
 const span = (b: Bucket) => { const e = new Date(new Date(b.end).getTime() - 86_400_000).toISOString(); return b.start.slice(0, 10) === e.slice(0, 10) ? dd(b.start) : `${dd(b.start)} to ${dd(e)}`; };
-const ENOUGH = 10; // emails in a stretch before its reply rate is worth reading
+const THIN = 15; // emails in a stretch before its reply rate is worth reading
+
+/** Companies behind a number: a stage of the funnel or a stretch of the chart. Each opens in Companies. */
+function CompanySheet({ list, who, onClose }: { list: ListOpen | null; who: Who; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (!d) return; if (list && !d.open) d.showModal(); if (!list && d.open) d.close(); }, [list]);
+  const rows = (list?.ids ?? []).map((id) => ({ id, ...(who[id] ?? { name: 'Company', domain: '' }) })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return (
+    <dialog ref={ref} className="an-sheet" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose(); }} aria-labelledby="an-sheet-t">
+      {list && <div className="col" style={{ height: '100%' }}>
+        <div className="row g8" style={{ padding: '16px 18px', borderBottom: '1px solid var(--line2)' }}>
+          <div className="col f1"><h2 id="an-sheet-t" className="an-h">{list.title}</h2><span className="xs mut">{list.sub}</span></div>
+          <button className="ib" onClick={onClose} aria-label="Close"><Ico k="x" s={16} /></button>
+        </div>
+        {rows.length ? <ul className="an-sheetl">{rows.map((r) => (
+          <li key={r.id}><Link href={`/app/companies?open=${r.id}`}><span className="col f1" style={{ minWidth: 0 }}><span className="b ell">{r.name}</span><span className="xs mut ell">{r.domain}</span></span><span className="xs mut">Open</span></Link></li>
+        ))}</ul> : <p className="sm mut" style={{ padding: 18, margin: 0 }}>No companies here in this period.</p>}
+      </div>}
+    </dialog>
+  );
+}
 
 /**
- * Reply rate over the period as one line, with the counts behind each point in rows underneath.
- * The question it answers: are more of my emails getting replies, and how much did I send to get them?
+ * Reply rate over the period: one smooth line, quiet until you point at it. The peak is labelled; stretches with
+ * too few emails are dashed and hollow; hovering a column shows its numbers; clicking lists the companies emailed then.
  */
-function Trend({ buckets, unit }: { buckets: Bucket[]; unit: 'day' | 'stretch' }) {
-  const pts = buckets.map((b) => { const sent = b.first + b.follow; return { b, sent, rate: sent ? (b.replies / sent) * 100 : null, ok: sent >= ENOUGH }; });
-  const solid = pts.filter((x) => x.ok && x.rate !== null);
-  const top = Math.max(5, ...pts.map((x) => x.rate ?? 0)) * 1.25;
+function Trend({ buckets, unit, onOpen }: { buckets: Bucket[]; unit: 'day' | 'stretch'; onOpen: (l: ListOpen) => void }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const pts = buckets.map((b) => { const sent = b.first + b.follow; return { b, sent, rate: sent ? (b.replies / sent) * 100 : null, thin: sent < THIN }; });
+  const solid = pts.filter((q) => !q.thin && q.rate !== null);
   const best = solid.length >= 2 ? solid.reduce((a, b) => (b.rate! > a.rate! ? b : a)) : null;
   const first = solid[0], last = solid[solid.length - 1];
-  const n = buckets.length;
-  const x = (i: number) => ((i + 0.5) / n) * 100;
-  const y = (r: number) => 100 - (r / top) * 100;
-  const line = pts.map((q, i) => (q.rate === null ? null : `${x(i)},${y(q.rate)}`)).filter(Boolean).join(' ');
+  const maxRate = Math.max(0, ...pts.map((q) => q.rate ?? 0));
+  const step = [2, 5, 10, 15, 20, 25, 50].find((x) => x * 2 >= maxRate * 1.15) ?? 50;
+  const top = step * 2;
+  const n = buckets.length, W = 1000, H = 200;
+  const X = (i: number) => ((i + 0.5) / n) * W, Y = (r: number) => H - (r / top) * H;
+  const P = (i: number) => [X(i), Y(pts[i]!.rate!)] as const;
+  const curve = (i: number, j: number) => { const [x0, y0] = P(i), [x1, y1] = P(j), m = (x0 + x1) / 2; return `C${m},${y0} ${m},${y1} ${x1},${y1}`; };
+  // Runs of stretches that had emails; a stretch with none breaks the line.
+  const runs: number[][] = [];
+  pts.forEach((q, i) => { if (q.rate === null) return; const r = runs[runs.length - 1]; if (r && r[r.length - 1] === i - 1) r.push(i); else runs.push([i]); });
+  const segs = runs.flatMap((r) => r.slice(1).map((j, k) => ({ i: r[k]!, j })));
+  const area = runs.filter((r) => r.length > 1).map((r) => `M${X(r[0]!)},${H} L${P(r[0]!).join(',')} ${r.slice(1).map((j, k) => curve(r[k]!, j)).join(' ')} L${X(r[r.length - 1]!)},${H} Z`).join(' ');
+  const h = hover === null ? null : pts[hover]!;
   const cols = { gridTemplateColumns: `var(--an-lab) repeat(${n}, minmax(0,1fr))` };
-  const total = (k: 'first' | 'follow' | 'replies' | 'meetings') => buckets.reduce((a, b) => a + b[k], 0);
   return (
     <div className="col g12">
       <p className="an-say">
-        {best ? <>Best stretch: <b>{span(best.b)}</b>, {pctS(best.rate)} of {best.sent} emails got a human reply.</> : 'Reply rates show once a stretch has at least 10 emails.'}
+        {best ? <>Best stretch: <b>{span(best.b)}</b>, <b>{pctS(best.rate)}</b> of {best.sent} emails got a human reply.</> : `Reply rates show once a stretch has at least ${THIN} emails.`}
         {first && last && first !== last && Math.abs(last.rate! - first.rate!) >= 1 ? <> Reply rate went from {pctS(first.rate)} to <b>{pctS(last.rate)}</b>.</> : null}
       </p>
-      <div className="an-tg" style={cols} role="img" aria-label={`Reply rate by ${unit === 'day' ? 'day' : 'stretch'}: ${pts.map((q) => `${span(q.b)} ${q.rate === null ? 'no emails' : pctS(q.rate)}`).join('; ')}`}>
-        <span className="an-tl">Reply rate</span>
-        <div className="an-plot2" style={{ gridColumn: `2 / span ${n}` }}>
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><polyline points={line} fill="none" stroke="#374151" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>
-          {pts.map((q, i) => q.rate === null ? null : (
-            <span key={q.b.start} className={`an-pt${q === best ? ' best' : ''}${q.ok ? '' : ' thin'}`} style={{ left: `${x(i)}%`, top: `${y(q.rate)}%` }}
-              title={`${span(q.b)}: ${q.b.replies} human replies from ${q.sent} emails${q.ok ? '' : ' (too few emails to judge)'}`}>
-              <i /><em>{pctS(q.rate, 0)}</em>
+      <div className="an-chart" onMouseLeave={() => setHover(null)}>
+        <div className="an-gut" aria-hidden>{[top, step, 0].map((v) => <span key={v} style={{ top: `${(1 - v / top) * 100}%` }}>{v}%</span>)}</div>
+        <div className="an-canvas">
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+            <defs><linearGradient id="an-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="rgb(217,119,6)" stopOpacity=".14" /><stop offset="1" stopColor="rgb(217,119,6)" stopOpacity="0" /></linearGradient></defs>
+            {[0, step, top].map((v) => <line key={v} x1="0" x2={W} y1={Y(v)} y2={Y(v)} className="an-gl" vectorEffect="non-scaling-stroke" />)}
+            {area && <path d={area} fill="url(#an-fill)" />}
+            {segs.map(({ i, j }) => <path key={i} d={`M${P(i).join(',')} ${curve(i, j)}`} fill="none" stroke="#292524" strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" strokeDasharray={pts[i]!.thin || pts[j]!.thin ? '4 4' : undefined} opacity={pts[i]!.thin || pts[j]!.thin ? 0.55 : 1} />)}
+            {hover !== null && <line x1={X(hover)} x2={X(hover)} y1="0" y2={H} className="an-hair" vectorEffect="non-scaling-stroke" />}
+          </svg>
+          {pts.map((q, i) => q.rate === null ? null : (q === best || q.thin || hover === i) && (
+            <span key={q.b.start} className={`an-node${q === best ? ' peak' : ''}${q.thin ? ' thin' : ''}${hover === i ? ' on' : ''}`} style={{ left: `${(X(i) / W) * 100}%`, top: `${(Y(q.rate) / H) * 100}%` }} aria-hidden>
+              {q === best && <em>Peak · {pctS(q.rate, 0)}</em>}
             </span>
           ))}
+          <div className="an-hits">{pts.map((q, i) => (
+            <button key={q.b.start} className="an-hit" onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}
+              onClick={() => onOpen({ title: `First emailed ${span(q.b)}`, sub: `${q.b.opps.length} ${q.b.opps.length === 1 ? 'company' : 'companies'}`, ids: q.b.opps })}
+              aria-label={`${span(q.b)}: ${q.rate === null ? 'no emails' : `${pctS(q.rate)} reply rate`}, ${q.sent} emails, ${q.b.replies} replies, ${q.b.meetings} meetings. Show the companies emailed.`} />
+          ))}</div>
+          {h && (
+            <div className="an-pop" style={{ left: `${((hover! + 0.5) / n) * 100}%`, transform: `translateX(${(hover! + 0.5) / n > 0.62 ? 'calc(-100% - 12px)' : '12px'})` }} role="status">
+              <span className="xs mut">{span(h.b)}</span>
+              <strong className="an-num">{h.rate === null ? 'No emails' : `${pctS(h.rate)} replied`}</strong>
+              <span className="an-popr"><span>Emails</span><b className="an-num">{h.sent}</b></span>
+              <span className="an-popr sub"><span>first / follow-up</span><span className="an-num">{h.b.first} / {h.b.follow}</span></span>
+              <span className="an-popr"><span>Human replies</span><b className="an-num">{h.b.replies}</b></span>
+              <span className="an-popr"><span>Meetings</span><b className="an-num">{h.b.meetings}</b></span>
+              {h.thin && h.sent > 0 && <span className="xs mut">Few emails: read loosely.</span>}
+            </div>
+          )}
         </div>
       </div>
-      <div className="an-tg an-trows an-num" style={cols}>
-        <span className="an-tl" />{pts.map((q) => <span key={q.b.start} className="an-th">{short(q.b.start, unit)}</span>)}
-        <span className="an-tl">Emails</span>{pts.map((q) => <span key={q.b.start} title={`${q.b.first} first emails, ${q.b.follow} follow-ups`}>{q.sent}</span>)}
-        <span className="an-tl">Replies</span>{pts.map((q) => <span key={q.b.start}>{q.b.replies || <i className="z">0</i>}</span>)}
-        <span className="an-tl">Meetings</span>{pts.map((q) => <span key={q.b.start} className={q.b.meetings ? 'b' : ''}>{q.b.meetings || <i className="z">0</i>}</span>)}
+      <div className="an-foot an-num" style={cols}>
+        <span />{pts.map((q, i) => <span key={q.b.start} className={`an-fd${hover === i ? ' on' : ''}`}>{short(q.b.start, unit)}</span>)}
+        <span className="an-fl">Emails</span>{pts.map((q, i) => <span key={q.b.start} className={`${q.sent ? 'nz' : ''}${hover === i ? ' on' : ''}`}>{q.sent}</span>)}
+        <span className="an-fl">Replies</span>{pts.map((q, i) => <span key={q.b.start} className={`${q.b.replies ? 'nz' : ''}${hover === i ? ' on' : ''}`}>{q.b.replies}</span>)}
+        <span className="an-fl">Meetings</span>{pts.map((q, i) => <span key={q.b.start} className={`${q.b.meetings ? 'nz' : ''}${hover === i ? ' on' : ''}`}>{q.b.meetings}</span>)}
       </div>
-      <span className="xs mut">{total('first')} first emails and {total('follow')} follow-ups in this period. A light point had under 10 emails, so read it loosely.</span>
+      <span className="an-fine">Dashed parts had fewer than {THIN} emails, so read them loosely. Click a column to see the companies first emailed then.</span>
     </div>
   );
 }
 
 const FLOW_WORDS = ['', '', 'delivered', 'got a human reply', 'were interested', 'booked a meeting'];
-const FLOW_LOST = ['', '', 'bounced', 'no reply yet', 'not interested or later', 'not booked yet'];
+const FLOW_LOST = ['', '', 'bounced', 'awaiting a reply', 'not interested or later', 'not booked yet'];
 
-/** Each stage as a number you can read, and between stages what share went on, how many stopped, and the change from the period before. */
-function Flow({ F, prev, worst }: { F: Step[]; prev: Step[] | null; worst: number | null }) {
+/** Connected stages: a row per stage with its count, the step's conversion and change underneath, and a thin track scaled to the top. */
+function Flow({ F, prev, worst, hl, onOpen, label }: { F: Step[]; prev: Step[] | null; worst: number | null; hl: boolean; onOpen: (l: ListOpen) => void; label: string }) {
+  const top = Math.max(1, F[0]!.n, F[1]!.n);
   return (
-    <ol className="an-flow2">
+    <ol className="an-stack2">
       {F.map((s, i) => {
         const from = i >= 2 ? F[i - 1]!.n : null;
         const rate = from ? (s.n / from) * 100 : null;
         const pf = prev && i >= 2 ? prev[i - 1]!.n : 0;
-        const prate = prev && pf ? (prev[i]!.n / pf) * 100 : null;
-        const diff = rate !== null && prate !== null ? rate - prate : null;
+        const diff = rate !== null && prev && pf ? rate - (prev[i]!.n / pf) * 100 : null;
+        const kind = worst === i ? 'hot' : i === F.length - 1 && s.n ? 'win' : '';
         return (
-          <li key={s.label} className={worst === i ? 'hot' : ''}>
-            {i >= 2 && (
-              <div className="an-link2">
-                <span className="an-rail" aria-hidden />
-                <span className="sm">{rate === null ? 'None to measure yet' : <><b>{Math.round(rate)}%</b> {FLOW_WORDS[i]}{from! - s.n > 0 ? <span className="mut"> · {from! - s.n} {FLOW_LOST[i]}</span> : null}</>}
-                  {diff !== null && Math.abs(diff) >= 1 && <span className="an-pts" style={{ color: diff > 0 ? 'var(--ok)' : 'var(--bad)' }}> <Ico k={diff > 0 ? 'up' : 'dn'} s={11} />{Math.abs(Math.round(diff))} pts</span>}
+          <li key={s.label}>
+            <button className={`an-srow ${kind}${worst === i && hl ? ' lit' : ''}`} onClick={() => onOpen({ title: `${s.label} · ${fmt(s.n)}`, sub: label, ids: s.ids })} aria-label={`${s.label}: ${s.n}. Show these companies`}>
+              <span className="an-sline"><i className="an-sdot" /><span className="f1">{s.label}</span><strong className="an-num">{fmt(s.n)}</strong></span>
+              {i >= 2 ? (
+                <span className="an-ssub">
+                  <span>{rate === null ? 'None to measure yet' : <><b>{Math.round(rate)}%</b> {FLOW_WORDS[i]}{from! - s.n > 0 ? ` · ${from! - s.n} ${FLOW_LOST[i]}` : ''}</>}</span>
+                  {diff !== null && Math.abs(diff) >= 1 && <span className={`an-dpill ${diff > 0 ? 'up' : 'dn'}`}><Ico k={diff > 0 ? 'up' : 'dn'} s={10} />{Math.abs(Math.round(diff))} pts</span>}
                 </span>
-              </div>
-            )}
-            {i === 1 && <div className="an-link2 plain"><span className="an-rail" aria-hidden /><span className="xs mut">Of these, approved and emailed in this period</span></div>}
-            <div className="an-stage"><strong className="an-num">{fmt(s.n)}</strong><span>{s.label}</span></div>
+              ) : i === 1 ? <span className="an-ssub"><span>Of these, emailed in this period</span></span> : null}
+              <span className="an-strack" aria-hidden><i style={{ width: `${(s.n / top) * 100}%` }} /></span>
+            </button>
           </li>
         );
       })}
@@ -139,7 +191,7 @@ function DotStrip({ sent, hit, per }: { sent: number; hit: number; per: number }
 
 export function AnalyticsView(p: {
   level: Level; range: Range; label: string; from: string; to: string; mailboxes: { id: string; email: string }[] | null; mb: string | null;
-  kpi: Kpi; trend: { unit: 'day' | 'stretch'; buckets: Bucket[] }; funnel: Step[]; funnelPrev: Step[] | null;
+  kpi: Kpi; trend: { unit: 'day' | 'stretch'; buckets: Bucket[] }; funnel: Step[]; funnelPrev: Step[] | null; who: Who;
   reasons: { rows: Reason[]; callout: { key: string; label: string; lift: number } | null } | null; reasonTeaser: number | null; tuned: { boosted: string[]; muted: string[] };
   steps: { perStep: StepRow[]; fresh: Split | null; standard: Split | null } | null; assists: { tasks: number; done: number; with: number; withRate: number; without: number; withoutRate: number } | null;
   health: Health[]; refunds: number; quota: { used: number; month: number; monthly: number; monthlyTotal: number; packs: number; swaps: number; swapCap: number }; pending: number;
@@ -148,6 +200,8 @@ export function AnalyticsView(p: {
   const { run } = useShell();
   const [custom, setCustom] = useState(p.range === 'custom');
   const [table, setTable] = useState(false);
+  const [list, setList] = useState<ListOpen | null>(null);
+  const [hl, setHl] = useState(false);
   const k = p.kpi;
   const go = (q: Record<string, string | null>) => {
     const u = new URLSearchParams({ p: p.range, ...(p.range === 'custom' ? { from: p.from, to: p.to } : {}), ...(p.mb ? { mb: p.mb } : {}) });
@@ -185,6 +239,7 @@ export function AnalyticsView(p: {
             <select id="amb" className="inp" value={p.mb ?? ''} onChange={(e) => go({ mb: e.target.value || null })} style={{ width: 'auto', padding: '5px 8px' }}>
               <option value="">All senders</option>{p.mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select></>}
         </div>} />
+      <CompanySheet list={list} who={p.who} onClose={() => setList(null)} />
       <div className="content an">
         {empty
           ? <div className="hero sm">Numbers fill in once your first emails go out. Everything here comes from your own sends, replies and deals; opens are never counted.</div>
@@ -212,20 +267,20 @@ export function AnalyticsView(p: {
           <section className="card pad col g16 an-wide" aria-label="Over time">
             <div className="row wrap g12">
               <h2 className="an-h">Over time</h2>
-              <button className="btn s ml" onClick={() => setTable(!table)} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button>
+              <div className="seg ml" role="group" aria-label="View">{(['Chart', 'Table'] as const).map((v) => <button key={v} className={(v === 'Table') === table ? 'on' : ''} aria-pressed={(v === 'Table') === table} onClick={() => setTable(v === 'Table')}>{v}</button>)}</div>
             </div>
             {table ? (
               <div className="an-scroll"><table className="tbl tight sm an-num"><thead><tr><th>{p.trend.unit === 'day' ? 'Day' : 'Dates'}</th><th>First emails</th><th>Follow-ups</th><th>Human replies</th><th>Meetings</th></tr></thead>
                 <tbody>{p.trend.buckets.map((b) => <tr key={b.start}><td>{span(b)}</td><td>{b.first}</td><td>{b.follow}</td><td>{b.replies}</td><td>{b.meetings}</td></tr>)}</tbody></table></div>
-            ) : <Trend buckets={p.trend.buckets} unit={p.trend.unit} />}
+            ) : <Trend buckets={p.trend.buckets} unit={p.trend.unit} onOpen={setList} />}
           </section>
 
           <section className="card pad col g12 an-side" aria-label="From signal to meeting">
             <h2 className="an-h">From signal to meeting</h2>
             {worst
-              ? <p className="an-note">Most companies drop between <b>{F[worst.i - 1]!.label.toLowerCase()}</b> and <b>{F[worst.i]!.label.toLowerCase()}</b>: {Math.round(worst.keep * 100)}% make it through.</p>
+              ? <p className="an-note" onMouseEnter={() => setHl(true)} onMouseLeave={() => setHl(false)}>Most companies drop between <b>{F[worst.i - 1]!.label.toLowerCase()}</b> and <b>{F[worst.i]!.label.toLowerCase()}</b>: {Math.round(worst.keep * 100)}% make it through.</p>
               : <p className="xs mut" style={{ margin: 0 }}>Released to you in this period, then the companies whose emails started in it.</p>}
-            <Flow F={F} prev={p.funnelPrev} worst={worst?.i ?? null} />
+            <Flow F={F} prev={p.funnelPrev} worst={worst?.i ?? null} hl={hl} onOpen={setList} label={p.label} />
           </section>
         </div>
 

@@ -1,4 +1,4 @@
-import { and, count, credits, db, deals, enrollments, eq, gte, inArray, isNotNull, isNull, like, lt, mailboxes, messages, monthKey, opportunities, signals, sql, tasks, usage } from '@/lib/db';
+import { and, companies, count, credits, db, deals, enrollments, eq, gte, inArray, isNotNull, isNull, like, lt, mailboxes, messages, monthKey, opportunities, signals, sql, tasks, usage } from '@/lib/db';
 import { PLANS, assists, byMailbox, byReason, dailyCap, delta, funnel, kpis, mailboxCap, nofitSwapCap, planLimits, previous, steps, trend, type ARow } from '@frithly/core';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
 import { requireWorkspace } from '@/lib/auth';
@@ -54,6 +54,15 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   };
 
   const k = kpis(rows, P), kp = kpis(rows, prev);
+  const F = funnel(rows, P), T = trend(rows, P);
+  // Names for the drill-down lists (companies behind a funnel stage or a stretch of the chart).
+  const ids = [...new Set([...F.flatMap((s) => s.ids), ...T.buckets.flatMap((b) => b.opps)])];
+  const who: Record<string, { name: string; domain: string }> = {};
+  for (let i = 0; i < ids.length; i += 1000) {
+    const part = await db.select({ id: opportunities.id, name: companies.name, domain: companies.domain }).from(opportunities)
+      .innerJoin(companies, eq(companies.id, opportunities.companyId)).where(inArray(opportunities.id, ids.slice(i, i + 1000)));
+    for (const x of part) who[x.id] = { name: x.name, domain: x.domain };
+  }
   const reasons = byReason(rows, P);
 
   /* Mailbox health and quota: always current, never filtered. */
@@ -102,8 +111,8 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
       actioned: delta(k.actioned, kp.actioned), humanRate: delta(k.humanRate, kp.humanRate), positiveRate: delta(k.positiveRate, kp.positiveRate),
       meetings: delta(k.meetings, kp.meetings), speedHours: delta(k.speedHours, kp.speedHours),
     } }}
-    trend={(() => { const t = trend(rows, P); return { unit: t.unit, buckets: t.buckets.map((b) => ({ ...b, start: b.start.toISOString(), end: b.end.toISOString() })) }; })()}
-    funnel={funnel(rows, P)} funnelPrev={level === 'basic' ? null : funnel(rows, prev)}
+    trend={{ unit: T.unit, buckets: T.buckets.map((b) => ({ ...b, start: b.start.toISOString(), end: b.end.toISOString() })) }}
+    funnel={F} funnelPrev={level === 'basic' ? null : funnel(rows, prev).map(({ label, n }) => ({ label, n, ids: [] }))} who={who}
     reasons={level === 'full' || level === 'team' ? reasons : null}
     reasonTeaser={level === 'standard' ? reasons.rows.length : null}
     tuned={{ boosted: ws.prefs?.boosted ?? [], muted: ws.prefs?.unwatched ?? [] }}

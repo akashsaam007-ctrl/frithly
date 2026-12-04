@@ -73,14 +73,17 @@ function cohort(r: ARow, p: Period) {
 
 export function funnel(r: ARow, p: Period) {
   const c = cohort(r, p);
-  const delivered = c.filter((t) => t.outs.length && !t.bounced);
+  const sent = c.filter((t) => t.outs.length);
+  const delivered = sent.filter((t) => !t.bounced);
+  const step = (label: string, ids: string[]) => ({ label, n: ids.length, ids });
+  const opp = (ts: typeof c) => ts.map((t) => t.e.oppId);
   return [
-    { label: 'Signals surfaced', n: r.opps.filter((o) => inP(o.releasedOn, p)).length },
-    { label: 'Approved and sent', n: c.filter((t) => t.outs.length).length },
-    { label: 'Delivered', n: delivered.length },
-    { label: 'Human replied', n: delivered.filter((t) => t.human.length).length },
-    { label: 'Interested', n: delivered.filter((t) => t.positive).length },
-    { label: 'Meeting booked', n: delivered.filter((t) => t.meeting).length },
+    step('Signals surfaced', r.opps.filter((o) => inP(o.releasedOn, p)).map((o) => o.id)),
+    step('Approved and sent', opp(sent)),
+    step('Delivered', opp(delivered)),
+    step('Human replied', opp(delivered.filter((t) => t.human.length))),
+    step('Interested', opp(delivered.filter((t) => t.positive))),
+    step('Meeting booked', opp(delivered.filter((t) => t.meeting))),
   ];
 }
 
@@ -93,14 +96,14 @@ export function trend(r: ARow, p: Period, slices = 7) {
   const days = Math.max(1, Math.round(span / DAY));
   const step = days <= slices ? DAY : Math.ceil(days / slices) * DAY;
   const T = threads(r);
-  const firsts = new Set([...T.values()].map((t) => t.outs[0]).filter(Boolean));
-  const buckets: { start: Date; end: Date; first: number; follow: number; replies: number; meetings: number }[] = [];
-  for (let t = p.from.getTime(); t < p.to.getTime(); t += step) buckets.push({ start: new Date(t), end: new Date(Math.min(t + step, p.to.getTime())), first: 0, follow: 0, replies: 0, meetings: 0 });
+  const firstOf = new Map([...T.values()].filter((t) => t.outs[0]).map((t) => [t.outs[0]!, t.e.oppId]));
+  const buckets: { start: Date; end: Date; first: number; follow: number; replies: number; meetings: number; opps: string[] }[] = [];
+  for (let t = p.from.getTime(); t < p.to.getTime(); t += step) buckets.push({ start: new Date(t), end: new Date(Math.min(t + step, p.to.getTime())), first: 0, follow: 0, replies: 0, meetings: 0, opps: [] });
   const at = (d: Date) => buckets[Math.floor((d.getTime() - p.from.getTime()) / step)];
   for (const m of r.messages) {
     if (!inP(m.at, p)) continue;
     const b = at(m.at); if (!b) continue;
-    if (m.dir === 'out') { if (firsts.has(m)) b.first++; else b.follow++; }
+    if (m.dir === 'out') { const o = firstOf.get(m); if (o) { b.first++; b.opps.push(o); } else b.follow++; }
     else if (!NOT_HUMAN.has(m.cls ?? '')) b.replies++;
   }
   for (const d of r.deals) if (MEETING_STAGES.has(d.stage) && inP(d.updatedAt, p)) { const b = at(d.updatedAt); if (b) b.meetings++; }

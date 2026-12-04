@@ -38,6 +38,7 @@ describe('analytics', () => {
   });
   it('funnel follows the companies started in the period', () => {
     expect(funnel(rows, p).map((s) => s.n)).toEqual([4, 3, 2, 1, 1, 1]);
+    expect(funnel(rows, p)[5]!.ids).toEqual(['o1']); // who, for the drill-down
   });
   it('by reason, with no callout on small numbers', () => {
     const r = byReason(rows, p);
@@ -55,6 +56,7 @@ describe('analytics', () => {
     expect(t.unit).toBe('stretch');
     expect(t.buckets).toHaveLength(7);
     expect(t.buckets[0]).toMatchObject({ first: 3, follow: 0 });
+    expect([...t.buckets[0]!.opps].sort()).toEqual(['o1', 'o2', 'o3']);
     expect(t.buckets[1]).toMatchObject({ follow: 2, replies: 1, meetings: 1 });
     const week = trend(rows, { from: D(1, 0), to: D(8, 0) });
     expect(week.unit).toBe('day');
