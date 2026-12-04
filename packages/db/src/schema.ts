@@ -10,7 +10,7 @@ export const planEnum = pgEnum('plan', ['trial', 'starter', 'pro', 'agency', 'ex
 export const emailStatusEnum = pgEnum('email_status', ['valid', 'catch_all', 'invalid', 'unknown', 'none']);
 export const oppStatusEnum = pgEnum('opp_status', ['new', 'saved', 'skipped', 'nofit', 'approved', 'sequencing', 'replied', 'meeting', 'won', 'lost']);
 export const enrollStatusEnum = pgEnum('enroll_status', ['waiting_mailbox', 'active', 'paused', 'stopped', 'done']);
-export const mailboxProviderEnum = pgEnum('mailbox_provider', ['smtp', 'microsoft']);
+export const mailboxProviderEnum = pgEnum('mailbox_provider', ['smtp', 'microsoft', 'google']);
 
 /* ---------- Auth ---------- */
 export const users = pgTable('users', {

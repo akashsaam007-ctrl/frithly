@@ -2,6 +2,7 @@ import nodemailer from 'nodemailer';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { decrypt, encrypt } from '@frithly/core';
+import { googleToken } from './integrations';
 
 export interface SmtpConfig {
   smtpHost: string; smtpPort: number; smtpSecure: boolean;
@@ -13,7 +14,7 @@ export interface MailboxRow {
   id: string;
   email: string;
   fromName: string | null;
-  provider: 'smtp' | 'microsoft';
+  provider: 'smtp' | 'microsoft' | 'google';
   config: Record<string, unknown>;
   secretEnc: string;
   imapCursor: number | null;
@@ -75,6 +76,27 @@ export async function msMe(access: string) {
   return graph<{ mail?: string; userPrincipalName: string; displayName?: string }>(access, '/me');
 }
 
+/* ---------- Google (Gmail / Workspace): sign-in token used on Gmail's own SMTP and IMAP ---------- */
+// Gmail only lets SMTP/IMAP sign in with the full-mail scope. Google lists it as "restricted": public use needs app verification.
+const GOOGLE_MAIL_SCOPE = 'https://mail.google.com/';
+const GMAIL: SmtpConfig = { smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecure: true, imapHost: 'imap.gmail.com', imapPort: 993, imapSecure: true, user: '' };
+
+export function googleMailAuthUrl(state: string, redirectUri: string) {
+  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', redirect_uri: redirectUri, response_type: 'code', scope: GOOGLE_MAIL_SCOPE, access_type: 'offline', prompt: 'consent select_account', state })}`;
+}
+
+/** Sign-in code → refresh token and the mailbox's address. */
+export async function googleMailExchange(code: string, redirectUri: string) {
+  const t = await googleToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  if (!t.refresh_token) throw new Error('Google didn’t return offline access. Remove Frithly from your Google account’s third-party access and try again.');
+  const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', { headers: { Authorization: `Bearer ${t.access_token}` } });
+  if (!r.ok) throw new Error(`Google ${r.status}: couldn’t read the mailbox address`);
+  const { emailAddress } = (await r.json()) as { emailAddress: string };
+  return { refresh: t.refresh_token, email: emailAddress.toLowerCase() };
+}
+
+const googleAccess = async (mb: MailboxRow) => (await googleToken({ grant_type: 'refresh_token', refresh_token: decrypt(mb.secretEnc) })).access_token!;
+
 /* ---------- Send ---------- */
 export async function sendMail(mb: MailboxRow, m: OutMail): Promise<Sent> {
   if (mb.provider === 'microsoft') {
@@ -98,8 +120,10 @@ export async function sendMail(mb: MailboxRow, m: OutMail): Promise<Sent> {
     await graph(access, `/me/messages/${draft.id}/send`, { method: 'POST' });
     return { messageId: draft.internetMessageId, providerId: draft.id, newSecretEnc };
   }
-  const c = mb.config as unknown as SmtpConfig;
-  const t = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure, auth: { user: c.user, pass: decrypt(mb.secretEnc) } });
+  const google = mb.provider === 'google';
+  const c = google ? GMAIL : (mb.config as unknown as SmtpConfig);
+  const auth = google ? { type: 'OAuth2' as const, user: mb.email, accessToken: await googleAccess(mb) } : { user: c.user, pass: decrypt(mb.secretEnc) };
+  const t = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure, auth });
   const info = await t.sendMail({
     from: mb.fromName ? { name: mb.fromName, address: mb.email } : mb.email,
     to: m.to,
@@ -151,8 +175,10 @@ export async function fetchInbox(mb: MailboxRow): Promise<{ mails: InMail[]; cur
     });
     return { mails, cursor: mb.imapCursor, polledAt, newSecretEnc };
   }
-  const c = mb.config as unknown as SmtpConfig;
-  const imap = new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapSecure, auth: { user: c.user, pass: decrypt(mb.secretEnc) }, logger: false });
+  const google = mb.provider === 'google';
+  const c = google ? GMAIL : (mb.config as unknown as SmtpConfig);
+  const auth = google ? { user: mb.email, accessToken: await googleAccess(mb) } : { user: c.user, pass: decrypt(mb.secretEnc) };
+  const imap = new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapSecure, auth, logger: false });
   await imap.connect();
   const mails: InMail[] = [];
   let cursor = mb.imapCursor;

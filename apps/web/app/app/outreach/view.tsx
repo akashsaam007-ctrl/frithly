@@ -12,7 +12,7 @@ interface Q { company: string; step: number; status: string; reason: string | nu
 const CH: [Channel, string][] = [['email', 'Email'], ['linkedin_invite', 'LinkedIn invite'], ['linkedin_message', 'LinkedIn message'], ['call_task', 'Call']];
 const DNS_HELP = ['SPF: add a TXT record on your domain that includes your email provider (for Google: v=spf1 include:_spf.google.com ~all).', 'DKIM: turn on DKIM signing in your email admin console and add the TXT record it gives you.', 'DMARC: add a TXT record at _dmarc.yourdomain.com, for example v=DMARC1; p=none; rua=mailto:you@yourdomain.com'];
 
-export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: number; approval: string; autopilot: boolean; linkedinAuto: boolean; window: string; queue: Q[]; microsoft: boolean; openMailbox: boolean; flash: string | null }) {
+export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: number; approval: string; autopilot: boolean; linkedinAuto: boolean; window: string; queue: Q[]; microsoft: boolean; google: boolean; openMailbox: boolean; flash: string | null }) {
   const { run, setModal, toast } = useShell();
   const router = useRouter();
   const [steps, setSteps] = useState(p.steps);
@@ -22,7 +22,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
   useEffect(() => { if (!dirty) setSteps(p.steps); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const li = steps.some((s) => s.channel !== 'email');
   const upd = (i: number, x: Partial<SeqStep>) => { setSteps(steps.map((s, k) => (k === i ? { ...s, ...x } : s))); setDirty(true); };
-  const connect = () => setModal(<Connect microsoft={p.microsoft} full={p.mailboxes.length >= p.limit} limit={p.limit} />);
+  const connect = () => setModal(<Connect microsoft={p.microsoft} google={p.google} full={p.mailboxes.length >= p.limit} limit={p.limit} />);
   useEffect(() => { if (p.openMailbox) { connect(); router.replace('/app/outreach'); } if (p.flash) toast(p.flash); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
@@ -100,7 +100,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
   );
 }
 
-function Connect({ microsoft, full, limit }: { microsoft: boolean; full: boolean; limit: number }) {
+function Connect({ microsoft, google, full, limit }: { microsoft: boolean; google: boolean; full: boolean; limit: number }) {
   const { run, setModal } = useShell();
   const [existing, setExisting] = useState<boolean | null>(null);
   const [f, setF] = useState({ email: '', fromName: '', password: '', preset: 'google', smtpHost: '', smtpPort: '465', imapHost: '', user: '' });
@@ -114,7 +114,9 @@ function Connect({ microsoft, full, limit }: { microsoft: boolean; full: boolean
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal title={existing ? 'Connect the inbox you send from' : 'Connect a new sending mailbox'} foot={<><button className="btn" onClick={() => setExisting(null)}>Back</button><button className="btn p" disabled={!f.email || !f.password} onClick={async () => { const r = await run(() => addMailbox({ ...f, existing: !!existing })); if (!r.err) setModal(null); }}>Test and connect</button></>}>
+      {google && <a className="opt" href={`/api/mailbox/google/start?existing=${existing ? 1 : 0}`}><Ico k="mail" /> Continue with Google (Gmail / Workspace)</a>}
       {microsoft && <a className="opt" href="/api/mailbox/microsoft/start"><Ico k="mail" /> Continue with Microsoft 365 / Outlook</a>}
+      {(google || microsoft) && <span className="xs mut">Or connect with an app password:</span>}
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(200px,100%),1fr))' }}>
         <label className="lb">Email address<input className="inp" type="email" value={f.email} onChange={set('email')} /></label>
         <label className="lb">Name people see<input className="inp" value={f.fromName} onChange={set('fromName')} /></label>

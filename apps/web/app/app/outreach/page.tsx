@@ -23,5 +23,5 @@ export default async function Outreach({ searchParams }: { searchParams: Promise
     limit={lim.mailboxes} approval={ws.prefs?.approval ?? 'every'} autopilot={!!PLANS[planKey(ws)].autopilot} linkedinAuto={lim.linkedinAuto}
     window={s ? `${s.days.map((d) => ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][d - 1]).join(', ')} · ${s.startHour}:00–${s.endHour}:00 ${s.tz}` : 'Not set'}
     queue={queue.map((q) => ({ company: q.c, step: q.e.stepIndex + 1, status: q.e.status, reason: q.e.stoppedReason, next: q.e.nextRunAt?.toISOString() ?? null, mailbox: q.mb }))}
-    microsoft={!!process.env.MS_CLIENT_ID} openMailbox={!!sp.mailbox} flash={sp.e ?? (sp.saved ? 'Mailbox connected.' : null)} />;
+    microsoft={!!process.env.MS_CLIENT_ID} google={!!process.env.GOOGLE_CLIENT_ID} openMailbox={!!sp.mailbox} flash={sp.e ?? (sp.saved ? 'Mailbox connected.' : null)} />;
 }

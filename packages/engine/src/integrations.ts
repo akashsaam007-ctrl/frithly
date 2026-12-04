@@ -54,7 +54,7 @@ const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
 export function googleAuthUrl(state: string, redirectUri: string) {
   return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', redirect_uri: redirectUri, response_type: 'code', scope: GOOGLE_SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state })}`;
 }
-async function googleToken(body: Record<string, string>) {
+export async function googleToken(body: Record<string, string>) {
   const r = await fetch(process.env.GOOGLE_TOKEN_URL ?? 'https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', client_secret: process.env.GOOGLE_CLIENT_SECRET ?? '', ...body }), signal: AbortSignal.timeout(15_000) });
   const d = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; error?: string; error_description?: string };
   if (!r.ok || !d.access_token) throw new CrmError(`Google: ${d.error_description ?? d.error ?? r.status}`, d.error === 'invalid_grant' ? 401 : r.status);
