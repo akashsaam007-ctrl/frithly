@@ -13,4 +13,4 @@ const IC: Record<string, string> = {
 export function Ico({ k, s = 18 }: { k: string; s?: number }) {
   return <svg viewBox="0 0 24 24" width={s} height={s} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={IC[k]} /></svg>;
 }
-export const LogoMark = () => <img src="/logo.png" alt="" width={26} height={26} style={{ borderRadius: 8, background: '#fff' }} />;
+export const LogoMark = () => <img src="/landing/logo-amber.png" alt="" width={26} height={26} style={{ borderRadius: 8, background: '#fff' }} />;

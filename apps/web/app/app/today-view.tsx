@@ -48,7 +48,7 @@ export function TodayView({ accounts, steps, mailboxes, perDay, openTop5, welcom
           {welcome && <div className="okm">You’re set. We’re checking your companies now; your first list lands within a few hours.</div>}
           {step >= 0 && (
             <div className="hero row wrap g16">
-              <div className="col"><strong style={{ fontFamily: 'Plus Jakarta Sans' }}>Your road to a first meeting</strong><span className="sm mut">{step === 0 ? 'Connect your mailbox to start sending.' : step === 1 ? 'Approve a few companies: emails go out in the next sending window.' : 'Replies usually start in the first week. Follow-ups do most of the work.'}</span></div>
+              <div className="col"><strong>Your road to a first meeting</strong><span className="sm mut">{step === 0 ? 'Connect your mailbox to start sending.' : step === 1 ? 'Approve a few companies: emails go out in the next sending window.' : 'Replies usually start in the first week. Follow-ups do most of the work.'}</span></div>
               <ol className="row wrap g6 ml" style={{ margin: '0 0 0 auto', padding: 0, listStyle: 'none' }}>
                 {steps.map((s, i) => <li key={s[0]} className={`step ${s[1] ? 'done' : i === step ? 'cur' : ''}`}><span className="c">{s[1] ? '✓' : ''}</span>{s[0]}</li>)}
               </ol>

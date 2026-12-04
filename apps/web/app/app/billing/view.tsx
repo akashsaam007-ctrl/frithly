@@ -22,7 +22,7 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
       <div className="content">
         <section className="card pad row wrap g20">
           <div className="col f1" style={{ minWidth: 220 }}><span className="sm mut">Your month so far</span><p style={{ margin: '4px 0 0' }}>You opened <strong>{fmt(p.used)} of {fmt(p.limit)}</strong> companies and have <strong>{fmt(p.credits)} of {fmt(p.creditsTotal)}</strong> lookup credits left.</p></div>
-          <div className="col f1" style={{ minWidth: 220 }}><div className="bar"><i style={{ width: `${Math.min(100, (p.used / Math.max(1, p.limit)) * 100)}%` }} /></div><div className="bar"><i style={{ width: `${((p.creditsTotal - p.credits) / Math.max(1, p.creditsTotal)) * 100}%`, background: '#B9A6FF' }} /></div></div>
+          <div className="col f1" style={{ minWidth: 220 }}><div className="bar"><i style={{ width: `${Math.min(100, (p.used / Math.max(1, p.limit)) * 100)}%` }} /></div><div className="bar"><i style={{ width: `${((p.creditsTotal - p.credits) / Math.max(1, p.creditsTotal)) * 100}%`, background: '#F0B866' }} /></div></div>
         </section>
         <h2 style={{ fontSize: 17 }}>Plans</h2>
         <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(260px,100%),1fr))' }}>
@@ -30,8 +30,8 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
             const x = PLANS[k], cur = p.plan === k;
             return (
               <div key={k} className="card pad col g8" style={cur ? { boxShadow: '0 0 0 2px var(--acc)', borderColor: 'var(--acc)' } : undefined}>
-                <div className="row"><h3 style={{ fontSize: 18 }}>{x.name}</h3>{cur ? <span className="chip lav ml">Current plan</span> : k === 'pro' && <span className="chip lav ml">Most teams</span>}</div>
-                <strong style={{ font: "800 30px 'Plus Jakarta Sans'" }}>{x.usd ? <>{money(x.usd)}<span className="sm mut" style={{ font: '500 14px Inter' }}>/month</span></> : 'Custom'}</strong>
+                <div className="row"><h3 style={{ fontSize: 18 }}>{x.name}</h3>{cur ? <span className="chip lav ml">Current plan</span> : k === 'pro' && <span className="chip lav ml">Recommended</span>}</div>
+                <strong style={{ font: "800 30px Inter" }}>{x.usd ? <>{money(x.usd)}<span className="sm mut" style={{ font: '500 14px Inter' }}>/month</span></> : 'Custom'}</strong>
                 {x.offerUsd && !p.hasSub && <span className="xs b" style={{ color: 'var(--ok)' }}>{money(x.offerUsd)} for your first month</span>}
                 <ul className="sm col g4" style={{ margin: 0, paddingLeft: 18 }}><li>{x.usd ? `${fmt(x.month)} companies a month` : 'Volume to fit your clients'}</li><li>{x.mailboxes} mailboxes · {x.seats} seat{x.seats > 1 ? 's' : ''}</li><li>{fmt(x.lookupCredits)} extra lookup credits</li>{PERKS[k].map((t) => <li key={t}>{t}</li>)}</ul>
                 {cur ? null : (

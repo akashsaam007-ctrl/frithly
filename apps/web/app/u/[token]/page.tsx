@@ -15,7 +15,7 @@ export default async function Unsub({ params, searchParams }: { params: Promise<
     <div className="row g12" style={{ alignItems: 'center' }}>
       {ws.brand?.logo
         ? <img src={ws.brand.logo} alt="" style={{ height: 36, maxWidth: 120, objectFit: 'contain' }} />
-        : <span style={{ width: 36, height: 36, borderRadius: 8, background: '#EEEBF5', display: 'grid', placeItems: 'center', fontWeight: 600 }}>{ws.name[0]}</span>}
+        : <span style={{ width: 36, height: 36, borderRadius: 8, background: '#EBEBE7', display: 'grid', placeItems: 'center', fontWeight: 600 }}>{ws.name[0]}</span>}
       <div className="col" style={{ lineHeight: 1.3 }}>
         <strong>{ws.name}</strong>
         {ws.sending?.postalAddress && <span className="xs mut">{ws.sending.postalAddress}</span>}

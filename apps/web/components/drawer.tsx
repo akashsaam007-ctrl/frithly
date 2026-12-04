@@ -112,7 +112,7 @@ export function Drawer({ a, onDone }: { a: Account; onDone?: () => void }) {
 
         {tab === 'act' && (
           <ol className="col g12" style={{ margin: 0, padding: 0, listStyle: 'none' }}>
-            {a.activity.map((l, i) => <li key={i} className="row" style={{ alignItems: 'flex-start' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: i ? '#B9A6FF' : 'var(--acc)', marginTop: 7, flex: 'none' }} /><span className="sm">{l.t}<br /><span className="xs mut">{when(l.w)}</span></span></li>)}
+            {a.activity.map((l, i) => <li key={i} className="row" style={{ alignItems: 'flex-start' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: i ? '#F0B866' : 'var(--acc)', marginTop: 7, flex: 'none' }} /><span className="sm">{l.t}<br /><span className="xs mut">{when(l.w)}</span></span></li>)}
             {!a.activity.length && <li className="sm mut">Nothing yet.</li>}
           </ol>
         )}

@@ -31,7 +31,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <div className="center">
       <div className="authcard stack">
-        <Link href="/" className="brand" style={{ padding: 0 }}><img src="/logo.png" alt="" />Frithly</Link>
+        <Link href="/" className="brand" style={{ padding: 0 }}><img src="/landing/logo-amber.png" alt="" />Frithly</Link>
         <h1 style={{ fontSize: 24 }}>{code ? 'Check your email' : 'Sign in or start your trial'}</h1>
         <p className="mut">{code ? `We sent a 6-digit code to ${sp.email}. It works for 10 minutes.` : 'We’ll email you a 6-digit code. No password needed.'}</p>
         {sp.e && <div className="err">{sp.e}</div>}

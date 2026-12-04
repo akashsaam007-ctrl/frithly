@@ -36,7 +36,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
           <ol style={{ margin: 0, padding: '18px 20px', listStyle: 'none' }} className="col">
             {steps.map((s, i) => (
               <li key={i} className="row" style={{ alignItems: 'stretch', gap: 14 }}>
-                <div className="col" style={{ alignItems: 'center', width: 34, flex: 'none' }}><span className={`av ${s.channel === 'email' ? 'lav' : 'li'}`} style={{ width: 32, height: 32, borderRadius: '50%', fontSize: 13 }}>{i + 1}</span><span style={{ flex: 1, width: 2, background: i < steps.length - 1 ? '#ECE9F2' : 'transparent', minHeight: 12 }} /></div>
+                <div className="col" style={{ alignItems: 'center', width: 34, flex: 'none' }}><span className={`av ${s.channel === 'email' ? 'lav' : 'li'}`} style={{ width: 32, height: 32, borderRadius: '50%', fontSize: 13 }}>{i + 1}</span><span style={{ flex: 1, width: 2, background: i < steps.length - 1 ? '#E9E9E5' : 'transparent', minHeight: 12 }} /></div>
                 <div className="card row wrap g8" style={{ flex: 1, minWidth: 0, padding: '10px 12px', marginBottom: 10, borderRadius: 12 }}>
                   <label className="sr" htmlFor={`sc${i}`}>Channel</label>
                   <select id={`sc${i}`} className="inp" value={s.channel} disabled={i === 0} onChange={(e) => upd(i, { channel: e.target.value as Channel })} style={{ width: 'auto', padding: '6px 8px' }}>{CH.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

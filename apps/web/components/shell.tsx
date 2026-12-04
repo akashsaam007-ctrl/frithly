@@ -85,7 +85,7 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
               <div className="row"><strong style={{ color: 'var(--ink)' }}>{fmt(m.used)} of {fmt(m.limit)}</strong><span className="ml">companies</span></div>
               <div className="bar"><i style={{ width: `${Math.min(100, (m.used / Math.max(1, m.limit)) * 100)}%` }} /></div>
               <div className="row"><strong style={{ color: 'var(--ink)' }}>{fmt(m.credits)} of {fmt(m.creditsTotal)}</strong><span className="ml">credits left</span></div>
-              <div className="bar"><i style={{ width: `${Math.min(100, (m.credits / Math.max(1, m.creditsTotal)) * 100)}%`, background: '#B9A6FF' }} /></div>
+              <div className="bar"><i style={{ width: `${Math.min(100, (m.credits / Math.max(1, m.creditsTotal)) * 100)}%`, background: '#F0B866' }} /></div>
               <span>Resets {m.resets}</span>
             </Link>
             <div className="row" style={{ padding: '4px 6px' }}>

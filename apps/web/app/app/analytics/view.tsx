@@ -14,13 +14,13 @@ export function AnalyticsView({ days, totals: t, weeks, bySignal }: { days: numb
         {empty && <div className="hero sm">Numbers fill in once your first emails go out. Everything here comes from your own sends, replies and deals.</div>}
         <section className="grid" aria-label="Totals" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(190px,100%),1fr))' }}>
           {[['Companies contacted', fmt(t.contacted), 'Sequences started'], ['Emails sent', fmt(t.sent), 'First emails and follow-ups'], ['Replies', fmt(t.replies), `${t.replyRate.toFixed(1)}% of companies emailed`], ['Meetings', fmt(t.meetings), 'From Deals'], ['Deals won', fmt(t.won), money(t.wonValue)]].map((k) => (
-            <div key={k[0]} className="card pad col g4"><span className="sm mut">{k[0]}</span><strong style={{ font: "800 30px 'Plus Jakarta Sans'", letterSpacing: '-.02em' }}>{k[1]}</strong><span className="xs b" style={{ color: 'var(--ok)' }}>{k[2]}</span></div>
+            <div key={k[0]} className="card pad col g4"><span className="sm mut">{k[0]}</span><strong style={{ font: "800 30px Inter", letterSpacing: '-.02em' }}>{k[1]}</strong><span className="xs b" style={{ color: 'var(--ok)' }}>{k[2]}</span></div>
           ))}
         </section>
         <div className="row wrap g20" style={{ alignItems: 'stretch' }}>
           <section className="card pad col g12" style={{ flex: '1.4 1 520px', minWidth: 0 }} aria-label="By week">
             <div className="row wrap"><h2 style={{ fontSize: 17 }}>Emails sent and replies, by week</h2><span className="row g12 xs mut ml"><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: '#D9D0FF' }} />Sent</span><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--acc)' }} />Replies</span></span></div>
-            <div role="img" aria-label={`Weekly sends from ${weeks[0].sent} to ${weeks[7].sent}, replies from ${weeks[0].replies} to ${weeks[7].replies}`} className="row" style={{ alignItems: 'flex-end', gap: 12, height: 220, borderBottom: '1px solid #ECE9F2' }}>
+            <div role="img" aria-label={`Weekly sends from ${weeks[0].sent} to ${weeks[7].sent}, replies from ${weeks[0].replies} to ${weeks[7].replies}`} className="row" style={{ alignItems: 'flex-end', gap: 12, height: 220, borderBottom: '1px solid #E9E9E5' }}>
               {weeks.map((w) => (
                 <div key={w.label} className="col" style={{ flex: 1, alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${w.sent} sent, ${w.replies} replies`}>
                   <span className="xs b" style={{ color: 'var(--acct)' }}>{w.replies || ''}</span>

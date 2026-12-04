@@ -56,7 +56,7 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
     const filled = !!(r.industries?.length || r.sizes?.length || r.countries?.length || r.titles || r.roles);
     setFrom(filled ? label : ''); setSt(0);
   };
-  const dots = <div className="row g6">{[0, 1, 2, 3].map((i) => <span key={i} style={{ height: 5, flex: 1, borderRadius: 3, background: i <= st ? 'var(--acc)' : '#EEEBF5' }} />)}</div>;
+  const dots = <div className="row g6">{[0, 1, 2, 3].map((i) => <span key={i} style={{ height: 5, flex: 1, borderRadius: 3, background: i <= st ? 'var(--acc)' : '#EBEBE7' }} />)}</div>;
   const finish = async (thenMailbox: boolean) => {
     setErr('');
     const r = await finishOnboarding(f);
@@ -135,7 +135,7 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
           <label className="lb">Opt-out line<input className="inp" value={f.optout} onChange={(e) => set('optout', e.target.value)} /></label>
         </div>
         {f.logo && <div className="row g12" style={{ alignItems: 'center' }}>
-          <img src={f.logo} alt="" style={{ height: 32, maxWidth: 120, objectFit: 'contain', borderRadius: 6, border: '1px solid var(--line, #EEEBF5)', padding: 4, background: '#fff' }} />
+          <img src={f.logo} alt="" style={{ height: 32, maxWidth: 120, objectFit: 'contain', borderRadius: 6, border: '1px solid var(--line, #EBEBE7)', padding: 4, background: '#fff' }} />
           <span className="xs mut">Your logo, from your website. Shown in your workspace, never in your emails.</span>
           <button className="btn ml" onClick={() => set('logo', undefined)}>Remove</button>
         </div>}

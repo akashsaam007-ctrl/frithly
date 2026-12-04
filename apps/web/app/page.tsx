@@ -22,7 +22,7 @@ function Landing() {
   return (
     <div className="lp">
       <nav className="lp-nav">
-        <Link href="/" className="brand"><img src="/logo.png" alt="" />Frithly</Link>
+        <Link href="/" className="brand"><img src="/landing/logo-amber.png" alt="" />Frithly</Link>
         <span className="sp" />
         <a className="btn gh s" href="#pricing">Pricing</a>
         <Link className="btn s" href="/login">Sign in</Link>

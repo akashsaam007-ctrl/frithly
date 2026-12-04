@@ -3,7 +3,7 @@ import Link from 'next/link';
 export default function Privacy() {
   return (
     <div className="lp" style={{ maxWidth: 760, padding: '40px 20px' }}>
-      <Link href="/" className="brand" style={{ padding: 0 }}><img src="/logo.png" alt="" />Frithly</Link>
+      <Link href="/" className="brand" style={{ padding: 0 }}><img src="/landing/logo-amber.png" alt="" />Frithly</Link>
       <h1 style={{ margin: '24px 0 12px' }}>Privacy</h1>
       <div className="stack sm">
         <p><strong>What we collect about our customers.</strong> Your email address, your workspace settings, the companies you watch, and the mailboxes you connect. Mailbox passwords and tokens are encrypted at rest.</p>
