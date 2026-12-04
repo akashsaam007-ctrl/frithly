@@ -19,12 +19,12 @@ export function AnalyticsView({ days, totals: t, weeks, bySignal }: { days: numb
         </section>
         <div className="row wrap g20" style={{ alignItems: 'stretch' }}>
           <section className="card pad col g12" style={{ flex: '1.4 1 520px', minWidth: 0 }} aria-label="By week">
-            <div className="row wrap"><h2 style={{ fontSize: 17 }}>Emails sent and replies, by week</h2><span className="row g12 xs mut ml"><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: '#D9D0FF' }} />Sent</span><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--acc)' }} />Replies</span></span></div>
+            <div className="row wrap"><h2 style={{ fontSize: 17 }}>Emails sent and replies, by week</h2><span className="row g12 xs mut ml"><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: '#D6D6D1' }} />Sent</span><span className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: 'var(--acc)' }} />Replies</span></span></div>
             <div role="img" aria-label={`Weekly sends from ${weeks[0].sent} to ${weeks[7].sent}, replies from ${weeks[0].replies} to ${weeks[7].replies}`} className="row" style={{ alignItems: 'flex-end', gap: 12, height: 220, borderBottom: '1px solid #E9E9E5' }}>
               {weeks.map((w) => (
                 <div key={w.label} className="col" style={{ flex: 1, alignItems: 'center', gap: 4, height: '100%', justifyContent: 'flex-end' }} title={`${w.sent} sent, ${w.replies} replies`}>
                   <span className="xs b" style={{ color: 'var(--acct)' }}>{w.replies || ''}</span>
-                  <div className="col" style={{ width: '100%', maxWidth: 44, height: `${(w.sent / max) * 100}%`, minHeight: w.sent ? 4 : 0, background: '#D9D0FF', borderRadius: '6px 6px 0 0', justifyContent: 'flex-end', overflow: 'hidden' }}><div style={{ height: `${w.sent ? (w.replies / w.sent) * 100 : 0}%`, minHeight: w.replies ? 3 : 0, background: 'var(--acc)' }} /></div>
+                  <div className="col" style={{ width: '100%', maxWidth: 44, height: `${(w.sent / max) * 100}%`, minHeight: w.sent ? 4 : 0, background: '#D6D6D1', borderRadius: '6px 6px 0 0', justifyContent: 'flex-end', overflow: 'hidden' }}><div style={{ height: `${w.sent ? (w.replies / w.sent) * 100 : 0}%`, minHeight: w.replies ? 3 : 0, background: 'var(--acc)' }} /></div>
                 </div>
               ))}
             </div>

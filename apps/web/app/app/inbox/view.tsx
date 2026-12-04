@@ -14,7 +14,7 @@ export interface Reply {
 }
 const GROUP: [string, string, string, ReplyClass[]][] = [
   ['all', 'All replies', '#111827', []], ['int', 'Interested', '#0B6B47', ['interested', 'meeting', 'referral']], ['later', 'Not now', '#C2610E', ['later']],
-  ['ooo', 'Out of office', '#D97706', ['out_of_office']], ['no', 'Not interested', '#4B5563', ['not_interested', 'optout']], ['bnc', 'Bounced', '#8C8798', ['bounce']], ['other', 'Other', '#8C8798', ['other']],
+  ['ooo', 'Out of office', '#D97706', ['out_of_office']], ['no', 'Not interested', '#4B5563', ['not_interested', 'optout']], ['bnc', 'Bounced', '#6B7280', ['bounce']], ['other', 'Other', '#6B7280', ['other']],
 ];
 const chipOf = (c: string) => (['interested', 'meeting', 'referral'].includes(c) ? 'mint' : c === 'later' ? 'pea' : c === 'out_of_office' ? 'lav' : 'gray');
 const sugg = (r: Reply) => ({

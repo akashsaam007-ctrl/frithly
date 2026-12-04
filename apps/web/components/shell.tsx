@@ -123,7 +123,7 @@ export function TopBar({ title, sub, right }: { title: string; sub?: React.React
     <header className="top">
       <button className="ib menu-btn" onClick={toggleMenu} aria-label="Open menu"><Ico k="menu" /></button>
       <div className="col" style={{ minWidth: 0 }}><h1>{title}</h1>{sub && <span className="sm mut">{sub}</span>}</div>
-      <button className="srch ml" onClick={openPalette}><Ico k="search" s={16} /><span className="f1 sm" style={{ textAlign: 'left' }}>Search or run a command</span><span className="kbd">⌘K</span></button>
+      <button className="srch ml" onClick={openPalette} aria-label="Search or run a command"><Ico k="search" s={16} /><span className="f1 sm" style={{ textAlign: 'left' }}>Search or run a command</span><span className="kbd">⌘K</span></button>
       {right}
       <div style={{ position: 'relative' }}>
         <button className="ib" onClick={() => setOpen((o) => !o)} aria-label="Notifications" aria-expanded={open}><Ico k="bell" />{ctx.notes.length > 0 && <span className="dot" />}</button>
