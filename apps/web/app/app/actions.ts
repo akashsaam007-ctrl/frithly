@@ -7,7 +7,7 @@ import {
   type WorkspaceIntegrations,
 } from '@/lib/db';
 import { mailHostFromMx, stepKindOf, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
-import { CrmError, calendlyMe, checkSendingDomain, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
+import { CrmError, calcomMe, calendlyMe, checkSendingDomain, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
@@ -644,7 +644,7 @@ export async function disconnectCrm(): R {
 
 /* ---------- Slack, Zapier, Calendly, booking link ---------- */
 
-type Svc = 'slack' | 'zapier' | 'calendly' | 'google' | 'microsoft';
+type Svc = 'slack' | 'zapier' | 'calendly' | 'calcom' | 'google' | 'microsoft';
 async function setIntegrations(ws: WS, next: WorkspaceIntegrations) {
   await db.update(workspaces).set({ integrations: next }).where(eq(workspaces.id, ws.id));
   revalidatePath('/app/integrations');
@@ -687,6 +687,20 @@ export async function removeIntegration(svc: Svc): R {
   delete next[svc];
   await setIntegrations(ws, next);
   return { msg: 'Disconnected.' };
+}
+
+export async function connectCalcom(raw: string): R {
+  const { ws } = await requireWorkspace();
+  const key = raw.trim();
+  if (!/^cal_(live|test)_\S{8,}$/.test(key)) return { err: 'Paste the whole API key from Cal.com. It starts with cal_live_.' };
+  let me;
+  try { me = await calcomMe(key); } catch (e) {
+    return { err: e instanceof CrmError && e.auth ? 'Cal.com refused that key. Create a new one and paste it in full.' : 'We couldn’t reach Cal.com just now. Try again in a minute.' };
+  }
+  const i = ws.integrations ?? {};
+  // Look back a week on the first check, so bookings already made are found too.
+  await setIntegrations(ws, { ...i, calcom: { enc: encrypt(key), account: me.email, addedAt: new Date().toISOString(), checkedAt: new Date(Date.now() - 7 * 864e5).toISOString() }, bookingLink: i.bookingLink ?? (me.username ? `https://cal.com/${me.username}` : undefined) });
+  return { msg: `Connected to ${me.email}. Bookings by your contacts will show in Calendar.` };
 }
 
 export async function saveBookingLink(raw: string): R {

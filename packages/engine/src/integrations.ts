@@ -38,14 +38,54 @@ export async function calendlyMe(token: string) {
 /** Active events starting from yesterday on, with their invitees' emails. */
 export async function calendlyMeetings(token: string, user: string, max = 50): Promise<Meeting[]> {
   const since = new Date(Date.now() - 864e5).toISOString();
-  const { collection } = await calendly<{ collection: { uri: string; name: string; start_time: string }[] }>(token, `/scheduled_events?user=${encodeURIComponent(user)}&status=active&min_start_time=${since}&sort=start_time:asc&count=${max}`);
+  const { collection } = await calendly<{ collection: { uri: string; name: string; start_time: string; end_time?: string; location?: { join_url?: string; location?: string } | null }[] }>(token, `/scheduled_events?user=${encodeURIComponent(user)}&status=active&min_start_time=${since}&sort=start_time:asc&count=${max}`);
   const out: Meeting[] = [];
   for (const ev of collection) {
     if (!ev.uri.startsWith(CALENDLY())) continue; // we only follow Calendly's own links with the token
     const { collection: inv } = await calendly<{ collection: { email: string }[] }>(token, `${ev.uri}/invitees?count=50`);
-    out.push({ id: ev.uri, start: ev.start_time, title: ev.name, emails: inv.map((i) => i.email.toLowerCase()) });
+    const join = ev.location?.join_url ?? (/^https:\/\//.test(ev.location?.location ?? '') ? ev.location!.location! : null);
+    out.push({ id: ev.uri, start: ev.start_time, end: ev.end_time, title: ev.name, emails: inv.map((i) => i.email.toLowerCase()), join });
   }
   return out;
+}
+
+/* ---------- Cal.com (API key from Settings → Developer → API keys) ---------- */
+
+const CALCOM = () => process.env.CALCOM_API_URL ?? 'https://api.cal.com/v2';
+async function calcom<T>(key: string, path: string, init: { method?: string; body?: unknown; version?: string | null } = {}): Promise<T> {
+  const r = await fetch(CALCOM() + path, {
+    method: init.method ?? 'GET',
+    headers: { Authorization: `Bearer ${key}`, ...(init.version === null ? {} : { 'cal-api-version': init.version ?? '2026-05-01' }), ...(init.body ? { 'content-type': 'application/json' } : {}) },
+    body: init.body ? JSON.stringify(init.body) : undefined, signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) throw new CrmError(`Cal.com: ${r.status}`, r.status);
+  return r.json() as Promise<T>;
+}
+
+export async function calcomMe(key: string) {
+  const { data } = await calcom<{ data: { email: string; username?: string | null } }>(key, '/me', { version: null });
+  return data;
+}
+
+type CalBooking = { uid: string; title?: string; start: string; end?: string; status: string; location?: string | null; attendees?: { email: string }[] };
+/**
+ * Bookings created or changed since `since`. Asked twice, because a new booking may have no update time yet.
+ * Cancelled and rejected ones are left out.
+ */
+export async function calcomMeetings(key: string, since: Date): Promise<Meeting[]> {
+  const q = (k: string) => `/bookings?${k}=${encodeURIComponent(since.toISOString())}&limit=100`;
+  const [made, changed] = await Promise.all([calcom<{ data?: CalBooking[] }>(key, q('afterCreatedAt')), calcom<{ data?: CalBooking[] }>(key, q('afterUpdatedAt'))]);
+  const byUid = new Map([...(made.data ?? []), ...(changed.data ?? [])].map((b) => [b.uid, b]));
+  return [...byUid.values()].filter((b) => !['cancelled', 'rejected'].includes(b.status) && b.attendees?.length).map((b) => ({
+    id: b.uid, start: b.start, end: b.end, title: b.title ?? 'Meeting', emails: b.attendees!.map((a) => a.email.toLowerCase()),
+    join: /^https:\/\//.test(b.location ?? '') ? b.location! : null,
+  }));
+}
+
+/** A webhook so a booking reaches Frithly at once. Cal.com signs the body with `secret` (x-cal-signature-256). */
+export async function calcomHook(key: string, subscriberUrl: string, secret: string) {
+  const { data } = await calcom<{ data: { id: number | string } }>(key, '/webhooks', { method: 'POST', version: null, body: { active: true, subscriberUrl, triggers: ['BOOKING_CREATED', 'BOOKING_RESCHEDULED'], secret } });
+  return String(data.id);
 }
 
 /* ---------- Sign in to Frithly with Google (name and email only) ---------- */

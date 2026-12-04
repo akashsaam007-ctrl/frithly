@@ -83,7 +83,10 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
     workDays={s?.days?.length ? s.days : [1, 2, 3, 4, 5]}
     items={items} waiting={waiting.filter((x) => !mts.some((y) => y.m.id === x.m.id)).map(brief)}
     busy={busy?.map((b) => ({ start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString() })) ?? null} busyOn={sp.busy === '1'} busyFailed={sp.busy === '1' && !!cal && !busy}
-    connection={cal ? { kind: cal.kind, account: cal.account, checkedAt: (cal.kind === 'google' ? i.google?.checkedAt : i.microsoft?.checkedAt) ?? null } : null}
+    connection={cal ? { kind: cal.kind, account: cal.account, checkedAt: (cal.kind === 'google' ? i.google?.checkedAt : i.microsoft?.checkedAt) ?? null }
+      // Booking pages only (no calendar): meetings still sync, busy times and invites need a calendar.
+      : i.calcom && !i.calcom.lastError ? { kind: 'calcom', account: i.calcom.account, checkedAt: i.calcom.checkedAt ?? null }
+      : i.calendly && !i.calendly.lastError ? { kind: 'calendly', account: i.calendly.account, checkedAt: null } : null}
     bookingLink={i.bookingLink ?? null} selected={sp.m ?? null}
   />;
 }

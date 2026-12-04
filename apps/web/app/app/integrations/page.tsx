@@ -16,6 +16,7 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
     slack: i.slack ? { lastError: i.slack.lastError ?? null } : null,
     zapier: i.zapier ? { lastError: i.zapier.lastError ?? null } : null,
     calendly: i.calendly ? { account: i.calendly.account, lastError: i.calendly.lastError ?? null } : null,
+    calcom: i.calcom ? { account: i.calcom.account, lastError: i.calcom.lastError ?? null } : null,
     google: i.google ? { account: i.google.account, lastError: i.google.lastError ?? null, write: !!i.google.write } : null,
     outlook: i.microsoft ? { account: i.microsoft.account, lastError: i.microsoft.lastError ?? null } : null,
     bookingLink: i.bookingLink ?? null,

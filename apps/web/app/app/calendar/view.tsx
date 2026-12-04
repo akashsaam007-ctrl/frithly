@@ -26,7 +26,7 @@ const DAY = 86_400_000;
 export function CalendarView(p: {
   view: 'agenda' | 'week'; weekOff: number; tz: string; from: string; days: number; today: string; workDays: number[];
   items: CalItem[]; waiting: Brief[]; busy: { start: string; end: string }[] | null; busyOn: boolean; busyFailed: boolean;
-  connection: { kind: 'google' | 'microsoft'; account: string; checkedAt: string | null } | null; bookingLink: string | null; selected: string | null;
+  connection: { kind: 'google' | 'microsoft' | 'calcom' | 'calendly'; account: string; checkedAt: string | null } | null; bookingLink: string | null; selected: string | null;
 }) {
   const router = useRouter();
   const { run, toast } = useShell();
@@ -110,10 +110,10 @@ export function CalendarView(p: {
           {([['all', 'All outbound'], ['meeting', `Meetings · ${counts.meeting}`], ['task', `Calls & LinkedIn · ${counts.task}`], ['followup', `Follow-ups · ${counts.followup}`]] as [Filter, string][]).map(([k, l]) => (
             <button key={k} className={`fbtn${filter === k ? ' on' : ''}`} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>
           ))}
-          {p.connection && <button className={`fbtn${p.busyOn ? ' on' : ''}`} aria-pressed={p.busyOn} onClick={() => go({ busy: p.busyOn ? null : '1' })}>Show busy times</button>}
+          {(p.connection?.kind === 'google' || p.connection?.kind === 'microsoft') && <button className={`fbtn${p.busyOn ? ' on' : ''}`} aria-pressed={p.busyOn} onClick={() => go({ busy: p.busyOn ? null : '1' })}>Show busy times</button>}
           <span className="ml row g8 cl-conn">
             {p.connection
-              ? <span className="chip mint" title={p.connection.account}>{p.connection.kind === 'google' ? 'Google Calendar' : 'Outlook'} synced{p.connection.checkedAt ? ` · ${ago(p.connection.checkedAt)}` : ''}</span>
+              ? <span className="chip mint" title={p.connection.account}>{({ google: 'Google Calendar', microsoft: 'Outlook', calcom: 'Cal.com', calendly: 'Calendly' } as const)[p.connection.kind]} synced{p.connection.checkedAt ? ` · ${ago(p.connection.checkedAt)}` : ''}</span>
               : <Link className="chip pea" href="/app/integrations">Connect a calendar</Link>}
             {p.bookingLink && <button className="btn s" onClick={() => { navigator.clipboard?.writeText(p.bookingLink!); toast('Booking link copied'); }}>Copy booking link</button>}
           </span>

@@ -100,6 +100,8 @@ export interface WorkspaceIntegrations {
   calendly?: Hook & { user: string; account: string };
   /** enc: refresh token. write: allowed to create events (invites). watch: the push channel, renewed before it expires. */
   google?: Hook & { account: string; checkedAt?: string; write?: boolean; watch?: { id: string; resourceId: string; expires: string } };
+  /** Cal.com. enc: API key. hook: our webhook's id; hookSecret: enc secret it signs with. */
+  calcom?: Hook & { account: string; checkedAt?: string; hook?: string; hookSecret?: string };
   /** Outlook calendar. enc: refresh token (Microsoft rotates it). sub: the Graph change subscription. */
   microsoft?: Hook & { account: string; checkedAt?: string; sub?: { id: string; expires: string } };
   /** Pasted into replies with one click (Calendly or any booking page). */

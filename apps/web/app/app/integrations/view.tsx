@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { CRMS, type CrmProvider } from '@frithly/core/crm';
 import { TopBar, useShell } from '@/components/shell';
 import { Steps } from '@/components/ui';
-import { connectCalendly, connectCrm, disconnectCrm, removeIntegration, saveBookingLink, saveHook } from '../actions';
+import { connectCalcom, connectCalendly, connectCrm, disconnectCrm, removeIntegration, saveBookingLink, saveHook } from '../actions';
 
 type CrmState = { provider: CrmProvider; account: string; connectedAt: string; lastSyncAt: string | null; lastError: string | null; paused: boolean } | null;
 
@@ -79,6 +79,7 @@ export type ToolsState = {
   slack: { lastError: string | null } | null;
   zapier: { lastError: string | null } | null;
   calendly: { account: string; lastError: string | null } | null;
+  calcom: { account: string; lastError: string | null } | null;
   google: { account: string; lastError: string | null; write: boolean } | null;
   outlook: { account: string; lastError: string | null } | null;
   bookingLink: string | null;
@@ -89,7 +90,7 @@ export type ToolsState = {
 /** One card: status line, what it does, then either a paste form / sign-in link or Disconnect. */
 function ToolCard({ name, letter, on, account, error, what, how, field, onSave, signIn, signInLabel = 'Sign in with Google', svc, children }: {
   name: string; letter: string; on: boolean; account?: string; error?: string | null; what: string; how: string[];
-  field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; signInLabel?: string; svc: 'slack' | 'zapier' | 'calendly' | 'google' | 'microsoft'; children?: React.ReactNode;
+  field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; signInLabel?: string; svc: 'slack' | 'zapier' | 'calendly' | 'calcom' | 'google' | 'microsoft'; children?: React.ReactNode;
 }) {
   const { run } = useShell();
   const [open, setOpen] = useState(false);
@@ -147,6 +148,10 @@ function Tools({ t }: { t: ToolsState }) {
         field={{ label: 'Personal access token', placeholder: 'Paste it here' }} onSave={connectCalendly}>
         <BookingLink initial={t.bookingLink} />
       </ToolCard>
+      <ToolCard svc="calcom" name="Cal.com" letter="C" on={!!t.calcom} account={t.calcom?.account} error={t.calcom?.lastError}
+        what="When a contact books through your Cal.com page, the meeting shows in Calendar, the company moves to Meeting and its follow-ups stop."
+        how={['In Cal.com, open Settings → Developer → API keys.', 'Click New, name it “Frithly”, set it to never expire, and click Save.', 'Copy the key (it starts with cal_live_) and paste it below.']}
+        field={{ label: 'API key', placeholder: 'cal_live_…' }} onSave={connectCalcom} />
       <ToolCard svc="google" name="Google Calendar" letter="G" on={!!t.google} account={t.google?.account} error={t.google?.lastError}
         what="Meetings with your contacts show in Calendar, the company moves to Meeting and its follow-ups stop. In the inbox, suggest open times and send an invite with a Meet link. Only meetings with your contacts are kept."
         how={['Click Sign in with Google and choose the account whose calendar you take meetings in.', 'Google asks to let Frithly see and add calendar events, and see when you’re free. Click Continue. Frithly only adds an event when you send an invite.']}

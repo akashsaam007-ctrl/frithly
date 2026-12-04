@@ -7,14 +7,14 @@
  */
 import { and, companies, contacts, db, deals, desc, enrollments, eq, eventLog, inArray, isNotNull, meetings, messages, opportunities, sql, tasks, workspaces, type WorkspaceIntegrations } from '@frithly/db';
 import { PERSONAL_DOMAINS, decrypt, encrypt, signId, token } from '@frithly/core';
-import { CrmError, calendlyMeetings, googleMeetings, googleUnwatch, googleWatch, msAccess, msMeetings, msRenew, msSubscribe, slackPost, zapierPost, type Meeting } from '@frithly/engine';
+import { CrmError, calcomHook, calcomMeetings, calendlyMeetings, googleMeetings, googleUnwatch, googleWatch, msAccess, msMeetings, msRenew, msSubscribe, slackPost, zapierPost, type Meeting } from '@frithly/engine';
 import { log } from '../lib';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3000';
 const CONTACTED = ['approved', 'sequencing', 'replied'] as const;
 const PER_RUN = 30;
 type WS = typeof workspaces.$inferSelect;
-type Svc = 'slack' | 'zapier' | 'calendly' | 'google' | 'microsoft';
+type Svc = 'slack' | 'zapier' | 'calendly' | 'calcom' | 'google' | 'microsoft';
 
 /** Merge into the stored settings, so a change made meanwhile on the Integrations page isn't overwritten. */
 const patch = (wsId: string, svc: Svc, p: Record<string, unknown>) =>
@@ -47,6 +47,10 @@ export async function calendarSync(ws: WS) {
     const since = new Date(i.google.checkedAt ?? i.google.addedAt), started = new Date();
     if (await calendars(ws, 'google', () => googleMeetings(decrypt(i.google!.enc), new Date(since.getTime() - 10 * 60_000)))) await patch(ws.id, 'google', { checkedAt: started.toISOString() });
   }
+  if (i.calcom && !i.calcom.lastError) {
+    const since = new Date(i.calcom.checkedAt ?? i.calcom.addedAt), started = new Date();
+    if (await calendars(ws, 'calcom', () => calcomMeetings(decrypt(i.calcom!.enc), new Date(since.getTime() - 10 * 60_000)))) await patch(ws.id, 'calcom', { checkedAt: started.toISOString() });
+  }
   if (i.microsoft && !i.microsoft.lastError) {
     const since = new Date(i.microsoft.checkedAt ?? i.microsoft.addedAt), started = new Date();
     const ok = await calendars(ws, 'microsoft', async () => {
@@ -70,6 +74,13 @@ async function pushChannels(ws: WS) {
     if (i.google.watch) await googleUnwatch(refresh, i.google.watch.id, i.google.watch.resourceId);
     await patch(ws.id, 'google', { watch: w });
   }
+  // Cal.com webhooks don't expire: create one once.
+  if (i.calcom && !i.calcom.lastError && !i.calcom.hook) {
+    const secret = token(24);
+    // If Cal.com won't take a webhook (plan, permissions), stay on the 5-minute check and don't ask again.
+    const id = await calcomHook(decrypt(i.calcom.enc), `${APP_URL}/api/calendar/calcom/push?w=${encodeURIComponent(signId('cal', ws.id))}`, secret).catch(() => 'polling');
+    await patch(ws.id, 'calcom', { hook: id, ...(id !== 'polling' ? { hookSecret: encrypt(secret) } : {}) });
+  }
   if (i.microsoft && !i.microsoft.lastError && soon(i.microsoft.sub?.expires)) {
     const t = await msAccess(decrypt(i.microsoft.enc));
     if (t.refresh) await patch(ws.id, 'microsoft', { enc: encrypt(t.refresh) });
@@ -86,9 +97,9 @@ export async function calendarPush(wsId: string) {
 
 /* ---------- Calendars ---------- */
 
-const VIA = { calendly: 'Calendly', google: 'Google Calendar', microsoft: 'Outlook' } as const;
+const VIA = { calendly: 'Calendly', calcom: 'Cal.com', google: 'Google Calendar', microsoft: 'Outlook' } as const;
 
-export async function calendars(ws: WS, svc: 'calendly' | 'google' | 'microsoft', read: () => Promise<Meeting[]>) {
+export async function calendars(ws: WS, svc: 'calendly' | 'calcom' | 'google' | 'microsoft', read: () => Promise<Meeting[]>) {
   let list: Meeting[];
   try { list = await read(); } catch (e) { await failed(ws.id, svc, e); return false; }
   for (const m of list) {
