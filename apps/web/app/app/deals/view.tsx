@@ -19,7 +19,9 @@ export function DealsView({ deals, companies, openNew }: { deals: D[]; companies
   const open = local.filter((d) => !['Won', 'Lost'].includes(d.stage));
   const add = () => setModal(<NewDeal companies={companies} />);
   useEffect(() => { if (openNew) { add(); router.replace('/app/deals'); } }, [openNew]); // eslint-disable-line react-hooks/exhaustive-deps
-  const move = (id: string, stage: string) => { setLocal((l) => l.map((d) => (d.id === id ? { ...d, stage, updated: new Date().toISOString() } : d))); run(() => moveDeal(id, stage)); };
+  const apply = (id: string, stage: string, value?: number) => { setLocal((l) => l.map((d) => (d.id === id ? { ...d, stage, updated: new Date().toISOString(), ...(value !== undefined ? { value } : {}) } : d))); run(() => moveDeal(id, stage, value)); };
+  // Won asks for the deal size first; Analytics shows what outbound brought in.
+  const move = (id: string, stage: string) => { const d = local.find((x) => x.id === id); if (stage === 'Won' && d) setModal(<WonDeal d={d} onSave={(v) => apply(id, 'Won', v)} />); else apply(id, stage); };
   const days = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
   return (
     <>
@@ -63,6 +65,19 @@ function NewDeal({ companies }: { companies: { id: string; name: string }[] }) {
       <label className="lb">Company<select className="inp" value={c} onChange={(e) => setC(e.target.value)}>{companies.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
       <label className="lb">Value (USD)<input className="inp" type="number" min={0} value={v} onChange={(e) => setV(+e.target.value)} /></label>
       <label className="lb">Stage<select className="inp" value={s} onChange={(e) => setS(e.target.value)}>{STAGES.map((x) => <option key={x}>{x}</option>)}</select></label>
+    </Modal>
+  );
+}
+
+function WonDeal({ d, onSave }: { d: D; onSave: (v: number) => void }) {
+  const { setModal } = useShell();
+  const [v, setV] = useState(d.value ? String(d.value) : '');
+  const n = Math.round(Number(v.replace(/[,$\s]/g, '')));
+  const ok = Number.isFinite(n) && n > 0;
+  return (
+    <Modal title={`Won ${d.company}`} foot={<><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn p" disabled={!ok} onClick={() => { setModal(null); onSave(n); }}>Mark won</button></>}>
+      <p className="sm mut" style={{ margin: 0 }}>How much is the deal worth? It shows in Analytics as revenue from outbound.</p>
+      <label className="lb">Deal size (USD)<input className="inp" inputMode="numeric" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder="12,000" onKeyDown={(e) => { if (e.key === 'Enter' && ok) { setModal(null); onSave(n); } }} /></label>
     </Modal>
   );
 }

@@ -10,26 +10,29 @@ type R = Promise<{ msg?: string; err?: string }>;
 const OUTCOMES = ['held', 'no_show', 'rescheduled', 'won', 'lost'] as const;
 type Outcome = (typeof OUTCOMES)[number];
 
-async function moveDeal(ws: WS, oppId: string, companyId: string, stage: 'Meeting' | 'Won' | 'Lost', note: string) {
-  await db.insert(deals).values({ workspaceId: ws.id, companyId, opportunityId: oppId, stage, note })
-    .onConflictDoUpdate({ target: [deals.workspaceId, deals.companyId], set: { stage, updatedAt: new Date() } });
+async function moveDeal(ws: WS, oppId: string, companyId: string, stage: 'Meeting' | 'Won' | 'Lost', note: string, value?: number) {
+  const v = value !== undefined ? { valueUsd: value } : {};
+  await db.insert(deals).values({ workspaceId: ws.id, companyId, opportunityId: oppId, stage, note, ...v })
+    .onConflictDoUpdate({ target: [deals.workspaceId, deals.companyId], set: { stage, updatedAt: new Date(), ...v } });
   await db.update(opportunities).set({ status: stage === 'Won' ? 'won' : stage === 'Lost' ? 'lost' : 'meeting' }).where(eq(opportunities.id, oppId));
 }
 
 /** After the call: Held, No-show, Rescheduled, Won or Lost. Won and Lost move the deal; a no-show adds a follow-up task. */
-export async function meetingOutcome(id: string, outcome: Outcome): R {
+export async function meetingOutcome(id: string, outcome: Outcome, value?: number): R {
   const { ws } = await requireWorkspace();
   if (!OUTCOMES.includes(outcome)) return { err: 'Pick an outcome.' };
+  const size = Math.round(Number(value));
+  if (outcome === 'won' && (!Number.isFinite(size) || size <= 0)) return { err: 'Add the deal size to mark it won.' };
   const [x] = await db.select({ m: meetings, o: opportunities, c: companies, ct: contacts }).from(meetings)
     .innerJoin(opportunities, eq(opportunities.id, meetings.opportunityId)).innerJoin(companies, eq(companies.id, opportunities.companyId))
     .leftJoin(contacts, eq(contacts.id, opportunities.contactId)).where(and(eq(meetings.id, id), eq(meetings.workspaceId, ws.id)));
   if (!x) return { err: 'Meeting not found.' };
   await db.update(meetings).set({ outcome }).where(eq(meetings.id, id));
-  if (outcome === 'won') await moveDeal(ws, x.o.id, x.c.id, 'Won', 'Won after the meeting');
+  if (outcome === 'won') await moveDeal(ws, x.o.id, x.c.id, 'Won', 'Won after the meeting', Math.min(size, 2_000_000_000));
   if (outcome === 'lost') await moveDeal(ws, x.o.id, x.c.id, 'Lost', 'Lost after the meeting');
   if (outcome === 'no_show') await db.insert(tasks).values({ workspaceId: ws.id, opportunityId: x.o.id, type: 'custom', title: `${x.ct?.name ?? x.c.name} missed the meeting: offer a new time`, note: `“${x.m.title}”. A short, friendly note with two new times usually works.` });
   revalidatePath('/app/calendar');
-  const label = { held: 'Marked as held', no_show: 'Marked as a no-show. A task to offer a new time is in Tasks', rescheduled: 'Marked as rescheduled', won: `${x.c.name} moved to Won`, lost: `${x.c.name} moved to Lost` }[outcome];
+  const label = { held: 'Marked as held', no_show: 'Marked as a no-show. A task to offer a new time is in Tasks', rescheduled: 'Marked as rescheduled', won: `${x.c.name} won, worth $${size.toLocaleString('en-US')}`, lost: `${x.c.name} moved to Lost` }[outcome];
   return { msg: `${label}.` };
 }
 

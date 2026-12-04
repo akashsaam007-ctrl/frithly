@@ -37,7 +37,7 @@ describe('analytics', () => {
     expect(k.speedHours).toBe(6); // signal seen 04:00 → first email 10:00 / 12:00 → median of 6, 6, 8
   });
   it('funnel follows the companies started in the period', () => {
-    expect(funnel(rows, p).map((s) => s.n)).toEqual([4, 3, 2, 1, 1, 1]);
+    expect(funnel(rows, p).map((s) => s.n)).toEqual([4, 3, 2, 1, 1, 1, 0]);
     expect(funnel(rows, p)[5]!.ids).toEqual(['o1']); // who, for the drill-down
   });
   it('by reason, with no callout on small numbers', () => {
@@ -62,6 +62,13 @@ describe('analytics', () => {
     expect(week.unit).toBe('day');
     expect(week.buckets).toHaveLength(7);
     expect(week.buckets[1]).toMatchObject({ first: 2 });
+  });
+  it('won deals: count, revenue, average, and by reason', () => {
+    const w = { ...rows, deals: [...rows.deals, { oppId: 'o3', stage: 'Won', updatedAt: D(20), value: 12_000 }] };
+    expect(kpis(w, p)).toMatchObject({ won: 1, revenue: 12_000, avgDeal: 12_000 });
+    expect(kpis(rows, p).won).toBe(0);
+    expect(funnel(w, p)[6]!.n).toBe(1);
+    expect(byReason(w, p).rows.find((r) => r.key === 'FUNDING')).toMatchObject({ won: 1, revenue: 12_000 });
   });
   it('assist tasks and deltas', () => {
     expect(assists(rows, p)).toMatchObject({ tasks: 1, done: 1, with: 1, withRate: 0, without: 2, withoutRate: 50 });

@@ -80,7 +80,7 @@ export default async function Calendar({ searchParams }: { searchParams: Promise
 
   return <CalendarView
     view={view} weekOff={weekOff} tz={tz} from={from.toISOString()} days={view === 'week' ? 7 : 14} today={today}
-    workDays={s?.days?.length ? s.days : [1, 2, 3, 4, 5]} hours={[Math.max(6, (s?.startHour ?? 9) - 1), Math.min(22, (s?.endHour ?? 17) + 1)]}
+    workDays={s?.days?.length ? s.days : [1, 2, 3, 4, 5]}
     items={items} waiting={waiting.filter((x) => !mts.some((y) => y.m.id === x.m.id)).map(brief)}
     busy={busy?.map((b) => ({ start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString() })) ?? null} busyOn={sp.busy === '1'} busyFailed={sp.busy === '1' && !!cal && !busy}
     connection={cal ? { kind: cal.kind, account: cal.account, checkedAt: (cal.kind === 'google' ? i.google?.checkedAt : i.microsoft?.checkedAt) ?? null } : null}

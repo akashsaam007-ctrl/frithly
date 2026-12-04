@@ -9,7 +9,7 @@ export interface ARow {
   enrollments: { id: string; oppId: string; mailboxId: string | null; startedAt: Date | null }[];
   /** Messages of the enrollments above, every date (steps and replies need the whole thread). */
   messages: { enrollmentId: string | null; mailboxId: string | null; dir: 'in' | 'out'; cls: string | null; at: Date; fresh: boolean | null }[];
-  deals: { oppId: string | null; stage: string; updatedAt: Date }[];
+  deals: { oppId: string | null; stage: string; updatedAt: Date; value?: number }[];
   tasks: { enrollmentId: string | null; type: string; doneAt: Date | null }[];
 }
 export interface Period { from: Date; to: Date }
@@ -58,7 +58,11 @@ export function kpis(r: ARow, p: Period) {
     const first = t.outs[0], seen = opp.get(t.e.oppId)?.seenAt;
     if (first && seen && inP(first.at, p)) speeds.push((first.at.getTime() - seen.getTime()) / 3_600_000);
   }
+  // shortcut: like meetings, a deal counts as won in the period it was last moved (no stage history).
+  const won = r.deals.filter((d) => d.stage === 'Won' && inP(d.updatedAt, p));
+  const revenue = won.reduce((a, d) => a + (d.value ?? 0), 0);
   return {
+    won: won.length, revenue, avgDeal: won.length ? revenue / won.length : 0,
     actioned: r.enrollments.filter((e) => inP(e.startedAt, p)).length,
     sent: out, delivered, human, positive, meetings,
     humanRate: pct(human, delivered), positiveRate: pct(positive, delivered),
@@ -73,6 +77,7 @@ function cohort(r: ARow, p: Period) {
 
 export function funnel(r: ARow, p: Period) {
   const c = cohort(r, p);
+  const wonOpps = new Set(r.deals.filter((d) => d.stage === 'Won' && d.oppId).map((d) => d.oppId!));
   const sent = c.filter((t) => t.outs.length);
   const delivered = sent.filter((t) => !t.bounced);
   const step = (label: string, ids: string[]) => ({ label, n: ids.length, ids });
@@ -84,6 +89,7 @@ export function funnel(r: ARow, p: Period) {
     step('Human replied', opp(delivered.filter((t) => t.human.length))),
     step('Interested', opp(delivered.filter((t) => t.positive))),
     step('Meeting booked', opp(delivered.filter((t) => t.meeting))),
+    step('Won', opp(delivered.filter((t) => wonOpps.has(t.e.oppId)))),
   ];
 }
 
@@ -113,12 +119,14 @@ export function trend(r: ARow, p: Period, slices = 7) {
 /** Outcomes by the buying reason that put each company on the list. */
 export function byReason(r: ARow, p: Period) {
   const opp = new Map(r.opps.map((o) => [o.id, o]));
-  const rows = new Map<string, { key: string; label: string; sent: number; human: number; positive: number; meetings: number }>();
+  const won = new Map(r.deals.filter((d) => d.stage === 'Won' && d.oppId).map((d) => [d.oppId!, d.value ?? 0]));
+  const rows = new Map<string, { key: string; label: string; sent: number; human: number; positive: number; meetings: number; won: number; revenue: number }>();
   for (const t of cohort(r, p)) {
     if (!t.outs.length) continue;
     const k = opp.get(t.e.oppId)?.subtype ?? 'manual';
-    const row = rows.get(k) ?? { key: k, label: k === 'manual' ? 'Added by you' : SUBTYPES[k as Subtype]?.label ?? k, sent: 0, human: 0, positive: 0, meetings: 0 };
+    const row = rows.get(k) ?? { key: k, label: k === 'manual' ? 'Added by you' : SUBTYPES[k as Subtype]?.label ?? k, sent: 0, human: 0, positive: 0, meetings: 0, won: 0, revenue: 0 };
     row.sent++; if (t.human.length) row.human++; if (t.positive) row.positive++; if (t.meeting) row.meetings++;
+    if (won.has(t.e.oppId)) { row.won++; row.revenue += won.get(t.e.oppId)!; }
     rows.set(k, row);
   }
   const list = [...rows.values()].map((x) => ({ ...x, humanRate: pct(x.human, x.sent), positiveRate: pct(x.positive, x.sent), meetingRate: pct(x.meetings, x.sent) }))

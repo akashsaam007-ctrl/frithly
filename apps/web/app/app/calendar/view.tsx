@@ -24,7 +24,7 @@ const TASK: Record<string, string> = { linkedin_invite: 'LinkedIn invite', linke
 const DAY = 86_400_000;
 
 export function CalendarView(p: {
-  view: 'agenda' | 'week'; weekOff: number; tz: string; from: string; days: number; today: string; workDays: number[]; hours: [number, number];
+  view: 'agenda' | 'week'; weekOff: number; tz: string; from: string; days: number; today: string; workDays: number[];
   items: CalItem[]; waiting: Brief[]; busy: { start: string; end: string }[] | null; busyOn: boolean; busyFailed: boolean;
   connection: { kind: 'google' | 'microsoft'; account: string; checkedAt: string | null } | null; bookingLink: string | null; selected: string | null;
 }) {
@@ -62,7 +62,7 @@ export function CalendarView(p: {
     return (
       <button key={b.id} className={`cl-mt ${state}${sel === b.id ? ' on' : ''}${compact ? ' compact' : ''}`} onClick={() => open(b.id)} aria-label={`${b.person ?? b.company}, ${fmtT(b.start)}. Open the brief`}>
         <span className="cl-mtime">{fmtT(b.start)}{b.end && !compact ? `–${fmtT(b.end)}` : ''}</span>
-        <span className="cl-mwho"><b>{b.person ?? b.company}</b>{b.person && <span className="mut"> · {b.company}</span>}</span>
+        <span className="cl-mwho"><b className={compact ? 'ell' : undefined}>{b.person ?? b.company}</b>{b.person && <span className={`mut${compact ? ' ell' : ''}`}>{compact ? b.company : ` · ${b.company}`}</span>}</span>
         {!compact && <span className="xs mut ell">{b.signal ? `${b.combo ?? b.signal.label}` : b.title}</span>}
         {state === 'due' && <span className="chip pea cl-tag">Add outcome</span>}
         {state === 'done' && <span className="chip gray cl-tag">{OUTCOMES.find(([k]) => k === b.outcome)?.[1]}</span>}
@@ -97,9 +97,6 @@ export function CalendarView(p: {
     );
   });
 
-  const [h0, h1] = p.hours;
-  const H = 44; // px per hour
-  const pos = (iso: string) => { const t = new Date(iso); const hh = Number(t.toLocaleString('en-US', { timeZone: p.tz, hour: 'numeric', hour12: false })) % 24; const mm = Number(t.toLocaleString('en-US', { timeZone: p.tz, minute: 'numeric' })); return Math.max(0, Math.min(h1 - h0, hh + mm / 60 - h0)) * H; };
 
   return (
     <>
@@ -124,7 +121,7 @@ export function CalendarView(p: {
         {p.busyFailed && <div className="hero sm">Your calendar didn’t answer in time, so busy times aren’t shown. Try again in a minute.</div>}
         {!p.connection && <div className="hero sm">Connect Google or Outlook Calendar in Integrations: meetings with your contacts then appear here on their own, their follow-ups stop, and Analytics counts them. Only meetings with your contacts are kept.</div>}
 
-        <div className="cl-split">
+        <div className={`cl-split${p.view === 'week' ? ' wk' : ''}`}>
           <div className="cl-main">
             {p.waiting.length > 0 && filter !== 'task' && filter !== 'followup' && (
               <section className="cl-day cl-wait" aria-label="Waiting for an outcome">
@@ -134,24 +131,32 @@ export function CalendarView(p: {
             )}
             {p.view === 'week' ? (
               <>
-                <div className="cl-week" style={{ gridTemplateColumns: `48px repeat(${weekDays.length}, minmax(0,1fr))` }}>
-                  <span />
-                  {weekDays.map((d) => <div key={d} className={`cl-wh${d === p.today ? ' today' : ''}`}>{dayLabel(d)}</div>)}
-                  <span className="cl-wl">To do</span>
+                <div className="cl-week" style={{ gridTemplateColumns: weekDays.map((d) => (p.workDays.includes(((new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7) + 1) ? 'minmax(0,1fr)' : 'minmax(0,.75fr)')).join(' ') }}>
                   {weekDays.map((d) => {
                     const its = byDay(d);
-                    const fu = its.filter((x) => x.kind === 'followup').length;
-                    return <div key={d} className="cl-wtop">{its.filter((x): x is Extract<CalItem, { kind: 'task' }> => x.kind === 'task').map(taskChip)}{fu > 0 && <span className="cl-fuc" title={its.filter((x): x is Extract<CalItem, { kind: 'followup' }> => x.kind === 'followup').map((f) => `Follow-up ${f.step} · ${f.company}`).join('\n')}><Ico k="outreach" s={11} />{fu} follow-up{fu > 1 ? 's' : ''}</span>}</div>;
+                    const tk = its.filter((x): x is Extract<CalItem, { kind: 'task' }> => x.kind === 'task');
+                    const mt = its.filter((x): x is Extract<CalItem, { kind: 'meeting' }> => x.kind === 'meeting');
+                    const fu = its.filter((x): x is Extract<CalItem, { kind: 'followup' }> => x.kind === 'followup');
+                    const dt = new Date(`${d}T12:00:00Z`);
+                    const past = d < p.today;
+                    return (
+                      <section key={d} className={`cl-wcol${d === p.today ? ' today' : ''}${past ? ' past' : ''}`} aria-label={dayLabel(d)}>
+                        <header className="cl-whd">
+                          <span className="cl-wdn">{dt.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })}</span>
+                          <span className="cl-wdd">{dt.getUTCDate()}</span>
+                          {d === p.today && <span className="cl-today">Today</span>}
+                          {mt.length > 0 && <span className="cl-wcount">{mt.length} {mt.length === 1 ? 'call' : 'calls'}</span>}
+                        </header>
+                        <div className="cl-wbody">
+                          {tk.length > 0 && <div className="cl-tasks">{tk.map(taskChip)}</div>}
+                          {mt.map((m) => card(m.brief, true))}
+                          {p.busyOn && busyOn(d).map((b) => <div key={b.start} className="cl-busy">Busy {fmtT(b.start)}–{fmtT(b.end)}</div>)}
+                          {fu.length > 0 && <div className="cl-wfu">{fu.slice(0, 3).map(fuRow)}{fu.length > 3 && <span className="xs mut">+{fu.length - 3} more follow-ups</span>}</div>}
+                          {!its.length && !busyOn(d).length && <span className="cl-free">{past ? 'Nothing happened' : 'Open'}</span>}
+                        </div>
+                      </section>
+                    );
                   })}
-                  <div className="cl-hours" style={{ height: (h1 - h0) * H }}>{Array.from({ length: h1 - h0 }, (_, i) => <span key={i} style={{ top: i * H }}>{((h0 + i) % 12) || 12}{h0 + i < 12 ? 'am' : 'pm'}</span>)}</div>
-                  {weekDays.map((d) => (
-                    <div key={d} className={`cl-col${d === p.today ? ' today' : ''}`} style={{ height: (h1 - h0) * H }}>
-                      {busyOn(d).map((b) => <i key={b.start} className="cl-bblk" style={{ top: pos(b.start), height: Math.max(8, pos(b.end) - pos(b.start)) }} title={`Busy ${fmtT(b.start)}–${fmtT(b.end)}`} />)}
-                      {byDay(d).filter((x): x is Extract<CalItem, { kind: 'meeting' }> => x.kind === 'meeting').map((m) => (
-                        <div key={m.brief.id} className="cl-place" style={{ top: pos(m.brief.start), height: Math.max(44, pos(m.brief.end ?? new Date(new Date(m.brief.start).getTime() + 30 * 60_000).toISOString()) - pos(m.brief.start)) }}>{card(m.brief, true)}</div>
-                      ))}
-                    </div>
-                  ))}
                 </div>
                 <div className="cl-weeklist">{agenda(weekDays)}</div>
               </>
@@ -159,7 +164,7 @@ export function CalendarView(p: {
             {!p.items.length && !p.waiting.length && <div className="empty">Nothing in this window yet. Meetings booked with your contacts, calls and LinkedIn steps, and scheduled follow-ups show up here.</div>}
           </div>
           <aside className={`cl-brief card${sheet ? ' open' : ''}`} aria-label="Meeting brief">
-            {cur ? <BriefCard b={cur} fmtT={fmtT} tz={p.tz} onClose={() => setSheet(false)} onOutcome={(o) => run(() => meetingOutcome(cur.id, o as never))} />
+            {cur ? <BriefCard b={cur} fmtT={fmtT} tz={p.tz} onClose={() => setSheet(false)} onOutcome={(o, v) => run(() => meetingOutcome(cur.id, o as never, v))} />
               : <div className="col g8 pad"><h2 className="an-h">Meeting brief</h2><p className="sm mut" style={{ margin: 0 }}>Pick a meeting to see why they’re worth the call, the reply that got you here, and to record how it went.</p></div>}
           </aside>
           {sheet && <button className="cl-scrim" aria-label="Close the brief" onClick={() => setSheet(false)} />}
@@ -172,9 +177,12 @@ export function CalendarView(p: {
 function ago(iso: string) { const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; }
 const daysAgo = (iso: string) => { const d = Math.round((Date.now() - new Date(iso).getTime()) / DAY); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`; };
 
-function BriefCard({ b, fmtT, tz, onClose, onOutcome }: { b: Brief; fmtT: (iso: string) => string; tz: string; onClose: () => void; onOutcome: (o: string) => void }) {
+function BriefCard({ b, fmtT, tz, onClose, onOutcome }: { b: Brief; fmtT: (iso: string) => string; tz: string; onClose: () => void; onOutcome: (o: string, v?: number) => unknown }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.scrollTo({ top: 0 }); }, [b.id]);
+  const [won, setWon] = useState<string | null>(null);
+  useEffect(() => { ref.current?.scrollTo({ top: 0 }); setWon(null); }, [b.id]);
+  const size = Math.round(Number((won ?? '').replace(/[,$\s]/g, '')));
+  const sizeOk = Number.isFinite(size) && size > 0;
   const upcoming = new Date(b.end ?? b.start) > new Date();
   const soon = upcoming && new Date(b.start).getTime() - Date.now() < 15 * 60_000;
   const date = new Date(b.start).toLocaleDateString('en-GB', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' });
@@ -210,8 +218,14 @@ function BriefCard({ b, fmtT, tz, onClose, onOutcome }: { b: Brief; fmtT: (iso: 
       </div>
       <div className="cl-bsec">
         <h3 className="cl-bh">{upcoming ? 'After the call' : 'How did it go?'}</h3>
-        <div className="row wrap g6">{OUTCOMES.map(([k, l]) => <button key={k} className={`fbtn${b.outcome === k ? ' on' : ''}`} aria-pressed={b.outcome === k} onClick={() => onOutcome(k)}>{l}</button>)}</div>
-        <span className="xs mut">Won and Lost move the deal. No-show adds a task to offer a new time.</span>
+        <div className="row wrap g6">{OUTCOMES.map(([k, l]) => <button key={k} className={`fbtn${b.outcome === k || (k === 'won' && won !== null) ? ' on' : ''}`} aria-pressed={b.outcome === k} onClick={() => (k === 'won' ? setWon('') : onOutcome(k))}>{l}</button>)}</div>
+        {won !== null ? (
+          <form className="cl-won" onSubmit={(e) => { e.preventDefault(); if (sizeOk) { onOutcome('won', size); setWon(null); } }}>
+            <label className="lb">Deal size (USD)<input className="inp" inputMode="numeric" autoFocus value={won} onChange={(e) => setWon(e.target.value)} placeholder="12,000" /></label>
+            <div className="row g6"><button className="btn s p" disabled={!sizeOk}>Mark won</button><button type="button" className="btn s" onClick={() => setWon(null)}>Cancel</button></div>
+            <span className="xs mut">Shows in Analytics as revenue from outbound.</span>
+          </form>
+        ) : <span className="xs mut">Won asks for the deal size. Lost moves the deal. No-show adds a task to offer a new time.</span>}
       </div>
     </div>
   );

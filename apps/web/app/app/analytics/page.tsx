@@ -40,7 +40,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
     eIds.length ? db.select({ enrollmentId: messages.enrollmentId, mailboxId: messages.mailboxId, dir: messages.direction, cls: messages.classification, at: messages.at, fresh: messages.fresh }).from(messages).where(inArray(messages.enrollmentId, eIds)) : [],
     db.select({ id: opportunities.id, releasedOn: opportunities.releasedOn, subtype: signals.subtype, seenAt: signals.seenAt }).from(opportunities).leftJoin(signals, eq(signals.id, opportunities.signalId))
       .where(and(eq(opportunities.workspaceId, ws.id), isNotNull(opportunities.releasedOn), gte(opportunities.releasedOn, horizon.toISOString().slice(0, 10)))),
-    db.select({ oppId: deals.opportunityId, stage: deals.stage, updatedAt: deals.updatedAt }).from(deals).where(and(eq(deals.workspaceId, ws.id), gte(deals.updatedAt, prev.from))),
+    db.select({ oppId: deals.opportunityId, stage: deals.stage, updatedAt: deals.updatedAt, value: deals.valueUsd }).from(deals).where(and(eq(deals.workspaceId, ws.id), gte(deals.updatedAt, prev.from))),
     eIds.length ? db.select({ enrollmentId: tasks.enrollmentId, type: tasks.type, doneAt: tasks.doneAt }).from(tasks).where(inArray(tasks.enrollmentId, eIds)) : [],
   ]);
   const enrOpps = new Set(enr.map((e) => e.oppId));
@@ -109,7 +109,7 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
     mailboxes={level === 'full' || level === 'team' ? mbs.map((m) => ({ id: m.id, email: m.email })) : null} mb={mbFilter}
     kpi={{ ...k, d: level === 'basic' ? null : {
       actioned: delta(k.actioned, kp.actioned), humanRate: delta(k.humanRate, kp.humanRate), positiveRate: delta(k.positiveRate, kp.positiveRate),
-      meetings: delta(k.meetings, kp.meetings), speedHours: delta(k.speedHours, kp.speedHours),
+      meetings: delta(k.meetings, kp.meetings), speedHours: delta(k.speedHours, kp.speedHours), revenue: delta(k.revenue, kp.revenue),
     } }}
     trend={{ unit: T.unit, buckets: T.buckets.map((b) => ({ ...b, start: b.start.toISOString(), end: b.end.toISOString() })) }}
     funnel={F} funnelPrev={level === 'basic' ? null : funnel(rows, prev).map(({ label, n }) => ({ label, n, ids: [] }))} who={who}

@@ -3,19 +3,19 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TopBar, useShell } from '@/components/shell';
-import { fmt } from '@/components/ui';
+import { fmt, money } from '@/components/ui';
 import { Ico } from '@/components/icons';
 import { tuneReason } from '../actions';
 
 export type Range = '7' | '30' | 'mtd' | 'qtd' | 'custom';
 type Level = 'basic' | 'standard' | 'full' | 'team';
 type Delta = number | null;
-interface Kpi { actioned: number; sent: number; delivered: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; speedHours: number | null; d: { actioned: Delta; humanRate: Delta; positiveRate: Delta; meetings: Delta; speedHours: Delta } | null }
+interface Kpi { actioned: number; sent: number; delivered: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; speedHours: number | null; won: number; revenue: number; avgDeal: number; d: { actioned: Delta; humanRate: Delta; positiveRate: Delta; meetings: Delta; speedHours: Delta; revenue: Delta } | null }
 interface Bucket { start: string; end: string; first: number; follow: number; replies: number; meetings: number; opps: string[] }
 interface Step { label: string; n: number; ids: string[] }
 type Who = Record<string, { name: string; domain: string }>;
 interface ListOpen { title: string; sub: string; ids: string[] }
-interface Reason { key: string; label: string; sent: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; meetingRate: number }
+interface Reason { key: string; label: string; sent: number; human: number; positive: number; meetings: number; won: number; revenue: number; humanRate: number; positiveRate: number; meetingRate: number }
 interface StepRow { label: string; sent: number; replies: number; rate: number }
 interface Split { sent: number; replies: number; rate: number }
 interface Health { id: string; email: string; day: number; cap: number; ramp: number; max: number; used: number; bounce: number | null; sent7: number; optout: number | null; reply: number | null; status: string; dns: { spf: boolean; dkim: boolean; dmarc: boolean } | null; polled: string | null; team: { companies: number; sent: number; human: number; positive: number; meetings: number; humanRate: number } | null }
@@ -150,8 +150,8 @@ function Trend({ buckets, unit, onOpen }: { buckets: Bucket[]; unit: 'day' | 'st
   );
 }
 
-const FLOW_WORDS = ['', '', 'delivered', 'got a human reply', 'were interested', 'booked a meeting'];
-const FLOW_LOST = ['', '', 'bounced', 'awaiting a reply', 'not interested or later', 'not booked yet'];
+const FLOW_WORDS = ['', '', 'delivered', 'got a human reply', 'were interested', 'booked a meeting', 'won'];
+const FLOW_LOST = ['', '', 'bounced', 'awaiting a reply', 'not interested or later', 'not booked yet', 'not won yet'];
 
 /** Connected stages: a row per stage with its count, the step's conversion and change underneath, and a thin track scaled to the top. */
 function Flow({ F, prev, worst, hl, onOpen, label }: { F: Step[]; prev: Step[] | null; worst: number | null; hl: boolean; onOpen: (l: ListOpen) => void; label: string }) {
@@ -209,10 +209,12 @@ export function AnalyticsView(p: {
     router.push(`/app/analytics?${u}`);
   };
   const empty = k.sent === 0 && p.funnel[0]!.n === 0;
-  const F = p.funnel;
+  // The Won stage only shows once something is marked won.
+  const F = p.funnel.filter((s) => s.label !== 'Won' || s.n > 0);
   // The step that loses the most companies (from Delivered on, where the cohort is the same): the one worth working on.
   const drops = F.map((s, i) => (i >= 3 && F[i - 1]!.n ? { i, keep: s.n / F[i - 1]!.n } : null)).filter((x): x is { i: number; keep: number } => !!x);
   const worst = drops.length && F[2]!.n >= 10 ? drops.reduce((a, b) => (b.keep < a.keep ? b : a)) : null;
+  const anyWon = (p.reasons?.rows ?? []).some((r) => r.won > 0);
   const ratesMax = Math.max(1, ...(p.reasons?.rows ?? []).map((r) => r.humanRate));
   const stepPer = unitFor(Math.max(1, ...(p.steps?.perStep ?? []).map((x) => x.sent)), 60);
   const fresh = p.steps?.fresh, std = p.steps?.standard;
@@ -243,16 +245,18 @@ export function AnalyticsView(p: {
       <div className="content an">
         {empty
           ? <div className="hero sm">Numbers fill in once your first emails go out. Everything here comes from your own sends, replies and deals; opens are never counted.</div>
-          : <p className="an-lede">{p.label}: <b>{fmt(k.actioned)}</b> {k.actioned === 1 ? 'company' : 'companies'} contacted, <b>{fmt(k.human)}</b> human {k.human === 1 ? 'reply' : 'replies'} and <b>{fmt(k.meetings)}</b> {k.meetings === 1 ? 'meeting' : 'meetings'}{p.mb ? ' from this sender' : ''}.</p>}
+          : <p className="an-lede">{p.label}: <b>{fmt(k.actioned)}</b> {k.actioned === 1 ? 'company' : 'companies'} contacted, <b>{fmt(k.human)}</b> human {k.human === 1 ? 'reply' : 'replies'} and <b>{fmt(k.meetings)}</b> {k.meetings === 1 ? 'meeting' : 'meetings'}{k.won > 0 ? <>, <b>{fmt(k.won)}</b> won worth <b>{money(k.revenue)}</b></> : null}{p.mb ? ' from this sender' : ''}.</p>}
 
         {/* Outcomes, one strip */}
-        <section className="card an-strip" aria-label="Headline numbers">
+        <section className={`card an-strip${k.won > 0 ? ' six' : ''}`} aria-label="Headline numbers">
           {([
             ['Companies contacted', fmt(k.actioned), 'Sequences started for a buying reason', k.d?.actioned ?? null, false],
             ['Human reply rate', pctS(k.humanRate), `${fmt(k.human)} of ${fmt(k.delivered)} delivered emails. Auto-replies and bounces left out.`, k.d?.humanRate ?? null, false],
             ['Interested', pctS(k.positiveRate), `${fmt(k.positive)} interested or asking to meet`, k.d?.positiveRate ?? null, false],
             ['Meetings', fmt(k.meetings), 'Booked on your calendar or moved to Meeting in Deals', k.d?.meetings ?? null, false],
             ['Signal to first email', hours(k.speedHours), 'Median, from finding the reason to your first email', k.d?.speedHours ?? null, true],
+            // Revenue only once at least one deal is marked won in the period.
+            ...(k.won > 0 ? [['Won', money(Math.round(k.revenue)), `${fmt(k.won)} ${k.won === 1 ? 'deal' : 'deals'} · ${money(Math.round(k.avgDeal))} average`, k.d?.revenue ?? null, false]] : []),
           ] as [string, string, string, Delta, boolean][]).map(([t, v, sub, d, low]) => (
             <div key={t} className="an-kpi">
               <span className="an-kl">{t}</span>
@@ -290,7 +294,7 @@ export function AnalyticsView(p: {
             {p.reasons.callout && <div className="an-callout"><Ico k="spark" s={16} /><span className="f1"><b>{p.reasons.callout.label}</b> got human replies {p.reasons.callout.lift.toFixed(1)}× as often as your other reasons.</span>
               {!p.tuned.boosted.includes(p.reasons.callout.key) && <button className="btn s p" onClick={() => run(() => tuneReason(p.reasons!.callout!.key, 'boost'))}>Find more of these</button>}</div>}
             {p.reasons.rows.length ? <div className="an-scroll an-only-d"><table className="tbl sm an-num an-reasons">
-              <thead><tr><th>Reason</th><th>Companies</th><th>Human reply</th><th>Interested</th><th>Meetings</th><th>To meeting</th><th><span className="sr">Tune</span></th></tr></thead>
+              <thead><tr><th>Reason</th><th>Companies</th><th>Human reply</th><th>Interested</th><th>Meetings</th><th>To meeting</th>{anyWon && <th>Won</th>}<th><span className="sr">Tune</span></th></tr></thead>
               <tbody>{p.reasons.rows.map((r) => {
                 const boosted = p.tuned.boosted.includes(r.key), muted = p.tuned.muted.includes(r.key);
                 return (
@@ -298,7 +302,7 @@ export function AnalyticsView(p: {
                     <td><span className="b">{r.label}</span>{boosted && <span className="chip lav" style={{ marginLeft: 8 }}>Boosted</span>}{muted && <span className="chip gray" style={{ marginLeft: 8 }}>Switched off</span>}</td>
                     <td>{r.sent}{r.sent < 5 && <span className="xs mut" title="Fewer than 5 companies: early"> · early</span>}</td>
                     <td><span className="an-inline"><i style={{ width: `${(r.humanRate / ratesMax) * 100}%` }} /></span>{pctS(r.humanRate, 0)}</td>
-                    <td>{pctS(r.positiveRate, 0)}</td><td>{r.meetings}</td><td>{pctS(r.meetingRate, 0)}</td>
+                    <td>{pctS(r.positiveRate, 0)}</td><td>{r.meetings}</td><td>{pctS(r.meetingRate, 0)}</td>{anyWon && <td>{r.won ? <b>{money(Math.round(r.revenue))}</b> : <span className="mut">–</span>}</td>}
                     <td className="an-act">{r.key !== 'manual' && (boosted || muted
                       ? <button className="an-link" onClick={() => run(() => tuneReason(r.key, 'reset'))}>Undo</button>
                       : <><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'boost'))}>Boost</button><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'mute'))}>Mute</button></>)}</td>
@@ -311,7 +315,7 @@ export function AnalyticsView(p: {
                 <li key={r.key} className={muted ? 'off' : ''}>
                   <div className="row g8"><span className="b f1">{r.label}</span><strong className="an-num">{pctS(r.humanRate, 0)}</strong></div>
                   <span className="an-inline wide"><i style={{ width: `${(r.humanRate / ratesMax) * 100}%` }} /></span>
-                  <div className="row g8 xs mut"><span className="f1">{r.sent} companies{r.sent < 5 ? ' · early' : ''} · {pctS(r.positiveRate, 0)} interested · {r.meetings} {r.meetings === 1 ? 'meeting' : 'meetings'}</span>
+                  <div className="row g8 xs mut"><span className="f1">{r.sent} companies{r.sent < 5 ? ' · early' : ''} · {pctS(r.positiveRate, 0)} interested · {r.meetings} {r.meetings === 1 ? 'meeting' : 'meetings'}{r.won ? ` · ${money(Math.round(r.revenue))} won` : ''}</span>
                     {boosted && <span className="chip lav">Boosted</span>}{muted && <span className="chip gray">Off</span>}
                     {r.key !== 'manual' && (boosted || muted
                       ? <button className="an-link" onClick={() => run(() => tuneReason(r.key, 'reset'))}>Undo</button>

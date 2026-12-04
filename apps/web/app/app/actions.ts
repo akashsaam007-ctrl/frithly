@@ -258,9 +258,16 @@ export async function snoozeReply(oppId: string, who: string): R {
 }
 
 /* ---------- Deals ---------- */
-export async function moveDeal(id: string, stage: string): R {
+export async function moveDeal(id: string, stage: string, value?: number): R {
   const { ws } = await requireWorkspace();
-  const [d] = await db.update(deals).set({ stage, updatedAt: new Date() }).where(and(eq(deals.id, id), eq(deals.workspaceId, ws.id))).returning();
+  // Won needs a deal size, so Analytics can show what outbound brought in.
+  if (stage === 'Won') {
+    const [cur] = await db.select({ v: deals.valueUsd }).from(deals).where(and(eq(deals.id, id), eq(deals.workspaceId, ws.id)));
+    const v = value !== undefined ? Math.round(value) : cur?.v ?? 0;
+    if (!Number.isFinite(v) || v <= 0) return { err: 'Add the deal size to mark it won.' };
+    value = Math.min(v, 2_000_000_000);
+  }
+  const [d] = await db.update(deals).set({ stage, updatedAt: new Date(), ...(stage === 'Won' ? { valueUsd: value } : {}) }).where(and(eq(deals.id, id), eq(deals.workspaceId, ws.id))).returning();
   if (d?.opportunityId) {
     const st = stage === 'Won' ? 'won' : stage === 'Lost' ? 'lost' : stage === 'Meeting' || stage === 'Proposal' ? 'meeting' : 'replied';
     await db.update(opportunities).set({ status: st }).where(eq(opportunities.id, d.opportunityId));
