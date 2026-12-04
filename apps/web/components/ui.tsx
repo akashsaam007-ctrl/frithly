@@ -20,8 +20,15 @@ export const when = (iso: string) => new Date(iso).toLocaleString('en-GB', { day
 export function Av({ a, s = 34 }: { a: Pick<Account, 'company' | 'main'>; s?: number }) {
   return <span className={`av ${CHIP[a.main?.category ?? ''] ?? 'gray'}`} style={{ width: s, height: s, fontSize: Math.round(s * 0.42) }}>{a.company.name[0]?.toUpperCase()}</span>;
 }
-export function EmailOk({ status }: { status: string }) {
+export function EmailOk({ status, confidence }: { status: string; confidence?: string | null }) {
   const m: Record<string, [string, string]> = { valid: ['✓ Email checked', 'var(--ok)'], catch_all: ['Email unconfirmed (catch-all)', 'var(--warn)'], unknown: ['Couldn’t confirm email', 'var(--warn)'], invalid: ['No valid email', 'var(--bad)'], none: ['Finding email…', 'var(--mut)'] };
-  const [t, c] = m[status] ?? m.none;
-  return <span className="xs b" style={{ color: c }}>{t}</span>;
+  // The mailbox exists; confidence says whether it's this person's.
+  const why: Record<string, string> = {
+    medium: 'The mailbox exists and is probably theirs. Check before approving.',
+    low: 'The mailbox exists but may be someone else’s, so it won’t be sent. Pick another person or enter their email.',
+  };
+  const [t, c] = status === 'valid' && confidence === 'medium' ? ['✓ Email checked · probably theirs', 'var(--warn)']
+    : status === 'valid' && confidence === 'low' ? ['Email may not be theirs', 'var(--bad)']
+    : m[status] ?? m.none;
+  return <span className="xs b" style={{ color: c }} title={confidence ? why[confidence] : undefined}>{t}</span>;
 }

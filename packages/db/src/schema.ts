@@ -168,6 +168,8 @@ export const contacts = pgTable('contacts', {
   role: text('role'),
   email: text('email'),
   emailStatus: emailStatusEnum('email_status').notNull().default('none'),
+  /** How sure we are the address is this person's: high sends, medium needs the user to confirm, low never sends. */
+  emailConfidence: text('email_confidence').$type<'high' | 'medium' | 'low'>(),
   linkedinUrl: text('linkedin_url'),
   phone: text('phone'),
   source: text('source'),
@@ -224,6 +226,15 @@ export const jobPostings = pgTable('job_postings', {
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp('closed_at', { withTimezone: true }),
 }, (t) => [uniqueIndex('job_company_ext').on(t.companyId, t.extId)]);
+
+/** How each email source performs once we send: addresses found, emails sent, bounces. Slow sources move down the order. */
+export const finderStats = pgTable('finder_stats', {
+  source: text('source').primaryKey(),
+  found: integer('found').notNull().default(0),
+  sent: integer('sent').notNull().default(0),
+  bounced: integer('bounced').notNull().default(0),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Global cache of what we learned about a domain's mail server. */
 export const domainMail = pgTable('domain_mail', {
@@ -409,6 +420,8 @@ export const usage = pgTable('usage', {
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
   month: text('month').notNull(), // YYYY-MM
   opportunities: integer('opportunities').notNull().default(0),
+  /** Calls to paid email providers this month, capped per plan so included emails never cost more than the plan earns. */
+  paidLookups: integer('paid_lookups').notNull().default(0),
   lookups: integer('lookups').notNull().default(0),
   aiDrafts: integer('ai_drafts').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.workspaceId, t.month] })]);

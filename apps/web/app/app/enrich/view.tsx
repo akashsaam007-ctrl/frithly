@@ -4,7 +4,7 @@ import { Modal, TopBar, useShell } from '@/components/shell';
 import { EmailOk, fmt, when } from '@/components/ui';
 import { addToWatchlist, bulkLookup, lookupCompany } from '../actions';
 
-interface Row { id: string; at: string; company: string; domain: string; companyId: string; oppId: string | null; scanned: boolean; contact: { name: string; role: string | null; email: string | null; status: string } | null; signals: string[] }
+interface Row { id: string; at: string; company: string; domain: string; companyId: string; oppId: string | null; scanned: boolean; contact: { name: string; role: string | null; email: string | null; status: string; confidence?: string | null } | null; signals: string[] }
 export function EnrichView({ credits, resets, rows }: { credits: number; resets: string; rows: Row[] }) {
   const { run, setModal } = useShell();
   const [d, setD] = useState(''); const [bulk, setBulk] = useState(''); const [watch, setWatch] = useState('');
@@ -44,7 +44,7 @@ export function EnrichView({ credits, resets, rows }: { credits: number; resets:
               {rows.map((l) => (
                 <tr key={l.id}>
                   <td><strong>{l.company}</strong><br /><span className="xs mut">{l.domain}</span></td>
-                  <td className="sm">{l.contact ? <>{l.contact.name}{l.contact.role ? ` · ${l.contact.role}` : ''}<br /><EmailOk status={l.contact.status} /> <span className="xs">{l.contact.email}</span></> : <span className="mut">{l.scanned ? 'Finding the right person…' : 'Checking the company…'}</span>}</td>
+                  <td className="sm">{l.contact ? <>{l.contact.name}{l.contact.role ? ` · ${l.contact.role}` : ''}<br /><EmailOk status={l.contact.status} confidence={l.contact.confidence} /> <span className="xs">{l.contact.email}</span></> : <span className="mut">{l.scanned ? 'Finding the right person…' : 'Checking the company…'}</span>}</td>
                   <td>{l.signals.length ? l.signals.map((s) => <span key={s} className="chip lav" style={{ marginRight: 4 }}>{s}</span>) : <span className="xs mut">None yet</span>}</td>
                   <td className="sm mut">{when(l.at)}</td>
                   <td>{l.oppId && <a className="btn s" href={`/app/companies?open=${l.oppId}`}>Open</a>}</td>

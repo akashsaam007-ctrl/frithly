@@ -1,7 +1,11 @@
 import { and, contacts, credits, db, enrollments, eq, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
 import { GLOBAL_SUPPRESS, STOP_AND_DNC, addDays, quickClassify, type ReplyClass } from '@frithly/core';
 import { classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
+import { countSource } from '../email';
 import { log, suppress } from '../lib';
+
+/** Auto-replies saying the person no longer works there. */
+export const LEFT = /\b(no longer (with|at|employed|works? (at|for|here))|(has|have) (now )?left (the|our) (company|organi[sz]ation|business|firm|team)|is no longer (with|at|part of|employed))\b/i;
 
 export async function pollAll() {
   const list = await db.select().from(mailboxes).where(eq(mailboxes.status, 'active'));
@@ -60,6 +64,14 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
 
     const [e] = await db.select().from(enrollments).where(eq(enrollments.id, enrollmentId));
     if (!e) continue;
+    // "Dana has left the company" auto-replies: the mailbox still exists, but the person is gone.
+    if (LEFT.test(fresh)) {
+      await db.update(contacts).set({ emailStatus: 'invalid', emailConfidence: 'low' }).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target)));
+      await db.update(enrollments).set({ status: 'stopped', stoppedReason: 'left the company', nextRunAt: null }).where(eq(enrollments.id, e.id));
+      await db.insert(tasks).values({ workspaceId: mb.workspaceId, opportunityId: e.opportunityId, type: 'custom', title: `${target} has left the company: pick someone else`, note: fresh.slice(0, 300) });
+      log('poll', 'left company', { mailbox: mb.email });
+      continue;
+    }
     if (cls === 'out_of_office') {
       // Keep the sequence but give them room.
       if (e.status === 'active' && e.nextRunAt) await db.update(enrollments).set({ nextRunAt: addDays(e.nextRunAt, 5) }).where(eq(enrollments.id, e.id));
@@ -72,7 +84,9 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
     if (STOP_AND_DNC.includes(cls)) {
       await suppress(mb.workspaceId, target, cls, GLOBAL_SUPPRESS.includes(cls));
       if (cls === 'bounce') {
-        const bounced = await db.update(contacts).set({ emailStatus: 'invalid' }).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target))).returning({ id: contacts.id });
+        const bounced = await db.update(contacts).set({ emailStatus: 'invalid', emailConfidence: 'low' }).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target))).returning({ id: contacts.id, source: contacts.source });
+        // Counts against whoever found the address; a source that bounces too often moves to the back of the line.
+        if (bounced[0]) await countSource(bounced[0].source, 'bounced');
         // Refund the lookup credit if this email was paid for, once.
         for (const b of bounced) {
           const tag = `[contact:${b.id}]`;

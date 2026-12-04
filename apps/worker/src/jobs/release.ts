@@ -1,6 +1,7 @@
-import { and, companies, contacts, db, desc, domainMail, drafts, eq, inArray, isNotNull, isNull, ne, or, monthKey, opportunities, signals, usage, users, workspaces } from '@frithly/db';
+import { and, companies, contacts, db, desc, drafts, eq, inArray, isNotNull, isNull, ne, or, monthKey, opportunities, signals, usage, users, workspaces } from '@frithly/db';
 import { PLANS, TRIAL_RELEASE_DAYS, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
-import { discoverHiring, findEmail, findPeople, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
+import { discoverHiring, findPeople, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
+import { findEmailFor } from '../email';
 import { bumpUsage, log, todayIn } from '../lib';
 import { rescorePool } from './scan';
 
@@ -93,16 +94,11 @@ export async function enrichOpportunity(oppId: string) {
       log('enrich', 'no person found', { domain: co.domain });
       return;
     }
-    const [cache] = await db.select().from(domainMail).where(eq(domainMail.domain, co.domain));
-    const { found, learned } = await findEmail(p.name, co.domain, cache ?? {});
+    const found = await findEmailFor(p.name, co);
     await bumpUsage(ws.id, 'lookups');
-    if (learned.mx !== undefined || learned.pattern) {
-      await db.insert(domainMail).values({ domain: co.domain, mx: learned.mx ?? cache?.mx ?? null, catchAll: learned.catchAll ?? cache?.catchAll ?? null, pattern: learned.pattern ?? cache?.pattern ?? null })
-        .onConflictDoUpdate({ target: domainMail.domain, set: { mx: learned.mx ?? cache?.mx ?? null, catchAll: learned.catchAll ?? cache?.catchAll ?? null, pattern: learned.pattern ?? cache?.pattern ?? null, checkedAt: new Date() } });
-    }
     [contact] = await db.insert(contacts).values({
       workspaceId: ws.id, companyId: co.id, name: p.name, role: p.title, linkedinUrl: p.linkedin || null,
-      email: found.email, emailStatus: found.status, source: found.source,
+      email: found.email, emailStatus: found.status, emailConfidence: found.confidence, source: found.source,
     }).returning();
     // Keep everyone else we found too, without spending lookups on their emails (People tab, "Use instead").
     const others = people.filter((x) => x.name !== p.name).slice(0, 8);
@@ -163,13 +159,8 @@ export async function findContactEmail(contactId: string, makeMain = false) {
   if (!ct) return;
   const [co] = await db.select().from(companies).where(eq(companies.id, ct.companyId));
   if (!co) return;
-  const [cache] = await db.select().from(domainMail).where(eq(domainMail.domain, co.domain));
-  const { found, learned } = await findEmail(ct.name, co.domain, cache ?? {});
-  if (learned.pattern || learned.mx !== undefined) {
-    await db.insert(domainMail).values({ domain: co.domain, mx: learned.mx ?? cache?.mx ?? null, catchAll: learned.catchAll ?? cache?.catchAll ?? null, pattern: learned.pattern ?? cache?.pattern ?? null })
-      .onConflictDoUpdate({ target: domainMail.domain, set: { mx: learned.mx ?? cache?.mx ?? null, catchAll: learned.catchAll ?? cache?.catchAll ?? null, pattern: learned.pattern ?? cache?.pattern ?? null, checkedAt: new Date() } });
-  }
-  await db.update(contacts).set({ email: found.email, emailStatus: found.status, source: found.source }).where(eq(contacts.id, ct.id));
+  const found = await findEmailFor(ct.name, co);
+  await db.update(contacts).set({ email: found.email, emailStatus: found.status, emailConfidence: found.confidence, source: found.source }).where(eq(contacts.id, ct.id));
   if (makeMain) {
     const [opp] = await db.select().from(opportunities).where(and(eq(opportunities.workspaceId, ct.workspaceId), eq(opportunities.companyId, ct.companyId)));
     if (opp && ['new', 'saved'].includes(opp.status)) {
@@ -178,7 +169,7 @@ export async function findContactEmail(contactId: string, makeMain = false) {
       await enrichOpportunity(opp.id); // writes a new first draft for this person
     }
   }
-  log('enrich', 'email lookup', { contact: ct.name, status: found.status });
+  log('enrich', 'email lookup', { contact: ct.name, status: found.status, confidence: found.confidence });
 }
 
 /** Find & enrich: scan a company the user typed in, then find the person and write a draft — outside the daily list. */

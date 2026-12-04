@@ -73,7 +73,7 @@ export function TodayView({ accounts, steps, mailboxes, perDay, openTop5, welcom
                         <td><div className="row" style={{ minWidth: 180 }}><Av a={x} /><div className="col" style={{ minWidth: 0 }}><strong className="ell">{x.company.name}</strong><span className="xs mut ell">{[x.company.industry, x.company.country, x.company.size].filter(Boolean).join(' · ') || x.company.domain}</span></div></div></td>
                         <td><div className="row g6 wrap"><span className={`chip ${CHIP[x.main?.category ?? ''] ?? 'gray'}`}>{x.main?.label ?? 'Signal'}</span>{extra > 0 && <span className="xs mut">+{extra}</span>}</div></td>
                         <td className="hide-sm"><span className={`chip ${tcls(x.timing)}`}>{x.timing}</span></td>
-                        <td className="hide-lg">{x.contact ? <div className="col sm"><span className="ell">{x.contact.name} · {x.contact.role}</span><EmailOk status={x.contact.emailStatus} /></div> : <span className="sm mut">Finding the right person…</span>}</td>
+                        <td className="hide-lg">{x.contact ? <div className="col sm"><span className="ell">{x.contact.name} · {x.contact.role}</span><EmailOk status={x.contact.emailStatus} confidence={x.contact.emailConfidence} /></div> : <span className="sm mut">Finding the right person…</span>}</td>
                         <td><span className={`fit ${x.score >= 60 ? 'hi' : ''}`}>{x.score}</span></td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
                           {isNew ? <>

@@ -15,7 +15,7 @@ export default async function Enrich() {
   const sigs = rows.length ? await db.select().from(signals).where(eq(signals.workspaceId, ws.id)) : [];
   return <EnrichView credits={cr.left} resets={resetDay()} rows={rows.map(({ l, c, o, ct }) => ({
     id: l.id, at: l.at.toISOString(), company: c.name, domain: c.domain, companyId: c.id, oppId: o?.id ?? null, scanned: !!c.lastScannedAt,
-    contact: ct ? { name: ct.name, role: ct.role, email: ct.email, status: ct.emailStatus } : null,
+    contact: ct ? { name: ct.name, role: ct.role, email: ct.email, status: ct.emailStatus, confidence: ct.emailConfidence } : null,
     signals: sigs.filter((s) => s.companyId === c.id && s.verified && s.category !== 'DISQUALIFIER').slice(0, 3).map((s) => SUBTYPES[s.subtype as Subtype]?.label ?? s.label),
   }))} />;
 }

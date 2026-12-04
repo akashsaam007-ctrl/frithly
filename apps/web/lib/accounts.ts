@@ -13,8 +13,8 @@ export interface Account {
   id: string; status: string; score: number; promotedBy: string | null; combo: string | null;
   persona: string | null; hypothesis: string | null; angle: string | null; releasedOn: string | null;
   company: { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null };
-  contact: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; linkedin: string | null } | null;
-  contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; linkedin: string | null }[];
+  contact: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null } | null;
+  contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null }[];
   signals: { id: string; subtype: string; label: string; category: string; evidence: string; url: string | null; eventDate: string; points: number; weight: number; verified: boolean | null; counted: boolean; daysLeft: number }[];
   main: { label: string; category: string; evidence: string } | null;
   filter: string; timing: Timing;
@@ -23,7 +23,7 @@ export interface Account {
   enrollment: { status: string; step: number; reason: string | null } | null;
   deal: { stage: string } | null;
   activity: { t: string; w: string }[];
-  base: { companyName: string; domain: string; contactRole: string | null; signalLabel: string | null; emailStatus: string; signature: string; postalAddress: string; optOutLine: string };
+  base: { companyName: string; domain: string; contactRole: string | null; signalLabel: string | null; emailStatus: string; emailConfidence?: 'high' | 'medium' | 'low' | null; signature: string; postalAddress: string; optOutLine: string };
   footer: string;
   seq: { channel: string; day: number }[];
 }
@@ -78,7 +78,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       ...ms.map((m) => ({ t: m.direction === 'out' ? `Sent: ${m.subject}` : `Reply from ${m.fromAddr}${m.classification ? ` · ${m.classification.replace('_', ' ')}` : ''}`, w: m.at.toISOString() })),
       ...(o.actedAt && ['skipped', 'nofit'].includes(o.status) ? [{ t: o.status === 'nofit' ? 'Marked not a fit' : 'Skipped', w: o.actedAt.toISOString() }] : []),
     ].sort((a, b) => b.w.localeCompare(a.w));
-    const mapCt = (x: (typeof cts)[number]) => ({ id: x.id, name: x.name, role: x.role, email: x.email, emailStatus: x.emailStatus, linkedin: x.linkedinUrl });
+    const mapCt = (x: (typeof cts)[number]) => ({ id: x.id, name: x.name, role: x.role, email: x.email, emailStatus: x.emailStatus, emailConfidence: x.emailConfidence, linkedin: x.linkedinUrl });
     return {
       id: o.id, status: o.status, score: o.score, promotedBy: o.promotedBy, combo: o.combo, persona: o.persona, hypothesis: o.hypothesis, angle: o.angle, releasedOn: o.releasedOn,
       company: { id: c.id, name: c.name, domain: c.domain, industry: c.industry, size: c.size, country: c.country },
@@ -92,7 +92,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       enrollment: e ? { status: e.status, step: e.stepIndex, reason: e.stoppedReason } : null,
       deal: dls.find((x) => x.companyId === c.id) ? { stage: dls.find((x) => x.companyId === c.id)!.stage } : null,
       activity,
-      base: { companyName: c.name, domain: c.domain, contactRole: ct?.role ?? null, signalLabel: top?.label ?? null, emailStatus: ct?.emailStatus ?? 'none', signature: s?.signature ?? '', postalAddress: s?.postalAddress ?? '', optOutLine: s?.optOutLine ?? '' },
+      base: { companyName: c.name, domain: c.domain, contactRole: ct?.role ?? null, signalLabel: top?.label ?? null, emailStatus: ct?.emailStatus ?? 'none', emailConfidence: ct?.emailConfidence ?? null, signature: s?.signature ?? '', postalAddress: s?.postalAddress ?? '', optOutLine: s?.optOutLine ?? '' },
       footer: inEuUk(c.country, c.domain) ? footEu : foot,
       seq: (seq?.steps ?? []).map((x) => ({ channel: x.channel, day: x.day })),
     };

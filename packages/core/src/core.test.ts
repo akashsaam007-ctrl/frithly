@@ -120,3 +120,42 @@ describe('EU and UK footer', () => {
     expect(already.match(/where I/g)).toHaveLength(1);
   });
 });
+
+import { emailConfidence, isSmallCompany, patternOf, patternStrength } from './permutations';
+describe('email confidence', () => {
+  it('grades patterns', () => {
+    expect(patternStrength('{f}.{l}')).toBe('strong');
+    expect(patternStrength('{fi}{l}')).toBe('medium');
+    expect(patternStrength('{f}')).toBe('weak');
+    expect(patternStrength('{fi}{li}')).toBe('weak');
+  });
+  it('reads company size', () => {
+    expect(isSmallCompany('1-10')).toBe(true);
+    expect(isSmallCompany('11-50')).toBe(false);
+    expect(isSmallCompany('18')).toBe(true);
+    expect(isSmallCompany(null)).toBe(false);
+  });
+  it('trusts full names, doubts first-name addresses at bigger companies', () => {
+    expect(emailConfidence({ via: 'checker', pattern: '{f}.{l}' })).toBe('high');
+    expect(emailConfidence({ via: 'checker', pattern: '{f}', companySize: '201-1000' })).toBe('low');
+    expect(emailConfidence({ via: 'checker', pattern: '{f}', companySize: '1-10' })).toBe('medium');
+    expect(emailConfidence({ via: 'checker', pattern: '{f}', knownPattern: '{f}' })).toBe('high');
+    expect(emailConfidence({ via: 'checker', pattern: '{fi}{l}', companySize: '51-200' })).toBe('medium');
+  });
+  it('grades provider results', () => {
+    expect(emailConfidence({ via: 'provider', providerStatus: 'valid', pattern: '{f}.{l}' })).toBe('high');
+    expect(emailConfidence({ via: 'provider', providerStatus: 'valid', pattern: '{f}', agreed: true })).toBe('high');
+    expect(emailConfidence({ via: 'provider', providerStatus: 'valid', pattern: '{f}', companySize: '51-200' })).toBe('low');
+    expect(emailConfidence({ via: 'provider', providerStatus: 'valid', pattern: null })).toBe('medium');
+    expect(emailConfidence({ via: 'provider', providerStatus: 'risky', pattern: '{fi}{l}' })).toBe('low');
+    expect(emailConfidence({ via: 'provider', providerStatus: 'risky', pattern: '{f}.{l}' })).toBe('medium');
+  });
+  it('a guess on a catch-all domain is only medium when colleagues confirm the format', () => {
+    expect(emailConfidence({ via: 'guess', pattern: '{f}.{l}' })).toBe('low');
+    expect(emailConfidence({ via: 'guess', pattern: '{f}.{l}', knownPattern: '{f}.{l}' })).toBe('medium');
+  });
+  it('finds the pattern of an address', () => {
+    expect(patternOf('dana.ruiz@halden.com', 'Dana Ruiz')).toBe('{f}.{l}');
+    expect(patternOf('dr0@halden.com', 'Dana Ruiz')).toBeNull();
+  });
+});

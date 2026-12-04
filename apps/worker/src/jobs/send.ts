@@ -3,6 +3,7 @@ import {
 } from '@frithly/db';
 import { SEQ_PRESETS, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
+import { countSource } from '../email';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3000';
@@ -137,7 +138,7 @@ async function runStep(e: typeof enrollments.$inferSelect) {
     return; // waiting for the user to approve this follow-up
   } else {
     const [owner] = await db.select().from(users).where(eq(users.id, ws.ownerId));
-    const checkBase = { companyName: co.name, domain: co.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine };
+    const checkBase = { companyName: co.name, domain: co.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine };
     const w = await writeEmail({
       senderName: owner?.name ?? ws.name, senderCompany: ws.name, offer: ws.profile?.offer ?? '', proofPoint: ws.profile?.proofPoint ?? '',
       company: { name: co.name, domain: co.domain, industry: co.industry }, contact: { name: ct.name, role: ct.role },
@@ -174,6 +175,8 @@ async function runStep(e: typeof enrollments.$inferSelect) {
 
   const today = todayIn(win.tz);
   await db.insert(messages).values({ workspaceId: ws.id, enrollmentId: e.id, mailboxId: mb.id, direction: 'out', messageId: sent.messageId, providerId: sent.providerId, fromAddr: mb.email, toAddr: ct.email, subject: finalSubject, body: text });
+  // Each address counts once per source, so bounce rates compare like with like.
+  if (e.stepIndex === 0) await countSource(ct.source, 'sent');
   await db.update(mailboxes).set({
     sentDay: today, sentToday: mb.sentDay === today ? mb.sentToday + 1 : 1,
     nextSendAt: new Date(Date.now() + sendGapMs()), lastError: null,

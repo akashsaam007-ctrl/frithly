@@ -111,3 +111,63 @@ export const PERSONAL_DOMAINS = new Set([
 ]);
 
 export const ROLE_LOCALS = new Set(['info', 'hello', 'contact', 'sales', 'support', 'admin', 'team', 'office', 'hr', 'careers', 'jobs', 'press', 'marketing']);
+
+/* ---------- How sure we are an address belongs to this person ---------- */
+
+export type Confidence = 'high' | 'medium' | 'low';
+
+/**
+ * strong: full first and last name (dana.ruiz@) — almost never someone else's.
+ * medium: initial plus last name (druiz@) — usually right, can clash at bigger companies.
+ * weak: first name only, last name only, or initials (dana@, ruiz@, dr@) — easily someone else's.
+ */
+export function patternStrength(p?: string | null): 'strong' | 'medium' | 'weak' | 'unknown' {
+  if (!p) return 'unknown';
+  const f = p.includes('{f}'), l = p.includes('{l}'), fi = p.includes('{fi}');
+  if (f && l) return 'strong';
+  if (fi && l) return 'medium';
+  return 'weak';
+}
+
+/** Up to 20 staff: a first-name address is usually the only person with that name. */
+export function isSmallCompany(size?: string | null) {
+  const n = (size ?? '').match(/\d[\d,]*/g)?.map((x) => Number(x.replace(/,/g, '')));
+  return !!n?.length && Math.max(...n) <= 20;
+}
+
+export interface ConfidenceInput {
+  /** How the address was found: confirmed by our checker, returned by a provider, or guessed on a catch-all domain. */
+  via: 'checker' | 'provider' | 'guess';
+  /** Provider's own grade: confirmed with the mail server, or only likely (catch-all). */
+  providerStatus?: 'valid' | 'risky';
+  pattern?: string | null;
+  /** The company's format, learned from colleagues we confirmed before. */
+  knownPattern?: string | null;
+  /** A second independent source returned the same address. */
+  agreed?: boolean;
+  companySize?: string | null;
+}
+
+export function emailConfidence(i: ConfidenceInput): Confidence {
+  const s = patternStrength(i.pattern);
+  const matchesKnown = !!i.pattern && !!i.knownPattern && i.pattern === i.knownPattern;
+  const small = isSmallCompany(i.companySize);
+  if (i.via === 'guess') return matchesKnown ? 'medium' : 'low';
+  if (i.via === 'checker') {
+    if (matchesKnown || s === 'strong') return 'high';
+    if (s === 'medium') return small ? 'high' : 'medium';
+    return small ? 'medium' : 'low';
+  }
+  // Provider
+  if (i.providerStatus === 'risky') return matchesKnown || s === 'strong' ? 'medium' : 'low';
+  if (i.agreed || matchesKnown || s === 'strong') return 'high';
+  if (s === 'medium' || s === 'unknown') return 'medium'; // unknown: a format we don't generate (nicknames), the provider saw it somewhere
+  return small ? 'medium' : 'low';
+}
+
+/** Which of our patterns produced this address for this person, if any. */
+export function patternOf(email: string, fullName: string): string | null {
+  const [local, domain] = email.toLowerCase().split('@');
+  if (!domain) return null;
+  return allEmailCandidates(fullName, domain).find((c) => c.email.split('@')[0] === local)?.pattern ?? null;
+}

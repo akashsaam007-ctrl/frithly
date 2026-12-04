@@ -29,7 +29,7 @@ function fakeFetch(url: string): Response {
   ] });
   if (u.host === 'acme.test' && u.pathname === '/') return new Response('<html><head><title>Acme | Billing</title><meta name="viewport" content="x"><meta name="description" content="x"></head><body>Acme billing</body></html>');
   if (u.host === 'crt.sh') return Response.json([{ name_value: 'sso.acme.test', not_before: iso(5).slice(0, 19) }, { name_value: 'cdn.acme.test', not_before: iso(200).slice(0, 19) }]);
-  if (u.host === 'news.google.com') return new Response(u.search.includes('appoints') ? rss([{ title: 'Acme appoints Jane Doe as VP Sales', at: iso(2) }]) : rss([]));
+  if (u.host === 'news.google.com') return new Response((u.search.includes('appoints') || u.search.includes('Acme')) ? rss([{ title: 'Acme appoints Jane Doe as VP Sales', at: iso(2) }]) : rss([]));
   if (u.host === 'hn.algolia.com') return Response.json({ hits: [] });
   return new Response('not found', { status: 404 });
 }

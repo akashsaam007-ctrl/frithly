@@ -7,6 +7,8 @@ export interface CheckInput {
   contactRole?: string | null;
   signalLabel?: string | null;
   emailStatus: 'valid' | 'catch_all' | 'invalid' | 'unknown' | 'none';
+  /** high sends; medium sends after the user approves (they see why); low never sends. Missing = found before confidence existed. */
+  emailConfidence?: 'high' | 'medium' | 'low' | null;
   signature?: string | null;
   postalAddress?: string | null;
   optOutLine?: string | null;
@@ -79,7 +81,14 @@ export function checkEmail(i: CheckInput): CheckResult[] {
       tip: 'No em dashes, "hope this finds you", exclamation marks or emojis.',
     },
     { id: 'buzz', pass: !BUZZ.test(b) && !/https?:\/\/|www\./i.test(b), label: 'No buzzwords or links', tip: 'No links in the first email; use plain verbs.' },
-    { id: 'verified', pass: i.emailStatus === 'valid', label: 'Verified email', tip: 'Find a verified email before sending.' },
+    {
+      id: 'verified',
+      pass: i.emailStatus === 'valid' && i.emailConfidence !== 'low',
+      label: i.emailConfidence === 'medium' ? 'Verified email (check it’s theirs)' : 'Verified email',
+      tip: i.emailConfidence === 'low'
+        ? 'This address exists but may belong to someone else (for example a first-name address at a big company). Pick another person, or enter their email.'
+        : 'Find a verified email before sending.',
+    },
     {
       id: 'compliance',
       pass: !!(i.postalAddress?.trim() && i.optOutLine?.trim()),

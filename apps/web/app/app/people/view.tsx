@@ -5,7 +5,7 @@ import { Ico } from '@/components/icons';
 import { EmailOk } from '@/components/ui';
 import { findEmail } from '../actions';
 
-interface P { id: string; name: string; role: string | null; email: string | null; status: string; linkedin: string | null; company: string; companyId: string; main: boolean }
+interface P { id: string; name: string; role: string | null; email: string | null; status: string; confidence?: string | null; linkedin: string | null; company: string; companyId: string; main: boolean }
 export function PeopleView({ people }: { people: P[] }) {
   const { run, toast } = useShell();
   const [q, setQ] = useState('');
@@ -25,7 +25,7 @@ export function PeopleView({ people }: { people: P[] }) {
                   <td><div className="row"><span className={`av ${p.main ? 'lav' : 'gray'}`} style={{ width: 30, height: 30, borderRadius: '50%', fontSize: 12 }}>{p.name[0]}</span><strong>{p.name}</strong>{p.main && <span className="chip mint">Main contact</span>}{p.linkedin && <a className="xs" href={p.linkedin} target="_blank" rel="noreferrer" style={{ color: 'var(--li)' }}>LinkedIn</a>}</div></td>
                   <td className="sm">{p.role}</td>
                   <td className="sm"><a href={`/app/companies?open=${p.companyId}`} style={{ color: 'var(--acct)' }}>{p.company}</a></td>
-                  <td className="sm">{p.email ? <span className="col">{p.email}<EmailOk status={p.status} /></span> : <span className="mut">Not looked up</span>}</td>
+                  <td className="sm">{p.email ? <span className="col">{p.email}<EmailOk status={p.status} confidence={p.confidence} /></span> : <span className="mut">Not looked up</span>}</td>
                   <td style={{ textAlign: 'right' }}>{p.email ? <button className="btn s" onClick={() => { navigator.clipboard?.writeText(p.email!); toast(`Copied ${p.email}`); }}>Copy</button> : <button className="btn s" onClick={() => run(() => findEmail(p.id))}>Find email · 1 credit</button>}</td>
                 </tr>
               ))}

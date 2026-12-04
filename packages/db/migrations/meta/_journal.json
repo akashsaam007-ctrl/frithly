@@ -50,6 +50,13 @@
       "when": 1796351857563,
       "tag": "0006_workspace_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796352776402,
+      "tag": "0007_email_confidence",
+      "breakpoints": true
     }
   ]
 }
