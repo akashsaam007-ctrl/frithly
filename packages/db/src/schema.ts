@@ -82,10 +82,14 @@ export const workspaces = pgTable('workspaces', {
   onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
   prefs: jsonb('prefs').$type<Prefs>().notNull().default({}),
   website: text('website'),
+  /** Connected CRM (one per workspace). The token is encrypted; sync is one-way, Frithly → CRM. */
+  crm: jsonb('crm').$type<WorkspaceCrm>(),
   /** The customer's own logo and country, read from their website at signup. Shown in their workspace, never in emails. */
   brand: jsonb('brand').$type<WorkspaceBrand>(),
   createdAt: created(),
 });
+
+export interface WorkspaceCrm { provider: 'hubspot' | 'pipedrive'; tokenEnc: string; account: string; connectedAt: string; lastSyncAt?: string; lastError?: string; paused?: boolean }
 
 export interface WorkspaceBrand { logo?: string; logoUrl?: string; country?: string }
 
@@ -226,6 +230,17 @@ export const jobPostings = pgTable('job_postings', {
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp('closed_at', { withTimezone: true }),
 }, (t) => [uniqueIndex('job_company_ext').on(t.companyId, t.extId)]);
+
+/** Which CRM record a Frithly record became, so a sync never creates it twice. state: the deal stage last pushed. */
+export const crmLinks = pgTable('crm_links', {
+  id: id(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  kind: text('kind').notNull().$type<'company' | 'person' | 'deal' | 'message'>(),
+  localId: uuid('local_id').notNull(),
+  remoteId: text('remote_id').notNull(),
+  state: text('state'),
+  createdAt: created(),
+}, (t) => [uniqueIndex('crm_links_local').on(t.workspaceId, t.kind, t.localId)]);
 
 /** How each email source performs once we send: addresses found, emails sent, bounces. Slow sources move down the order. */
 export const finderStats = pgTable('finder_stats', {

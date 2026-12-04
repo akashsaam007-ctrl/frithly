@@ -213,4 +213,39 @@ d('outreach flow', () => {
     const names = (await db.select().from(contacts).where(eq(contacts.workspaceId, t.ws.id))).map((c) => c.name).sort();
     expect(names).toEqual(['New Quiet', 'Zoe Quinn']);
   });
+
+  it('CRM sync: creates company, person and deal once, moves the stage, adds new emails as notes', async () => {
+    const { db, opportunities, messages, workspaces, eq } = await import('@frithly/db');
+    const { encrypt } = await import('@frithly/core');
+    const { CrmError } = await import('@frithly/engine');
+    const t = await thread('crm', 'ava@q.test');
+    await db.update(opportunities).set({ status: 'replied' }).where(eq(opportunities.id, t.op.id));
+    await db.update(workspaces).set({ crm: { provider: 'hubspot', tokenEnc: encrypt('x'), account: 'HubSpot account 1', connectedAt: new Date().toISOString() } }).where(eq(workspaces.id, t.ws.id));
+    const made: string[] = [];
+    let n = 0;
+    const fake = {
+      verify: async () => 'ok',
+      company: async () => { made.push('company'); return `c${++n}`; },
+      person: async () => { made.push('person'); return `p${++n}`; },
+      deal: async (d: { stage: string; existingId?: string | null }) => { made.push(d.existingId ? `move:${d.stage}` : `deal:${d.stage}`); return d.existingId ?? `d${++n}`; },
+      note: async (x: { text: string }) => { made.push(`note:${x.text.split(':')[0]}`); return `n${++n}`; },
+    };
+    const { syncWorkspace } = await import('./jobs/crm');
+    const ws = async () => (await db.select().from(workspaces).where(eq(workspaces.id, t.ws.id)))[0];
+    await syncWorkspace(await ws(), fake);
+    expect(made).toEqual(['company', 'person', 'deal:replied', 'note:Sent from Frithly']);
+    made.length = 0;
+    await syncWorkspace(await ws(), fake);
+    expect(made).toEqual([]); // nothing changed: nothing sent, nothing duplicated
+    await db.update(opportunities).set({ status: 'meeting' }).where(eq(opportunities.id, t.op.id));
+    const [out] = await db.select().from(messages).where(eq(messages.toAddr, 'ava@q.test'));
+    await db.insert(messages).values({ ...out, id: undefined as never, direction: 'in', messageId: '<crm-r@q>', fromAddr: 'ava@q.test', toAddr: out.fromAddr, body: 'Thursday works', at: new Date() });
+    await syncWorkspace(await ws(), fake);
+    expect(made).toEqual(['move:meeting', 'note:Reply']);
+    expect((await ws()).crm?.lastSyncAt).toBeTruthy();
+    // A refused token pauses the sync and tells the user.
+    await db.update(opportunities).set({ status: 'won' }).where(eq(opportunities.id, t.op.id));
+    await syncWorkspace(await ws(), { ...fake, deal: async () => { throw new CrmError('nope', 401); } });
+    expect((await ws()).crm).toMatchObject({ paused: true, lastError: expect.stringMatching(/refused the access token/) });
+  });
 });

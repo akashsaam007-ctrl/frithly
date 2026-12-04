@@ -77,25 +77,36 @@ a { color: inherit; }
 .nav .btn { --h: 40px; font-size: 15px; padding: 0 18px; }
 @media (max-width: 860px) { .nav__links, .nav__in { display: none; } .nav .wrap { gap: 12px; } }
 
-/* hero */
-.hero { padding: 56px 0 72px; }
-.hero__grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 56px; align-items: start; }
-.found { margin: 0; }
-.found__q { margin: 0; font: 400 clamp(34px, 4.6vw, 62px)/1.12 var(--serif); letter-spacing: -.015em; text-wrap: balance; min-height: 3.4em; }
-.found__q .q { color: var(--ink); }
-.found__src { margin-top: 18px; display: flex; align-items: center; gap: 10px; font: italic 400 16px/1.4 var(--serif); color: var(--mute); }
-.found__src i { width: 28px; height: 1px; background: var(--mute); display: inline-block; }
-.hero h1 { margin: 44px 0 0; font: 700 clamp(40px, 5.4vw, 76px)/.98 var(--display); font-stretch: 85%; letter-spacing: -.035em; text-wrap: balance; }
-.hero__lead { margin: 22px 0 0; max-width: 34em; font-size: 19px; line-height: 1.55; color: var(--ink-2); }
-.hero__cta { margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+/* hero: one headline, then the proof it is built on */
+.hero { padding: 72px 0 96px; }
+.hero__text { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; align-items: end; }
+.hero h1 { margin: 0; font: 650 clamp(44px, 6vw, 88px)/.96 var(--display); font-stretch: 90%; letter-spacing: -.04em; text-wrap: balance; }
+.hero__lead { margin: 0; font-size: 19px; line-height: 1.55; color: var(--ink-2); }
+.hero__cta { margin-top: 28px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .hero__note { margin: 14px 0 0; font-size: 14px; color: var(--mute); }
-.dots { display: flex; gap: 8px; margin-top: 26px; }
+.demo { margin-top: 64px; display: grid; grid-template-columns: minmax(0, 1fr) 80px minmax(0, 440px); align-items: center; gap: 0; padding: 48px; border-radius: 28px; background: var(--paper-2); }
+.found { margin: 0; }
+.found__tag { display: inline-block; font-size: 14px; font-weight: 600; color: var(--mute); }
+.found__q { margin: 14px 0 0; font: 400 clamp(28px, 3.3vw, 46px)/1.16 var(--serif); letter-spacing: -.012em; text-wrap: balance; min-height: 3.5em; }
+.found__src { margin-top: 16px; display: flex; align-items: center; gap: 10px; font: italic 400 16px/1.4 var(--serif); color: var(--mute); }
+.found__src i { width: 28px; height: 1px; background: var(--mute); display: inline-block; }
+.demo__link { width: 64px; height: 20px; justify-self: center; fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 4 5; animation: flow 900ms linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -9; } }
+.dots { display: flex; gap: 8px; margin-top: 24px; }
 .dots button { width: 26px; height: 26px; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; }
-.dots button::after { content: ""; width: 26px; height: 4px; border-radius: 4px; background: var(--rule); transition: background 200ms; }
+.dots button::after { content: ""; width: 26px; height: 4px; border-radius: 4px; background: rgb(21 23 26 / .18); transition: background 200ms; }
 .dots button[aria-current="true"]::after { background: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .demo__link { animation: none; } }
+@media (max-width: 960px) {
+  .hero { padding: 48px 0 72px; }
+  .hero__text { grid-template-columns: 1fr; gap: 24px; }
+  .demo { grid-template-columns: 1fr; padding: 24px; gap: 20px; margin-top: 48px; }
+  .demo__link { transform: rotate(90deg); }
+  .found__q { min-height: 0; }
+}
 
 /* Frithly's read: the card beside the sentence */
-.read { position: sticky; top: 96px; background: #fff; border-radius: 20px; box-shadow: 0 1px 0 var(--rule), 0 24px 48px -28px rgb(21 23 26 / .35), 0 0 0 1px var(--rule); padding: 22px; }
+.read { background: #fff; border-radius: 20px; box-shadow: 0 0 0 1px var(--rule), 0 24px 48px -28px rgb(21 23 26 / .35); padding: 22px; }
 .read__top { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--mute); }
 .read__top img { height: 16px; width: auto; }
 .read__top span:last-child { margin-left: auto; font-weight: 500; }
@@ -103,7 +114,7 @@ a { color: inherit; }
 .read__av { width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: #ffe3cf; }
 .read__co b { display: block; font-size: 18px; letter-spacing: -.01em; }
 .read__co small { color: var(--mute); font-size: 14px; }
-.read__rows { margin-top: 18px; display: grid; gap: 0; border-top: 1px solid var(--rule); }
+.read__rows { margin: 18px 0 0; display: grid; border-top: 1px solid var(--rule); }
 .read__row { display: grid; grid-template-columns: 74px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 15px; line-height: 1.45; }
 .read__row dt { color: var(--mute); font-size: 13px; font-weight: 600; padding-top: 2px; }
 .read__row dd { margin: 0; }
@@ -111,21 +122,15 @@ a { color: inherit; }
 .read__ready { margin-top: 16px; display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--paper); border-radius: 12px; font-size: 15px; font-weight: 600; }
 .read__pulse { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgb(47 125 91 / .5); animation: ping 1.8s ease-out infinite; }
 @keyframes ping { to { box-shadow: 0 0 0 10px rgb(47 125 91 / 0); } }
-@media (prefers-reduced-motion: reduce) { .read__pulse { animation: none; } }
-.read__acts { margin-top: 14px; display: flex; gap: 8px; }
-.read__acts span { height: 36px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; font-size: 14px; font-weight: 600; }
-.read__acts span:first-child { background: var(--ink); color: #fff; }
-.read__acts span + span { box-shadow: inset 0 0 0 1px var(--rule); }
 .swap { transition: opacity 260ms ease, transform 260ms ease; }
 .is-swapping .swap { opacity: 0; transform: translateY(6px); }
-@media (prefers-reduced-motion: reduce) { .swap { transition: none; } }
-@media (max-width: 960px) { .hero__grid { grid-template-columns: 1fr; gap: 40px; } .read { position: static; } .found__q { min-height: 0; } }
+@media (prefers-reduced-motion: reduce) { .swap { transition: none; } .read__pulse { animation: none; } }
 
 /* sections */
 .sec { padding: 120px 0; }
 .sec__head { max-width: 760px; }
 .kicker { font: italic 400 18px/1.4 var(--serif); color: var(--mute); margin: 0 0 14px; }
-.sec h2 { margin: 0; font: 700 clamp(34px, 4.4vw, 60px)/1.02 var(--display); font-stretch: 88%; letter-spacing: -.03em; text-wrap: balance; }
+.sec h2 { margin: 0; font: 650 clamp(34px, 4.4vw, 58px)/1.02 var(--display); font-stretch: 90%; letter-spacing: -.032em; text-wrap: balance; }
 .sec__lead { margin: 20px 0 0; max-width: 36em; font-size: 19px; color: var(--ink-2); }
 @media (max-width: 640px) { .sec { padding: 80px 0; } }
 
@@ -153,7 +158,8 @@ a { color: inherit; }
 /* the stack race */
 .race { margin-top: 56px; display: grid; grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px; align-items: stretch; }
 .board, .one { border-radius: 20px; padding: 24px; }
-.board { background: var(--night-2); }
+.board { background: var(--night-2); display: flex; flex-direction: column; }
+.board .tiles { flex: 1; grid-auto-rows: 1fr; }
 .board__meters { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding-bottom: 20px; border-bottom: 1px solid rgb(255 255 255 / .08); }
 .board__meters span, .one__meters span { display: block; font-size: 13px; color: #8d9096; }
 .board__meters b, .one__meters b { display: block; margin-top: 6px; font: 700 26px/1 var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: #f2f1ed; }
@@ -243,14 +249,14 @@ a { color: inherit; }
 .plan { padding: 28px 28px 32px 0; display: flex; flex-direction: column; }
 .plan + .plan { padding-left: 28px; border-left: 1px solid var(--rule); }
 .plan__name { font-size: 15px; font-weight: 600; color: var(--mute); }
-.plan__big { margin: 18px 0 0; font: 700 clamp(64px, 8vw, 112px)/.9 var(--display); font-stretch: 80%; letter-spacing: -.045em; }
+.plan__big { margin: 18px 0 0; font: 650 clamp(64px, 8vw, 104px)/.95 var(--display); font-stretch: 85%; letter-spacing: -.045em; }
 .plan__unit { margin-top: 10px; font: italic 400 19px/1.3 var(--serif); }
 .plan__price { margin-top: 26px; font-size: 20px; font-weight: 600; }
 .plan__price small { font-size: 15px; font-weight: 400; color: var(--mute); }
 .plan ul { list-style: none; margin: 18px 0 28px; padding: 0; display: grid; gap: 8px; font-size: 15px; color: var(--ink-2); }
 .plan ul li::before { content: "—"; color: var(--mute); margin-right: 8px; }
 .plan .btn { margin-top: auto; align-self: flex-start; }
-.plan--pro .plan__big { background: linear-gradient(100deg, #e9783a, #cf4f97); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.plan--pro .plan__big span { background-image: var(--mark); background-repeat: no-repeat; background-size: 100% .22em; background-position: 0 92%; }
 .plans__foot { margin-top: 28px; max-width: 46em; color: var(--ink-2); font-size: 16px; }
 @media (max-width: 860px) { .plans { grid-template-columns: 1fr; } .plan, .plan + .plan { padding: 28px 0; border-left: 0; border-top: 1px solid var(--rule); } .plan:first-child { border-top: 0; } }
 
@@ -264,7 +270,7 @@ a { color: inherit; }
 /* close */
 .close { padding: 140px 0 72px; background: var(--night); color: #f2f1ed; }
 .close blockquote { margin: 0; font: 400 clamp(40px, 6.4vw, 92px)/1.05 var(--serif); letter-spacing: -.02em; max-width: 13em; }
-.close .hl { color: var(--ink); }
+.close .hl { background-size: 100% .18em; background-position: 0 88%; color: #fff; }
 .close p { margin: 28px 0 0; font-size: 20px; color: #c9cbcf; max-width: 30em; }
 .close .hero__cta { margin-top: 36px; }
 .close .btn--line { color: #f2f1ed; box-shadow: inset 0 0 0 1.5px #f2f1ed; }
@@ -290,37 +296,41 @@ a { color: inherit; }
 
 <main id="main">
   <section class="hero" id="top" aria-labelledby="hero-h">
-    <div class="wrap hero__grid">
-      <div>
-        <figure class="found" aria-live="polite">
-          <blockquote class="found__q swap" id="quote">“This hire will <span class="hl hl--draw" id="mark">move our pipeline off spreadsheets</span> this quarter.”</blockquote>
-          <figcaption class="found__src swap"><i></i><span id="src">Halvard Freight, careers page, 3 days ago</span></figcaption>
-        </figure>
+    <div class="wrap">
+      <div class="hero__text">
         <h1 id="hero-h">Find the B2B companies that need you this week.</h1>
-        <p class="hero__lead">Frithly reads the public web for sentences like this one, checks the company fits who you sell to, and finds the person to write to with a checked email.</p>
-        <div class="hero__cta">
-          <a class="btn btn--ink" href="/login">Start free trial <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg></a>
-          <a class="btn btn--line" href="#stack">Compare with your stack</a>
-        </div>
-        <p class="hero__note">14 days free with 100 companies. No card needed.</p>
-        <div class="dots" role="group" aria-label="Example signals">
-          <button type="button" aria-current="true" aria-label="Example 1"></button>
-          <button type="button" aria-current="false" aria-label="Example 2"></button>
-          <button type="button" aria-current="false" aria-label="Example 3"></button>
+        <div class="hero__side">
+          <p class="hero__lead">Frithly reads the public web for the moment a company says it needs what you sell. Then it checks the company fits and finds the person to write to.</p>
+          <div class="hero__cta">
+            <a class="btn btn--ink" href="/login">Start free trial <svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h9M7.5 3.5 11 7l-3.5 3.5"/></svg></a>
+            <a class="btn btn--line" href="#stack">Compare with your stack</a>
+          </div>
+          <p class="hero__note">14 days free with 100 companies. No card needed.</p>
         </div>
       </div>
 
-      <aside class="read" aria-label="What Frithly does with the sentence">
-        <div class="read__top"><img src="/landing/logo.png" alt="" width="14" height="16"><span>Frithly’s read</span><span id="when">Today, 9:00</span></div>
-        <div class="read__co swap"><span class="read__av" id="av">HF</span><div><b id="co">Halvard Freight</b><small id="meta">Logistics, 120 people, Gothenburg</small></div></div>
-        <dl class="read__rows swap">
-          <div class="read__row"><dt>Found in</dt><dd id="srcrow">Careers page, 3 days ago</dd></div>
-          <div class="read__row"><dt>Why now</dt><dd id="why">They named the exact problem you solve.</dd></div>
-          <div class="read__row"><dt>Write to</dt><dd><span id="who">Marta Lindqvist, VP Sales</span> <span class="ok">✓ email checked</span></dd></div>
-        </dl>
-        <div class="read__ready swap"><span class="read__pulse" aria-hidden="true"></span><span id="ready">Fits your buyer. Ready for outreach.</span></div>
-        <div class="read__acts"><span>Start outreach</span><span>Skip</span></div>
-      </aside>
+      <div class="demo" aria-label="An example: what Frithly found and what it did with it">
+        <figure class="found" aria-live="polite">
+          <span class="found__tag">Found this morning</span>
+          <blockquote class="found__q swap" id="quote">“This hire will <span class="hl hl--draw" id="mark">move our pipeline off spreadsheets</span> this quarter.”</blockquote>
+          <figcaption class="found__src swap"><i></i><span id="src">Halvard Freight, careers page, 3 days ago</span></figcaption>
+          <div class="dots" role="group" aria-label="Examples">
+            <button type="button" aria-current="true" aria-label="Example 1"></button>
+            <button type="button" aria-current="false" aria-label="Example 2"></button>
+            <button type="button" aria-current="false" aria-label="Example 3"></button>
+          </div>
+        </figure>
+        <svg class="demo__link" viewBox="0 0 80 20" aria-hidden="true"><path d="M2 10h70" /><path d="M66 4l8 6-8 6" /></svg>
+        <aside class="read" aria-label="What Frithly does with it">
+          <div class="read__top"><img src="/landing/logo.png" alt="" width="14" height="16"><span>Frithly’s read</span><span>Today, 9:00</span></div>
+          <div class="read__co swap"><span class="read__av" id="av">HF</span><div><b id="co">Halvard Freight</b><small id="meta">Logistics, 120 people, Gothenburg</small></div></div>
+          <dl class="read__rows swap">
+            <div class="read__row"><dt>Why now</dt><dd id="why">They named the exact problem you solve.</dd></div>
+            <div class="read__row"><dt>Write to</dt><dd><span id="who">Marta Lindqvist, VP Sales</span> <span class="ok">✓ email checked</span></dd></div>
+          </dl>
+          <div class="read__ready swap"><span class="read__pulse" aria-hidden="true"></span><span>Fits your buyer. Ready for outreach.</span></div>
+        </aside>
+      </div>
     </div>
   </section>
 
@@ -387,7 +397,7 @@ a { color: inherit; }
     </div>
   </section>
 
-  <section class="sec" id="modes" aria-labelledby="modes-h" style="background: #fff">
+  <section class="sec" id="modes" aria-labelledby="modes-h">
     <div class="wrap">
       <div class="sec__head">
         <p class="kicker">Your call</p>
@@ -426,7 +436,7 @@ a { color: inherit; }
     <div class="wrap">
       <div class="sec__head">
         <p class="kicker">Pricing</p>
-        <h2 id="pricing-h">Pay for companies, not credits.</h2>
+        <h2 id="pricing-h">One price, counted in companies.</h2>
         <p class="sec__lead">Each plan is a number of new companies a month. Every one arrives with its reason, the person to write to and a checked email. No maths.</p>
       </div>
       <div class="plans">
@@ -440,7 +450,7 @@ a { color: inherit; }
         </div>
         <div class="plan plan--pro">
           <span class="plan__name">Pro</span>
-          <p class="plan__big">750</p>
+          <p class="plan__big"><span>750</span></p>
           <p class="plan__unit">new companies a month</p>
           <p class="plan__price">$149 <small>a month, $119 your first month</small></p>
           <ul><li>4 mailboxes</li><li>3 seats</li><li>Phone numbers and LinkedIn add-ons</li></ul>
@@ -504,7 +514,7 @@ a { color: inherit; }
     const x = X[n];
     $('quote').innerHTML = `${x.pre}<span class="hl hl--draw" id="mark">${x.mark}</span>${x.post}`;
     $('src').textContent = x.src; $('av').textContent = x.av; $('av').style.background = x.avBg;
-    $('co').textContent = x.co; $('meta').textContent = x.meta; $('why').textContent = x.why; $('who').textContent = x.who; $('srcrow').textContent = x.row;
+    $('co').textContent = x.co; $('meta').textContent = x.meta; $('why').textContent = x.why; $('who').textContent = x.who;
     dots.forEach((d, k) => d.setAttribute('aria-current', String(k === n)));
     requestAnimationFrame(() => requestAnimationFrame(() => $('mark').classList.add('is-on')));
   };

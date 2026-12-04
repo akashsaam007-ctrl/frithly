@@ -2,10 +2,11 @@
 import { redirect } from 'next/navigation';
 import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
-  exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
+  crmLinks, exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
 } from '@/lib/db';
 import { ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
-import { sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
+import { CrmError, crmClient, sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
+import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
 import { enqueue } from '@/lib/queue';
@@ -535,4 +536,34 @@ export async function removeExclusion(id: string): R {
   const { ws } = await requireWorkspace();
   await db.delete(exclusions).where(and(eq(exclusions.id, id), eq(exclusions.workspaceId, ws.id)));
   return { msg: 'Removed from your skip list.' };
+}
+
+/* ---------- CRM (one-way: Frithly → HubSpot or Pipedrive) ---------- */
+
+/** Check the token against the CRM before saving it; store it encrypted. */
+export async function connectCrm(provider: 'hubspot' | 'pipedrive', rawToken: string): R {
+  const { ws } = await requireWorkspace();
+  const token = rawToken.trim();
+  if (provider !== 'hubspot' && provider !== 'pipedrive') return { err: 'Unknown CRM.' };
+  if (token.length < 10 || token.length > 500 || /\s/.test(token)) return { err: 'That doesn’t look like an access token. Copy it again.' };
+  if (ws.crm && ws.crm.provider !== provider) return { err: `Disconnect ${ws.crm.provider === 'hubspot' ? 'HubSpot' : 'Pipedrive'} first. Frithly syncs to one CRM at a time.` };
+  let account: string;
+  try {
+    account = await crmClient(provider, token).verify();
+  } catch (e) {
+    const auth = e instanceof CrmError && e.auth;
+    return { err: auth ? 'The CRM refused that token. Check it was copied in full and has the CRM permissions listed.' : 'We couldn’t reach the CRM just now. Try again in a minute.' };
+  }
+  await db.update(workspaces).set({ crm: { provider, tokenEnc: encrypt(token), account, connectedAt: new Date().toISOString() } }).where(eq(workspaces.id, ws.id));
+  revalidatePath('/app/integrations');
+  return { msg: `Connected to ${account}. Companies that reply start appearing there within a few minutes.` };
+}
+
+/** Stop syncing and forget the token. What's already in the CRM stays there. */
+export async function disconnectCrm(): R {
+  const { ws } = await requireWorkspace();
+  await db.update(workspaces).set({ crm: null }).where(eq(workspaces.id, ws.id));
+  await db.delete(crmLinks).where(eq(crmLinks.workspaceId, ws.id));
+  revalidatePath('/app/integrations');
+  return { msg: 'Disconnected. Nothing was removed from your CRM.' };
 }
