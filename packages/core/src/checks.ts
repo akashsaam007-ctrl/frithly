@@ -32,6 +32,8 @@ const CALL_PUSH = /\b(\d{1,2}|fifteen|twenty|thirty)[- ]?min(ute)?s?\b[^.?]{0,20
 const SLOP = /so impressed (by|with)|(loved|love) (seeing|reading|watching)|big fan of|congrat(s|ulations) on|really admire|most (teams|people|companies|leaders) think[^.?]{0,80}[.?] (in reality|but|the truth is|actually)|it'?s not (just )?(about )?[^.,;]{1,40}[,;] it'?s/i;
 const BULLETS = /^\s*([-*•]|\d+[.)])\s+/m;
 const AITELLS = /hope (this|you)[^.]*(finds|well)|i came across your|don'?t hesitate|kindly|moreover|furthermore|additionally|i hope you'?re/i;
+/** An honest, hedged line about what the moment means: any of these ways in counts, so emails don't all lean on one word. */
+const CAUSE = /\b(usually|often|tends? to|typically|most (teams|companies|people|leads)|can mean|likely|probably|the next (thing|step|headache|question)|the hard (bit|part)|the tricky (bit|part)|worth checking|starts? to creak|right after|when teams|teams (that|who|in)|the question (for|now))\b/i;
 /** Chasing and guilt: the follow-ups that get ignored or reported. */
 const CHASE = /did you (see|get|read) my (last|previous|earlier) (email|note|message)|just (bumping|checking in|following up)|bump(ing)? this( up)? to the top|circling back|guess you('re| are) (too )?busy|any (update|thoughts) on this\?/i;
 const PITCH = /platform|ai[- ]powered|\bai\b|solution|leading provider|we help companies/i;
@@ -76,7 +78,7 @@ export function checkEmail(i: CheckInput): CheckResult[] {
 
   return [
     { id: 'specific', pass: specific || followUp, label: 'Opens with something specific to them', tip: 'Start with their signal or something on their site, not with you.' },
-    { id: 'cause', pass: followUp || /usually|most |often|tends to|typically/i.test(b), label: 'Says what that usually causes', tip: 'Add one line on what this moment usually leads to.' },
+    { id: 'cause', pass: followUp || CAUSE.test(b), label: 'Says what this likely means for them', tip: 'Add one honest line on what this moment probably means for them (“tends to”, “the next thing”, “the hard bit”).' },
     { id: 'length', pass: words <= cap, label: `Under ${cap} words (${words} now)`, tip: isExec(i.contactRole) ? 'Owners and execs: keep it under 60.' : 'Cut a sentence.' },
     { id: 'pitch', pass: !PITCH.test(b), label: 'No pitch words', tip: 'Drop "platform", "AI", "solution". Talk about their problem.' },
     { id: 'placeholders', pass: !/\[[^\]]*\]|\{\{/.test(b + subject), label: 'No placeholders left', tip: 'Replace every [bracket] with a real detail, or cut the line.' },

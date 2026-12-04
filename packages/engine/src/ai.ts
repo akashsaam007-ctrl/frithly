@@ -66,6 +66,9 @@ export interface DraftContext {
   fresh?: { label: string; evidence: string } | null;
 }
 
+/** Honest hedges, in place of a single stock word. */
+const HEDGES = '"tends to", "often", "can", "is likely", "the next", "the hard bit", "worth checking whether"';
+
 /** What each follow-up has to do differently from the first email. */
 const FOLLOW_UP: Record<'nudge' | 'angle' | 'close', string> = {
   nudge: `This is follow-up 1, a reply in the same thread 3 days later. Assume they saw it in a busy stretch, not that they ignored it. Start by bringing it back up in a few words tied to their situation (like "bringing this back up in case dispatch prep buried it"). Then restate the one bottleneck in sharper words, or ask who owns it (like "is that on your plate this quarter, or someone else on your team?"). 35 to 60 words. Never "did you see my last email", "just bumping this" or "circling back".`,
@@ -75,7 +78,7 @@ const FOLLOW_UP: Record<'nudge' | 'angle' | 'close', string> = {
 
 const RULES = `Rules for every email:
 - Open with the signal or a specific fact about them, never with yourself.
-- First email only: one line on what that moment usually causes (use the word "usually" or "often"), and one line of proof from the sender's proof point if it fits. Never invent numbers or clients.
+- First email only: one line on what that moment probably means for them, in the way given under "How to frame it" below, hedged honestly (${HEDGES}), and one line of proof from the sender's proof point if it fits. Don't use the word "usually". Never invent numbers or clients.
 - End with exactly one easy question (follow-up instructions above may change this). Only one question mark in the whole email.
 - First email: 50 to 80 words (under 60 if the contact is a founder, owner or C-level). One idea per email: one trigger, one friction point or one angle.
 - The question must be answerable in ten seconds with a yes, a no, or a name.
@@ -94,6 +97,7 @@ export async function writeEmail(ctx: DraftContext, checkBase: Omit<CheckInput, 
   const base = `Write cold email step ${ctx.step.index + 1} from ${ctx.senderName} at ${ctx.senderCompany}.
 What the sender offers: ${ctx.offer}
 Sender's proof point: ${ctx.proofPoint || '(none given; skip the proof line)'}
+How to frame it: ${pickFrame(ctx.company.domain + (ctx.contact.name ?? '')).how}
 Recipient: ${ctx.contact.name}${ctx.contact.role ? `, ${ctx.contact.role}` : ''} at ${ctx.company.name} (${ctx.company.domain})${ctx.company.industry ? `, ${ctx.company.industry}` : ''}.
 Signal: ${ctx.signal.label}${ctx.signal.detail ? ` — ${ctx.signal.detail}` : ''}
 ${ctx.stack?.length ? `All current signals:\n${ctx.stack.map((x) => `- ${x.label}: "${x.evidence.slice(0, 200)}"`).join('\n')}` : ''}
@@ -192,18 +196,42 @@ Reply: {"staffing_agency": false, "verdicts": [{"id":"","verified":true,"reason"
 }
 
 /**
- * The "why now, for you" note: written to the person using Frithly, like a colleague explaining a lead.
- * What happened, what that usually causes, and where what they sell helps. Plain words, no pitch.
+ * Ways into "what this means for them". One is picked per company (stable, so a rewrite keeps its voice) and they
+ * rotate across a list, so no two notes or emails read like the same template. Every one is a hedge: a likely
+ * consequence, never a claim about what is happening inside the company.
  */
-const WHY_NOW_RULES = `Write "why_now": 2 or 3 short sentences, under 55 words, spoken to the person who sells the product (say "you" and "your").
-1. What happened at the company, as a plain fact with the specific detail from the evidence (the amount, the role, the place).
-2. What that usually means for them in practice: the concrete problem or job it creates. Use "usually" or "often"; never claim to know their internal state.
-3. Where the seller's product helps with exactly that, in the seller's own terms. If the link is weak, say so plainly ("only a loose fit unless…").
-Write like a sharp colleague, not marketing: no hype, no "leverage", "streamline", "unlock", "game-changer", "perfect timing", no exclamation marks, no dashes, no flattery. Never mention DNS, certificates, code repositories or how this was noticed.`;
+export const FRAMES = [
+  { id: 'next-desk', how: 'Say what lands on someone\'s desk next because of this, and whose desk (like "the next thing on the finance lead\'s desk is payroll in three new countries").' },
+  { id: 'hard-part', how: 'Name the hard part of what they just started (like "the hard bit of a move like that is keeping drivers and dispatchers on one view while it happens").' },
+  { id: 'pressure', how: 'Name the pressure or deadline the event puts on them (like "with peak season eight weeks out, there isn\'t much room for a slow rollout").' },
+  { id: 'peer', how: 'Say what teams in the same spot tend to run into first (like "teams that open a second country tend to hit tax and currency questions before anything else").' },
+  { id: 'question', how: 'Put the problem as the question they are probably asking themselves now (like "the question for them now is whether the old billing setup survives the audit").' },
+  { id: 'creak', how: 'Contrast what worked before with what starts to creak now (like "what worked at 40 people starts to creak once three teams share one spreadsheet").' },
+] as const;
+export type FrameId = (typeof FRAMES)[number]['id'];
+
+/** A stable pick per company or person, so a rewrite keeps the same way in and neighbours differ. */
+export function pickFrame(key: string) {
+  let h = 0;
+  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return FRAMES[h % FRAMES.length];
+}
+
+/**
+ * The "why now, for you" note: written to the person using Frithly, like a colleague explaining a lead.
+ * What happened, what it probably means for them (through the frame picked for this company), where what they sell fits.
+ */
+const whyNowRules = (frame: (typeof FRAMES)[number], industry?: string | null) => `Write "why_now": 2 or 3 short sentences, under 55 words, spoken to the person who sells the product (say "you" and "your").
+- Start with what happened, as a plain fact with the specific detail from the evidence (the amount, the role, the place, the date). Vary how you open: not always the company name first.
+- Then what it probably means for them, this way: ${frame.how} Hedge it honestly (${HEDGES}); never state their internal situation as fact. Do not use the word "usually".
+- Then where the seller's product fits that, in the seller's own terms. If the link is weak, say so plainly ("only a loose fit unless…").
+${industry ? `- Use the words people in ${industry} use for their own work, not generic business words.
+` : ''}- No false claims: every fact comes from the evidence; never invent numbers, customers, results or timelines.
+- Sound like a sharp colleague talking, not marketing: no hype, no "leverage", "streamline", "unlock", "game-changer", "perfect timing", no exclamation marks, no dashes, no flattery. Never mention DNS, certificates, code repositories or how this was noticed.`;
 
 /** For a promoted account: who owns the pain, what the pain probably is, and the angle — grounded in the evidence and the user's offer. */
 export async function writeHypothesis(input: {
-  company: { name: string; domain: string };
+  company: { name: string; domain: string; industry?: string | null };
   offer: string;
   targetTitles: string[];
   combo: { name: string; personaTitles: string[]; hypothesis: string; angle: string } | null;
@@ -225,7 +253,7 @@ ${input.signals.map((s) => `- ${s.label} (${s.eventDate.toISOString().slice(0, 1
 1. persona: the single job title who owns this problem AND would buy what we sell.
 2. hypothesis: one sentence on the operational problem these signals point to. Only claim what the evidence supports.
 3. angle: one sentence on how to open the email. Problem first. Never mention DNS records, certificates, code repositories or how we noticed; public news and job posts may be referenced.
-4. ${WHY_NOW_RULES}
+4. ${whyNowRules(pickFrame(input.company.domain), input.company.industry)}
 Reply: {"persona":"","hypothesis":"","angle":"","why_now":""}`,
     }],
   });
@@ -246,6 +274,7 @@ const cleanWhy = (s?: string | null) => (s ?? '').replace(/\s*[—–]\s*/g, ', 
  * One small call per fresh search (cached with it). Returns '' without an AI key or on any failure.
  */
 export async function explainWhyNow(input: { company: string; offer: string; signal: string; headline: string; source: string }): Promise<string> {
+  const frame = pickFrame(input.company + input.offer);
   if (!hasAI()) return '';
   try {
     const m = await claude().messages.create({
@@ -256,8 +285,8 @@ export async function explainWhyNow(input: { company: string; offer: string; sig
 Company found: ${input.company}
 What happened (${input.signal}, from ${input.source}): "${input.headline.slice(0, 300)}"
 
-${WHY_NOW_RULES}
-If the seller's words don't say what they sell, write sentence 3 about who usually buys at this moment instead.
+${whyNowRules(frame)}
+If the seller's words don't say what they sell, end on who tends to buy at a moment like this instead.
 Reply: {"why_now":""}` }],
     });
     return cleanWhy(json<{ why_now?: string }>(text(m))?.why_now);

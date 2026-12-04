@@ -79,7 +79,7 @@ export async function enrichOpportunity(oppId: string) {
     const active = stack.map((s) => ({ subtype: s.subtype as never, eventDate: s.eventDate!, verified: true, evidence: s.evidence, meta: s.meta ?? undefined, points: s.baseWeight ?? 0, category: s.category as never }));
     const combo = matchCombo(active);
     const h = await writeHypothesis({
-      company: { name: co.name, domain: co.domain }, offer: ws.profile.offer, targetTitles: ws.profile.titles,
+      company: { name: co.name, domain: co.domain, industry: co.industry }, offer: ws.profile.offer, targetTitles: ws.profile.titles,
       combo, signals: stack.map((s) => ({ label: s.label, evidence: s.evidence ?? s.detail ?? '', eventDate: s.eventDate! })),
     });
     ({ persona, hypothesis, angle } = h);

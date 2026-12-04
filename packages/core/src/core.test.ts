@@ -269,3 +269,18 @@ describe('sequence and follow-up rules', async () => {
     expect(addWorkdays(new Date('2026-12-11T09:00:00Z'), 2).toISOString().slice(0, 10)).toBe('2026-12-15'); // Fri + 2 working days = Tue
   });
 });
+
+describe('honest framing instead of one stock word', async () => {
+  const { checkEmail } = await import('./index');
+  const base = { companyName: 'Acme', domain: 'acme.test', emailStatus: 'valid' as const, emailConfidence: 'high' as const, signature: 'S', postalAddress: 'A', optOutLine: 'O', subject: 'dispatch spreadsheets' };
+  const cause = (line: string) => checkEmail({ ...base, body: `Hi Dana,\nSaw Acme is moving dispatch off spreadsheets before peak. ${line} Is that already picked?` }).find((c) => c.id === 'cause')?.pass;
+  it('accepts many honest ways in, not just "usually"', () => {
+    expect(cause('The hard bit tends to be keeping drivers on one view.')).toBe(true);
+    expect(cause('The next thing on the ops desk is the handoff between shifts.')).toBe(true);
+    expect(cause('That can mean two systems running through the busiest weeks.')).toBe(true);
+    expect(cause('Teams in that spot hit routing gaps first.')).toBe(true);
+  });
+  it('still wants some line about what it means for them', () => {
+    expect(cause('We sell dispatch software.')).toBe(false);
+  });
+});
