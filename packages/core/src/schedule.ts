@@ -6,6 +6,19 @@ export function dailyCap(warmupDay: number, cap = 40) {
   return Math.min(cap, Math.round(10 + ((warmupDay - 1) * (cap - 10)) / 20));
 }
 
+/** While a domain isn't fully set up, the ramp stops here. */
+export const UNAUTHENTICATED_CAP = 20;
+/**
+ * Today's limit for one mailbox: the warm-up ramp, held at 20 a day while the domain is missing SPF, DKIM or DMARC,
+ * and 0 when it has neither SPF nor DKIM (Gmail and Yahoo reject that mail outright). A domain not checked yet follows the ramp.
+ */
+export function mailboxCap(warmupDay: number, cap: number, dns?: { spf: boolean; dkim: boolean; dmarc: boolean } | null) {
+  const ramp = dailyCap(warmupDay, cap);
+  if (!dns) return ramp;
+  if (!dns.spf && !dns.dkim) return 0;
+  return dns.spf && dns.dkim && dns.dmarc ? ramp : Math.min(ramp, UNAUTHENTICATED_CAP);
+}
+
 /** How many new companies the account can start today: total cap across mailboxes / 5 touches. */
 export const startsPerDay = (totalCap: number) => Math.floor(totalCap / 5);
 

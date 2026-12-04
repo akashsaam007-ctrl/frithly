@@ -1,6 +1,6 @@
 import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
-import { ERASE_REQUEST, GLOBAL_SUPPRESS, SOURCE_REQUEST, STOP_AND_DNC, addDays, addWorkdays, oooReturnDate, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
-import { classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
+import { DKIM_SELECTORS, ERASE_REQUEST, GLOBAL_SUPPRESS, healthOf, sendingDnsPlan, SOURCE_REQUEST, STOP_AND_DNC, addDays, addWorkdays, oooReturnDate, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
+import { classifyReply, fetchInbox, sendingDnsFacts, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { erasePerson, log, suppress } from '../lib';
 
@@ -11,6 +11,7 @@ export async function pollAll() {
   // Paused mailboxes stop sending, not listening: replies to emails already sent must still arrive.
   const list = await db.select().from(mailboxes).where(inArray(mailboxes.status, ['active', 'paused']));
   for (const mb of list) {
+    await checkDns(mb).catch((err) => log('poll', 'dns check failed', { mailbox: mb.email, error: String(err) }));
     try {
       await pollMailbox(mb);
     } catch (err) {
@@ -18,6 +19,20 @@ export async function pollAll() {
       await db.update(mailboxes).set({ lastError: (err as Error).message.slice(0, 300) }).where(eq(mailboxes.id, mb.id));
     }
   }
+}
+
+/** Re-read the sending domain's SPF / DKIM / DMARC every 6 hours; sending caps follow it (mailboxCap). */
+export async function checkDns(mb: typeof mailboxes.$inferSelect, force = false) {
+  if (!force && mb.dns && Date.now() - new Date(mb.dns.at).getTime() < 6 * 3_600_000) return mb.dns;
+  const domain = mb.email.split('@')[1]!;
+  const dns = healthOf(sendingDnsPlan(await sendingDnsFacts(domain, DKIM_SELECTORS), mb.email));
+  await db.update(mailboxes).set({ dns }).where(eq(mailboxes.id, mb.id));
+  // Tell the user once when sending stops for this reason.
+  if (!dns.spf && !dns.dkim && (!mb.dns || mb.dns.spf || mb.dns.dkim)) {
+    await db.insert(tasks).values({ workspaceId: mb.workspaceId, type: 'custom', title: `Sending from ${mb.email} is on hold: set up SPF or DKIM`,
+      note: `${domain} has neither SPF nor DKIM, so Gmail, Yahoo and Outlook would reject or junk these emails. Open Outreach → Mailboxes → Domain setup for the exact records. Sending resumes on its own within 6 hours of the records going live.` });
+  }
+  return dns;
 }
 
 async function pollMailbox(mb: typeof mailboxes.$inferSelect) {

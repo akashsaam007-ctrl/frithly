@@ -13,7 +13,8 @@
     "./scoring": "./src/scoring.ts",
     "./sequences": "./src/sequences.ts",
     "./crm": "./src/crm.ts",
-    "./mailhosts": "./src/mailhosts.ts"
+    "./mailhosts": "./src/mailhosts.ts",
+    "./senddns": "./src/senddns.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

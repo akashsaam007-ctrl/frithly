@@ -6,12 +6,42 @@ import { Modal, TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
 import { Steps, when } from '@/components/ui';
 import { CUSTOM_MAIL_STEPS, type MailHost } from '@frithly/core/mailhosts';
+import type { DnsItem } from '@frithly/core/senddns';
 import { addMailbox, detectMailHost, mailboxAct, presetSequence, saveSequence, setApproval } from '../actions';
 
-interface Mb { id: string; email: string; provider: string; status: string; day: number; cap: number; max: number; error: string | null; dns: [boolean, boolean, boolean] }
+interface Mb { id: string; email: string; provider: string; status: string; day: number; cap: number; ramp: number; max: number; error: string | null; dns: DnsItem[]; dnsHost: { name: string; url: string } | null }
 interface Q { company: string; step: number; status: string; reason: string | null; next: string | null; mailbox: string | null }
 const CH: [Channel, string][] = [['email', 'Email'], ['linkedin_invite', 'LinkedIn invite'], ['linkedin_message', 'LinkedIn message'], ['call_task', 'Call']];
-const DNS_HELP = ['SPF: add a TXT record on your domain that includes your email provider (for Google: v=spf1 include:_spf.google.com ~all).', 'DKIM: turn on DKIM signing in your email admin console and add the TXT record it gives you.', 'DMARC: add a TXT record at _dmarc.yourdomain.com, for example v=DMARC1; p=none; rua=mailto:you@yourdomain.com'];
+
+/** Exact records to add for SPF, DKIM and DMARC, with copy buttons, where to add them, and a re-check. */
+function DomainSetup({ m, onCheck, copy }: { m: Mb; onCheck: () => void; copy: (v: string) => void }) {
+  const domain = m.email.split('@')[1];
+  const todo = m.dns.filter((d) => !d.ok);
+  return (
+    <div className="col g12">
+      <p className="sm" style={{ margin: 0 }}>
+        {todo.length ? `${todo.length} of 3 records on ${domain} need a change. ` : `${domain} is set up. `}
+        {m.dnsHost ? <>Your DNS is managed at <a href={m.dnsHost.url} target="_blank" rel="noreferrer">{m.dnsHost.name}</a>; add the records there.</> : 'Add them wherever your domain’s DNS is managed (usually where you bought the domain).'}
+      </p>
+      {m.dns.map((d) => (
+        <div key={d.key} className="col g6" style={{ border: '1px solid var(--line2)', borderRadius: 10, padding: 10 }}>
+          <div className="row g8"><strong className="sm">{d.label}</strong><span className={`chip ${d.ok ? 'mint' : 'pea'}`} style={{ borderRadius: 5 }}>{d.ok ? 'Set up' : 'Needs a change'}</span></div>
+          {d.problem && <span className="sm mut">{d.problem}</span>}
+          {d.fix.map((f) => (
+            <div key={f.host} className="col g4" style={{ background: 'var(--sf2)', borderRadius: 8, padding: 8 }}>
+              <span className="xs mut">Type {f.type} · Host / name <code>{f.host}</code> <button className="chip" style={{ border: 0 }} onClick={() => copy(f.host)}>Copy</button></span>
+              {f.value ? <span className="xs row g6" style={{ alignItems: 'flex-start' }}><code style={{ wordBreak: 'break-all', flex: 1 }}>{f.value}</code><button className="chip" style={{ border: 0 }} onClick={() => copy(f.value!)}>Copy</button></span>
+                : <span className="xs mut">Value: your provider generates it (steps below).</span>}
+            </div>
+          ))}
+          {!!d.steps.length && <ol className="sm mut" style={{ margin: 0, paddingLeft: 18 }}>{d.steps.map((s) => <li key={s}>{s}</li>)}</ol>}
+        </div>
+      ))}
+      <p className="xs mut" style={{ margin: 0 }}>New records usually show within minutes, sometimes up to an hour. Until all three are set, this mailbox sends at most 20 a day; with neither SPF nor DKIM it doesn’t send at all, because Gmail, Yahoo and Outlook would reject the mail.</p>
+      <button className="btn s" style={{ alignSelf: 'flex-start' }} onClick={onCheck}>Check again</button>
+    </div>
+  );
+}
 
 export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: number; approval: string; autopilot: boolean; linkedinAuto: boolean; window: string; queue: Q[]; microsoft: boolean; google: boolean; openMailbox: boolean; flash: string | null }) {
   const { run, setModal, toast } = useShell();
@@ -61,14 +91,17 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
             <div className="row"><h2 style={{ fontSize: 17 }}>Mailboxes</h2><span className="sm mut ml">{p.mailboxes.length} of {p.limit} on your plan</span></div>
             {p.mailboxes.map((m) => {
               const ready = m.cap >= m.max;
+              const held = m.cap < m.ramp;
+              const setup = () => setModal(<Modal title={`Domain setup for ${m.email.split('@')[1]}`} foot={<button className="btn" onClick={() => setModal(null)}>Close</button>}>
+                <DomainSetup m={m} copy={(v) => { navigator.clipboard?.writeText(v); toast('Copied'); }} onCheck={() => { setModal(null); router.refresh(); toast('Checking your DNS again…'); }} /></Modal>);
               return (
                 <div key={m.id} className="col g8" style={{ border: '1px solid var(--line2)', borderRadius: 12, padding: 12 }}>
-                  <div className="row"><strong className="sm ell f1">{m.email}</strong><span className={`chip ${m.status !== 'active' ? 'gray' : ready ? 'mint' : 'lav'}`}>{m.status !== 'active' ? 'Paused' : ready ? 'Ready' : `Warm-up · day ${m.day} of 21`}</span></div>
+                  <div className="row"><strong className="sm ell f1">{m.email}</strong><span className={`chip ${m.status !== 'active' || m.cap === 0 ? 'gray' : ready ? 'mint' : 'lav'}`}>{m.status !== 'active' ? 'Paused' : m.cap === 0 ? 'On hold: domain setup' : ready ? 'Ready' : `Warm-up · day ${Math.min(m.day, 21)} of 21`}</span></div>
                   <div className="bar" style={{ margin: 0 }}><i style={{ width: `${Math.min(100, (m.cap / m.max) * 100)}%`, background: ready ? 'var(--ok)' : 'var(--acc)' }} /></div>
                   {m.error && <span className="xs" style={{ color: 'var(--bad)' }}>Connection problem: {m.error}</span>}
                   <div className="row wrap xs mut">
-                    <span>{ready ? `${m.max} a day` : `${m.cap} a day now → ${m.max}`}</span>
-                    <span className="row g4 ml">{(['SPF', 'DKIM', 'DMARC'] as const).map((l, i) => m.dns[i] ? <span key={l} className="chip mint" style={{ borderRadius: 5 }}>{l} ✓</span> : <button key={l} className="chip pea" style={{ border: 0, borderRadius: 5 }} onClick={() => setModal(<Modal title={`Set up ${l} for ${m.email.split('@')[1]}`} foot={<button className="btn" onClick={() => setModal(null)}>Close</button>}><p style={{ margin: 0 }}>{DNS_HELP[i]}</p><p className="sm mut" style={{ margin: 0 }}>DNS changes can take up to an hour to show here. Missing records hurt delivery.</p></Modal>)}>{l} · fix</button>)}</span>
+                    <span>{m.cap === 0 ? 'Not sending until SPF or DKIM is set up' : held ? `${m.cap} a day, held until the domain is set up` : ready ? `${m.max} a day` : `${m.cap} a day now → ${m.max}`}</span>
+                    <span className="row g4 ml">{m.dns.map((d) => <button key={d.key} className={`chip ${d.ok ? 'mint' : 'pea'}`} style={{ border: 0, borderRadius: 5 }} onClick={setup} aria-label={`${d.label}: ${d.ok ? 'set up' : 'needs a change'}. Open domain setup`}>{d.label} {d.ok ? '✓' : '· fix'}</button>)}</span>
                     <button className="btn s" onClick={() => run(() => mailboxAct(m.id, m.status === 'active' ? 'pause' : 'resume'))}>{m.status === 'active' ? 'Pause' : 'Resume'}</button>
                     <button className="btn s" onClick={() => run(() => mailboxAct(m.id, 'remove'))}>Remove</button>
                   </div>

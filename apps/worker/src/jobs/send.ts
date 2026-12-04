@@ -1,7 +1,7 @@
 import {
   and, asc, desc, gt, ne, or, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type PlanKey, type SeqStep, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type PlanKey, type SeqStep, addDays, allPass, checkEmail, mailboxCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
@@ -91,7 +91,7 @@ async function pickMailbox(workspaceId: string, preferred: string | null, tz: st
   const room = (m: typeof mailboxes.$inferSelect) => {
     const day = Math.floor((Date.now() - m.warmupStartedAt.getTime()) / 86_400_000) + 1;
     const used = m.sentDay === today ? m.sentToday : 0;
-    return dailyCap(day, m.capMax) - used;
+    return mailboxCap(day, m.capMax, m.dns) - used;
   };
   const ready = (m: typeof mailboxes.$inferSelect) => room(m) > 0 && (!m.nextSendAt || m.nextSendAt <= new Date());
   if (preferred) {

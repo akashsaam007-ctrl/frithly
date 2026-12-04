@@ -3,7 +3,7 @@ import { cache } from 'react';
 import {
   and, companies, count, credits, db, deals, eq, gte, inArray, isNotNull, isNull, lte, mailboxes, messages, monthKey, opportunities, sql, tasks, usage,
 } from '@/lib/db';
-import { PLANS, dailyCap, planLimits, type PlanKey } from '@frithly/core';
+import { PLANS, mailboxCap, planLimits, type PlanKey } from '@frithly/core';
 import { requireWorkspace, type WS } from '@/lib/auth';
 
 export const planKey = (ws: WS): PlanKey => (ws.plan === 'expired' ? 'trial' : ws.plan) as PlanKey;
@@ -22,7 +22,7 @@ export async function creditsLeft(ws: WS) {
 
 /** How many new companies the connected mailboxes can start each day (5 touches per company). */
 export function startsPerDay(mbs: (typeof mailboxes.$inferSelect)[]) {
-  const total = mbs.filter((m) => m.status === 'active').reduce((a, m) => a + dailyCap(Math.floor((Date.now() - m.warmupStartedAt.getTime()) / 86_400_000) + 1, m.capMax), 0);
+  const total = mbs.filter((m) => m.status === 'active').reduce((a, m) => a + mailboxCap(Math.floor((Date.now() - m.warmupStartedAt.getTime()) / 86_400_000) + 1, m.capMax, m.dns), 0);
   return Math.floor(total / 5);
 }
 
