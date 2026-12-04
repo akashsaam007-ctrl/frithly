@@ -159,3 +159,16 @@ describe('email confidence', () => {
     expect(patternOf('dr0@halden.com', 'Dana Ruiz')).toBeNull();
   });
 });
+
+import { coldEmailBlocked } from './compliance';
+describe('Germany and Austria', () => {
+  it('blocks cold email by country, else by domain ending', () => {
+    expect(coldEmailBlocked('Germany')).toBe(true);
+    expect(coldEmailBlocked('Österreich')).toBe(true);
+    expect(coldEmailBlocked(null, 'acme.de')).toBe(true);
+    expect(coldEmailBlocked(null, 'acme.at')).toBe(true);
+    expect(coldEmailBlocked('United States', 'acme.de')).toBe(false); // recorded country wins
+    expect(coldEmailBlocked('France', 'acme.fr')).toBe(false);
+    expect(coldEmailBlocked(null, 'acme.com')).toBe(false);
+  });
+});

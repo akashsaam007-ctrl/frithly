@@ -1,7 +1,7 @@
 import {
   and, asc, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { PLANS, SEQ_PRESETS, type PlanKey, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, coldEmailBlocked, type PlanKey, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
@@ -35,7 +35,7 @@ export async function autoApprove() {
       .where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.status, 'new'), isNotNull(opportunities.releasedOn), isNull(drafts.approvedAt)))
       .limit(100);
     for (const { o, d, c, ct, sig } of rows) {
-      if (!ct.email || ct.emailConfidence !== 'high') continue;
+      if (!ct.email || ct.emailConfidence !== 'high' || coldEmailBlocked(c.country, c.domain)) continue;
       const checks = checkEmail({ companyName: c.name, domain: c.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine, subject: d.subject, body: d.body });
       if (!allPass(checks) || await isSuppressed(ws.id, ct.email)) continue;
       await db.update(drafts).set({ approvedAt: new Date() }).where(eq(drafts.id, d.id));
@@ -143,6 +143,7 @@ async function runStep(e: typeof enrollments.$inferSelect) {
   }
 
   if (!ct?.email) return stop('no email address');
+  if (coldEmailBlocked(co.country, co.domain)) return stop('Germany or Austria: cold email needs consent');
   if (ct.emailStatus !== 'valid' && !(ct.emailStatus === 'catch_all' && process.env.ALLOW_CATCH_ALL === '1')) return stop(`email ${ct.emailStatus}`);
   if (await isSuppressed(ws.id, ct.email)) return stop('do not contact');
   const s = ws.sending;

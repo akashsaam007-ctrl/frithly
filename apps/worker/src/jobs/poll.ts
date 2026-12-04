@@ -1,4 +1,4 @@
-import { and, contacts, credits, db, enrollments, eq, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
+import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
 import { GLOBAL_SUPPRESS, STOP_AND_DNC, addDays, quickClassify, type ReplyClass } from '@frithly/core';
 import { classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
@@ -8,7 +8,8 @@ import { log, suppress } from '../lib';
 export const LEFT = /\b(no longer (with|at|employed|works? (at|for|here))|(has|have) (now )?left (the|our) (company|organi[sz]ation|business|firm|team)|is no longer (with|at|part of|employed))\b/i;
 
 export async function pollAll() {
-  const list = await db.select().from(mailboxes).where(eq(mailboxes.status, 'active'));
+  // Paused mailboxes stop sending, not listening: replies to emails already sent must still arrive.
+  const list = await db.select().from(mailboxes).where(inArray(mailboxes.status, ['active', 'paused']));
   for (const mb of list) {
     try {
       await pollMailbox(mb);
@@ -22,7 +23,7 @@ export async function pollAll() {
 async function pollMailbox(mb: typeof mailboxes.$inferSelect) {
   const { mails, cursor, polledAt, newSecretEnc } = await fetchInbox(mb as unknown as MailboxRow);
   await handleIncoming(mb, mails);
-  await db.update(mailboxes).set({ imapCursor: cursor, lastPolledAt: polledAt, lastError: null, ...(newSecretEnc ? { secretEnc: newSecretEnc } : {}) }).where(eq(mailboxes.id, mb.id));
+  await db.update(mailboxes).set({ imapCursor: cursor, lastPolledAt: polledAt, lastError: mb.status === 'paused' ? mb.lastError : null, ...(newSecretEnc ? { secretEnc: newSecretEnc } : {}) }).where(eq(mailboxes.id, mb.id));
 }
 
 /** Match incoming mail to our outreach, classify it, and act (stop, do-not-contact, global opt-out). */
@@ -87,6 +88,7 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
         const bounced = await db.update(contacts).set({ emailStatus: 'invalid', emailConfidence: 'low' }).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target))).returning({ id: contacts.id, source: contacts.source });
         // Counts against whoever found the address; a source that bounces too often moves to the back of the line.
         if (bounced[0]) await countSource(bounced[0].source, 'bounced');
+        await checkMailboxHealth(mb);
         // Refund the lookup credit if this email was paid for, once.
         for (const b of bounced) {
           const tag = `[contact:${b.id}]`;
@@ -100,4 +102,19 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
     }
     log('poll', 'reply', { mailbox: mb.email, cls });
   }
+}
+
+/** Bounces above this share of the last 7 days' sends (after enough sends) pause the mailbox before providers start filtering it. */
+export const BOUNCE_PAUSE = { rate: 0.05, minSent: 20, days: 7 };
+
+export async function checkMailboxHealth(mb: typeof mailboxes.$inferSelect) {
+  if (mb.status !== 'active') return;
+  const since = new Date(Date.now() - BOUNCE_PAUSE.days * 86_400_000);
+  const [{ sent }] = await db.select({ sent: count() }).from(messages).where(and(eq(messages.mailboxId, mb.id), eq(messages.direction, 'out'), gte(messages.at, since)));
+  const [{ bounced }] = await db.select({ bounced: count() }).from(messages).where(and(eq(messages.mailboxId, mb.id), eq(messages.direction, 'in'), eq(messages.classification, 'bounce'), gte(messages.at, since)));
+  if (sent < BOUNCE_PAUSE.minSent || bounced / sent <= BOUNCE_PAUSE.rate) return;
+  const why = `Paused automatically: ${bounced} of ${sent} emails bounced in the last ${BOUNCE_PAUSE.days} days. Too many bounces hurt your domain's reputation. Check the bounced addresses, then resume.`;
+  await db.update(mailboxes).set({ status: 'paused', lastError: why }).where(eq(mailboxes.id, mb.id));
+  await db.insert(tasks).values({ workspaceId: mb.workspaceId, type: 'custom', title: `${mb.email} paused: too many bounces`, note: why });
+  log('poll', 'mailbox paused for bounces', { mailbox: mb.email, sent, bounced });
 }

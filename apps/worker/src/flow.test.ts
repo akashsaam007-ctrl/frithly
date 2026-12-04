@@ -132,4 +132,27 @@ d('outreach flow', () => {
     expect(await status(starter)).toBe('new');
     expect(await status(manual)).toBe('new');
   });
+
+  it('pauses a mailbox when bounces go over 5% of the last week', async () => {
+    const { db, users, workspaces, mailboxes, messages, enrollments, opportunities, companies, sequences, eq } = await import('@frithly/db');
+    const { encrypt } = await import('@frithly/core');
+    const [u] = await db.insert(users).values({ email: 'health@t.test' }).returning();
+    const [ws] = await db.insert(workspaces).values({ name: 'H', ownerId: u.id, plan: 'pro' }).returning();
+    const [mb] = await db.insert(mailboxes).values({ workspaceId: ws.id, email: 'h@h.test', fromName: 'H', provider: 'smtp', secretEnc: encrypt('pw'), config: {} as never }).returning();
+    const [co] = await db.insert(companies).values({ workspaceId: ws.id, domain: 'x.test', name: 'X' }).returning();
+    const [op] = await db.insert(opportunities).values({ workspaceId: ws.id, companyId: co.id }).returning();
+    const [sq] = await db.insert(sequences).values({ workspaceId: ws.id, name: 's', steps: [] }).returning();
+    const [en] = await db.insert(enrollments).values({ workspaceId: ws.id, opportunityId: op.id, sequenceId: sq.id, unsubToken: 'tok-health' }).returning();
+    const row = (dir: 'in' | 'out', i: number, cls?: string) => ({ workspaceId: ws.id, enrollmentId: en.id, mailboxId: mb.id, direction: dir, messageId: `<${dir}${i}@h>`, fromAddr: 'a@a', toAddr: 'b@b', subject: 's', body: 'b', classification: cls, at: new Date() });
+    await db.insert(messages).values(Array.from({ length: 20 }, (_, i) => row('out', i)));
+    await db.insert(messages).values([row('in', 1, 'bounce')]);
+    const { checkMailboxHealth } = await import('./jobs/poll');
+    await checkMailboxHealth(mb);
+    expect((await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id)))[0].status).toBe('active'); // 1 in 20 = 5%: not over the line
+    await db.insert(messages).values([row('in', 2, 'bounce')]);
+    await checkMailboxHealth(mb);
+    const [after] = await db.select().from(mailboxes).where(eq(mailboxes.id, mb.id));
+    expect(after.status).toBe('paused');
+    expect(after.lastError).toMatch(/2 of 20 emails bounced/);
+  });
 });

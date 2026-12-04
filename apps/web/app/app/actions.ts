@@ -4,7 +4,7 @@ import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
   exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
 } from '@/lib/db';
-import { ADDONS, PLANS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
@@ -67,6 +67,7 @@ export async function approve(id: string, subject?: string, body?: string): R {
   const [d] = await db.select().from(drafts).where(and(eq(drafts.opportunityId, id), eq(drafts.stepIndex, 0)));
   const sj = subject ?? d?.subject ?? '', bd = body ?? d?.body ?? '';
   if (!sj || !bd) return { err: 'There’s no draft yet. It’s written once we find the right person.' };
+  if (coldEmailBlocked(r.c.country, r.c.domain)) return { err: `${r.c.name}: ${COLD_EMAIL_BLOCKED_REASON}` };
   const failed = checkEmail({ ...checkBase(ws, r), subject: sj, body: bd }).filter((c) => !c.pass);
   if (failed.length) return { err: `${r.c.name} can’t be approved yet: ${failed[0].label.toLowerCase()}.` };
   const [hit] = await db.select().from(suppressions).where(and(inArray(suppressions.email, [r.ct!.email!.toLowerCase(), `@${r.c.domain}`])));
@@ -369,7 +370,7 @@ export async function mailboxAct(id: string, act: 'pause' | 'resume' | 'remove')
   const { ws } = await requireWorkspace();
   const w = and(eq(mailboxes.id, id), eq(mailboxes.workspaceId, ws.id));
   if (act === 'remove') await db.delete(mailboxes).where(w);
-  else await db.update(mailboxes).set({ status: act === 'pause' ? 'paused' : 'active' }).where(w);
+  else await db.update(mailboxes).set({ status: act === 'pause' ? 'paused' : 'active', ...(act === 'resume' ? { lastError: null } : {}) }).where(w);
   return { msg: act === 'remove' ? 'Mailbox removed.' : act === 'pause' ? 'Mailbox paused.' : 'Mailbox resumed.' };
 }
 

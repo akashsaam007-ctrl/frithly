@@ -12,6 +12,14 @@ export function inEuUk(country?: string | null, domain?: string | null): boolean
   return EU_UK_CODES.includes(tld);
 }
 
+/** Germany and Austria require prior consent for cold B2B email (UWG §7, TKG 2021), so Frithly never cold-emails them. */
+export function coldEmailBlocked(country?: string | null, domain?: string | null): boolean {
+  const c = (country ?? '').trim().toLowerCase();
+  if (c) return ['germany', 'deutschland', 'de', 'austria', 'österreich', 'oesterreich', 'at'].includes(c);
+  return /\.(de|at)$/.test((domain ?? '').toLowerCase());
+}
+export const COLD_EMAIL_BLOCKED_REASON = 'Cold email to companies in Germany and Austria needs their prior consent, so Frithly doesn’t send it. Reach them on LinkedIn or by phone instead.';
+
 /** Added to the opt-out line for EU and UK recipients: says, without a link, that the source is available on request. */
 export const DETAILS_LINE = 'Happy to say where I found your details if you ask.';
 
