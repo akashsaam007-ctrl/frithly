@@ -116,6 +116,8 @@ export interface Prefs {
   notesClearedAt?: string;
   /** Learned from the user's actions: weight multipliers per signal subtype, and what "Not a fit" taught. */
   tuning?: { subtypes?: Record<string, number>; avoid?: string[]; updatedAt?: string; tunedAt?: string };
+  /** Signal subtypes the user boosted from Analytics (×1.3 on top of learned weights). */
+  boosted?: string[];
   /** Companies the engine may add to the watch list per day (fit checks). */
   discoveryPerDay?: number;
 }
@@ -347,6 +349,8 @@ export const drafts = pgTable('drafts', {
   stepIndex: integer('step_index').notNull().default(0),
   subject: text('subject').notNull(),
   body: text('body').notNull(),
+  /** Follow-up written around something new found at the company since the last email. */
+  fresh: boolean('fresh').notNull().default(false),
   approvedAt: timestamp('approved_at', { withTimezone: true }),
   createdAt: created(),
 }, (t) => [uniqueIndex('draft_opp_step').on(t.opportunityId, t.stepIndex)]);
@@ -415,6 +419,8 @@ export const messages = pgTable('messages', {
   subject: text('subject').notNull(),
   body: text('body').notNull(),
   classification: text('classification'),
+  /** Outgoing follow-up written around something new at the company (analytics: fresh-news lift). */
+  fresh: boolean('fresh'),
   readAt: timestamp('read_at', { withTimezone: true }),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('msg_ws_dir').on(t.workspaceId, t.direction, t.at), uniqueIndex('msg_mid').on(t.workspaceId, t.messageId)]);

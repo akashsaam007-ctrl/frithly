@@ -173,10 +173,10 @@ async function runStep(e: typeof enrollments.$inferSelect) {
 
   // Subject and body: step 1 is the approved draft; follow-ups are written now and must pass the checks.
   const prev = await db.select().from(messages).where(and(eq(messages.enrollmentId, e.id), eq(messages.direction, 'out'))).orderBy(asc(messages.at));
-  let subject: string, body: string;
+  let subject: string, body: string, freshUsed = false;
   const [d] = await db.select().from(drafts).where(and(eq(drafts.opportunityId, opp.id), eq(drafts.stepIndex, e.stepIndex)));
   if (d?.approvedAt) {
-    subject = d.subject; body = d.body;
+    subject = d.subject; body = d.body; freshUsed = d.fresh;
   } else if (e.stepIndex === 0) {
     return stop('first email not approved');
   } else if (d && !d.approvedAt && (ws.prefs?.approval ?? 'every') === 'every') {
@@ -203,12 +203,12 @@ async function runStep(e: typeof enrollments.$inferSelect) {
     // Follow-ups in the same thread may use a short subject; judge everything else.
     const checks = checkEmail({ ...checkBase, subject: step.sameThread ? 'same thread reply' : w.subject, body: w.body, stepKind: kind });
     if (!allPass(checks) || (ws.prefs?.approval ?? 'every') === 'every') {
-      await db.insert(drafts).values({ opportunityId: opp.id, stepIndex: e.stepIndex, subject: w.subject, body: w.body }).onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject: w.subject, body: w.body } });
+      await db.insert(drafts).values({ opportunityId: opp.id, stepIndex: e.stepIndex, subject: w.subject, body: w.body, fresh: !!fresh }).onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject: w.subject, body: w.body, fresh: !!fresh } });
       const failed = checks.filter((c) => !c.pass).map((c) => c.label);
       await db.insert(tasks).values({ workspaceId: ws.id, opportunityId: opp.id, enrollmentId: e.id, type: 'review', title: `Approve follow-up ${e.stepIndex + 1} to ${ct.name} at ${co.name}`, note: `${fresh ? `Written around something new: ${fresh.label}. ` : ''}${failed.length ? `Needs: ${failed.join('; ')}` : 'Every check passes. Approve it to send.'}` });
       return db.update(enrollments).set({ status: 'paused', stoppedReason: 'follow-up waiting for approval' }).where(eq(enrollments.id, e.id));
     }
-    subject = w.subject; body = w.body;
+    subject = w.subject; body = w.body; freshUsed = !!fresh;
   }
 
   const first = prev[0];
@@ -227,7 +227,7 @@ async function runStep(e: typeof enrollments.$inferSelect) {
   });
 
   const today = todayIn(win.tz);
-  await db.insert(messages).values({ workspaceId: ws.id, enrollmentId: e.id, mailboxId: mb.id, direction: 'out', messageId: sent.messageId, providerId: sent.providerId, fromAddr: mb.email, toAddr: ct.email, subject: finalSubject, body: text });
+  await db.insert(messages).values({ workspaceId: ws.id, enrollmentId: e.id, mailboxId: mb.id, direction: 'out', messageId: sent.messageId, providerId: sent.providerId, fromAddr: mb.email, toAddr: ct.email, subject: finalSubject, body: text, fresh: freshUsed });
   // Each address counts once per source, so bounce rates compare like with like.
   if (e.stepIndex === 0) await countSource(ct.source, 'sent');
   await db.update(mailboxes).set({

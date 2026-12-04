@@ -50,6 +50,8 @@ async function lastSnapshotAt(companyId: string, source: string) {
 }
 
 const CAREFUL_BOARDS = new Set(['adp', 'adp_wfn', 'workday', 'paylocity', 'ukg', 'icims']);
+/** Learned weights, times 1.3 for reasons the user boosted. */
+const withBoost = (t: Record<string, number> = {}, boosted: string[] = []) => ({ ...t, ...Object.fromEntries(boosted.map((k) => [k, (t[k] ?? 1) * 1.3])) });
 const daysSince = (d: Date | null) => (d ? (Date.now() - d.getTime()) / 86_400_000 : Infinity);
 
 export async function scanCompany(companyId: string) {
@@ -274,7 +276,7 @@ export async function evaluateCompany(companyId: string) {
   const off = new Set(ws?.prefs?.unwatched ?? []);
   const ev = evaluate(
     rows.filter((r) => r.subtype && !off.has(r.subtype)).map((r) => ({ id: r.id, subtype: r.subtype as Subtype, eventDate: r.eventDate!, verified: r.verified, evidence: r.evidence, meta: r.meta ?? undefined })),
-    { gate: ws?.profile?.gate, cooldownUntil: co.cooldownUntil, multipliers: ws?.prefs?.tuning?.subtypes },
+    { gate: ws?.profile?.gate, cooldownUntil: co.cooldownUntil, multipliers: withBoost(ws?.prefs?.tuning?.subtypes, ws?.prefs?.boosted) },
   );
   const top = ev.active[0]?.id ?? null;
   const manual = opp0Manual(await db.select({ p: opportunities.promotedBy }).from(opportunities).where(and(eq(opportunities.workspaceId, co.workspaceId), eq(opportunities.companyId, co.id))));

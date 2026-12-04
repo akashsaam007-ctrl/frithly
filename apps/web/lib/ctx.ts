@@ -12,12 +12,27 @@ export const tzOf = (ws: WS) => ws.sending?.tz || 'UTC';
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
 export const resetDay = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }); };
 
-/** Lookup credits left this month. */
+/**
+ * Lookup credits left: the plan's monthly credits (used first, reset each month) plus credit packs (never expire).
+ * Each month, whatever spending went past the monthly credits came out of packs.
+ */
 export async function creditsLeft(ws: WS) {
   const lim = planLimits(planKey(ws), ws.addons);
-  const since = planKey(ws) === 'trial' ? ws.createdAt : monthStart();
-  const [r] = await db.select({ s: sql<number>`coalesce(sum(${credits.delta}),0)::int` }).from(credits).where(and(eq(credits.workspaceId, ws.id), gte(credits.at, since)));
-  return { left: lim.lookupCredits + (r?.s ?? 0), total: lim.lookupCredits };
+  const trial = planKey(ws) === 'trial';
+  const rows = await db.select({
+    month: sql<string>`to_char(${credits.at}, 'YYYY-MM')`,
+    spent: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} <> 'pack'),0)::int`,
+    packs: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} = 'pack'),0)::int`,
+  }).from(credits).where(eq(credits.workspaceId, ws.id)).groupBy(sql`1`);
+  const thisMonth = trial ? null : monthStart().toISOString().slice(0, 7);
+  // shortcut: past months are measured against today's plan size; plan changes mid-history shift pack balances slightly.
+  const over = (spent: number) => Math.max(0, -(lim.lookupCredits + spent));
+  const packsBought = rows.reduce((a, r) => a + r.packs, 0);
+  const now = trial ? rows.reduce((a, r) => a + r.spent, 0) : rows.find((r) => r.month === thisMonth)?.spent ?? 0;
+  const pastOver = trial ? 0 : rows.filter((r) => r.month < thisMonth!).reduce((a, r) => a + over(r.spent), 0);
+  const packs = Math.max(0, packsBought - pastOver - over(now));
+  const monthly = Math.max(0, lim.lookupCredits + now);
+  return { left: monthly + packs, total: lim.lookupCredits, monthly, packs };
 }
 
 /** How many new companies the connected mailboxes can start each day (5 touches per company). */

@@ -409,6 +409,20 @@ export async function mailboxAct(id: string, act: 'pause' | 'resume' | 'remove')
   return { msg: act === 'remove' ? 'Mailbox removed.' : act === 'pause' ? 'Mailbox paused.' : 'Mailbox resumed.' };
 }
 
+/** Analytics: weigh a buying reason more (boost), stop watching it (mute), or undo either. */
+export async function tuneReason(subtype: string, act: 'boost' | 'mute' | 'reset'): R {
+  const { ws } = await requireWorkspace();
+  if (!(subtype in SUBTYPES)) return { err: 'Unknown reason.' };
+  const label = SUBTYPES[subtype as keyof typeof SUBTYPES].label;
+  const boosted = new Set(ws.prefs?.boosted ?? []), unwatched = new Set(ws.prefs?.unwatched ?? []);
+  boosted.delete(subtype); unwatched.delete(subtype);
+  if (act === 'boost') boosted.add(subtype);
+  if (act === 'mute') unwatched.add(subtype);
+  await db.update(workspaces).set({ prefs: { ...ws.prefs, boosted: [...boosted], unwatched: [...unwatched] } }).where(eq(workspaces.id, ws.id));
+  revalidatePath('/app/analytics');
+  return { msg: act === 'boost' ? `${label} now counts for more from the next scan.` : act === 'mute' ? `${label} is switched off. Turn it back on here or in Settings.` : `${label} is back to normal.` };
+}
+
 /** "Check again" in Domain setup: re-read one mailbox's DNS now. */
 export async function checkDomain(id: string): R {
   const { ws } = await requireWorkspace();
