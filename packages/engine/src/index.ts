@@ -19,3 +19,4 @@ export * from './scanners/brand';
 export { resolveTxt, resolveMx, resolveNs, sendingDnsFacts } from './dns';
 export * from './discovery';
 export * from './integrations';
+export * from './senddomain';

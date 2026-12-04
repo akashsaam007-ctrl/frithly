@@ -7,9 +7,9 @@ import { Ico } from '@/components/icons';
 import { Steps, when } from '@/components/ui';
 import { CUSTOM_MAIL_STEPS, type MailHost } from '@frithly/core/mailhosts';
 import type { DnsItem } from '@frithly/core/senddns';
-import { addMailbox, detectMailHost, mailboxAct, presetSequence, saveSequence, setApproval } from '../actions';
+import { addMailbox, checkDomain, detectMailHost, mailboxAct, presetSequence, saveSequence, setApproval } from '../actions';
 
-interface Mb { id: string; email: string; provider: string; status: string; day: number; cap: number; ramp: number; max: number; error: string | null; dns: DnsItem[]; dnsHost: { name: string; url: string } | null }
+interface Mb { id: string; email: string; provider: string; status: string; day: number; cap: number; ramp: number; max: number; error: string | null; dns: DnsItem[]; dnsHost: { name: string; url: string } | null; checkedAt: string | null }
 interface Q { company: string; step: number; status: string; reason: string | null; next: string | null; mailbox: string | null }
 const CH: [Channel, string][] = [['email', 'Email'], ['linkedin_invite', 'LinkedIn invite'], ['linkedin_message', 'LinkedIn message'], ['call_task', 'Call']];
 
@@ -93,7 +93,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
               const ready = m.cap >= m.max;
               const held = m.cap < m.ramp;
               const setup = () => setModal(<Modal title={`Domain setup for ${m.email.split('@')[1]}`} foot={<button className="btn" onClick={() => setModal(null)}>Close</button>}>
-                <DomainSetup m={m} copy={(v) => { navigator.clipboard?.writeText(v); toast('Copied'); }} onCheck={() => { setModal(null); router.refresh(); toast('Checking your DNS again…'); }} /></Modal>);
+                <DomainSetup m={m} copy={(v) => { navigator.clipboard?.writeText(v); toast('Copied'); }} onCheck={() => { setModal(null); run(() => checkDomain(m.id)); }} /></Modal>);
               return (
                 <div key={m.id} className="col g8" style={{ border: '1px solid var(--line2)', borderRadius: 12, padding: 12 }}>
                   <div className="row"><strong className="sm ell f1">{m.email}</strong><span className={`chip ${m.status !== 'active' || m.cap === 0 ? 'gray' : ready ? 'mint' : 'lav'}`}>{m.status !== 'active' ? 'Paused' : m.cap === 0 ? 'On hold: domain setup' : ready ? 'Ready' : `Warm-up · day ${Math.min(m.day, 21)} of 21`}</span></div>
@@ -101,6 +101,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
                   {m.error && <span className="xs" style={{ color: 'var(--bad)' }}>Connection problem: {m.error}</span>}
                   <div className="row wrap xs mut">
                     <span>{m.cap === 0 ? 'Not sending until SPF or DKIM is set up' : held ? `${m.cap} a day, held until the domain is set up` : ready ? `${m.max} a day` : `${m.cap} a day now → ${m.max}`}</span>
+                    {!m.dns.length && <button className="chip ml" style={{ border: 0, borderRadius: 5 }} onClick={() => run(() => checkDomain(m.id))}>Check domain setup</button>}
                     <span className="row g4 ml">{m.dns.map((d) => <button key={d.key} className={`chip ${d.ok ? 'mint' : 'pea'}`} style={{ border: 0, borderRadius: 5 }} onClick={setup} aria-label={`${d.label}: ${d.ok ? 'set up' : 'needs a change'}. Open domain setup`}>{d.label} {d.ok ? '✓' : '· fix'}</button>)}</span>
                     <button className="btn s" onClick={() => run(() => mailboxAct(m.id, m.status === 'active' ? 'pause' : 'resume'))}>{m.status === 'active' ? 'Pause' : 'Resume'}</button>
                     <button className="btn s" onClick={() => run(() => mailboxAct(m.id, 'remove'))}>Remove</button>

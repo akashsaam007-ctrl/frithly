@@ -7,7 +7,7 @@ import {
   type WorkspaceIntegrations,
 } from '@/lib/db';
 import { mailHostFromMx, stepKindOf, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
-import { CrmError, calendlyMe, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
+import { CrmError, calendlyMe, checkSendingDomain, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
@@ -407,6 +407,19 @@ export async function mailboxAct(id: string, act: 'pause' | 'resume' | 'remove')
   if (act === 'remove') await db.delete(mailboxes).where(w);
   else await db.update(mailboxes).set({ status: act === 'pause' ? 'paused' : 'active', ...(act === 'resume' ? { lastError: null } : {}) }).where(w);
   return { msg: act === 'remove' ? 'Mailbox removed.' : act === 'pause' ? 'Mailbox paused.' : 'Mailbox resumed.' };
+}
+
+/** "Check again" in Domain setup: re-read one mailbox's DNS now. */
+export async function checkDomain(id: string): R {
+  const { ws } = await requireWorkspace();
+  const [mb] = await db.select().from(mailboxes).where(and(eq(mailboxes.id, id), eq(mailboxes.workspaceId, ws.id)));
+  if (!mb) return { err: 'Mailbox not found.' };
+  const dns = await checkSendingDomain(mb.email);
+  if (!dns) return { err: 'Couldn’t read your DNS just now. Nothing changed; try again in a minute.' };
+  await db.update(mailboxes).set({ dns }).where(eq(mailboxes.id, mb.id));
+  revalidatePath('/app/outreach');
+  const todo = dns.items.filter((i) => !i.ok).length;
+  return { msg: todo ? `${todo} of 3 records still need a change.` : 'All three records are set up.' };
 }
 
 /* ---------- Settings ---------- */

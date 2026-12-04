@@ -373,7 +373,7 @@ export const mailboxes = pgTable('mailboxes', {
   warmupStartedAt: timestamp('warmup_started_at', { withTimezone: true }).notNull().defaultNow(),
   capMax: integer('cap_max').notNull().default(40),
   /** Last SPF / DKIM / DMARC check of the sending domain; null until checked. */
-  dns: jsonb('dns').$type<{ spf: boolean; dkim: boolean; dmarc: boolean; at: string } | null>(),
+  dns: jsonb('dns').$type<{ spf: boolean; dkim: boolean; dmarc: boolean; at: string; items?: { key: 'spf' | 'dkim' | 'dmarc'; label: string; ok: boolean; problem: string | null; fix: { type: 'TXT' | 'CNAME'; host: string; value: string | null }[]; steps: string[] }[]; host?: { name: string; url: string } | null } | null>(),
   sentDay: date('sent_day'),
   sentToday: integer('sent_today').notNull().default(0),
   nextSendAt: timestamp('next_send_at', { withTimezone: true }),
