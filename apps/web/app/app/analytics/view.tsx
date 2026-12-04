@@ -45,47 +45,51 @@ function Locked({ title, text, plan }: { title: string; text: string; plan: stri
   );
 }
 
-/** Emails sent (stacked, one axis) with replies and meetings as marks in their own lanes on the same days. */
+/** How many emails one dot stands for, so the tallest column stays under `cap` dots. Always a round number. */
+const unitFor = (max: number, cap: number) => { const raw = Math.max(1, Math.ceil(max / cap)); return [1, 2, 5, 10, 20, 25, 50, 100, 250, 500].find((u) => u >= raw) ?? raw; };
+const dotsFor = (n: number, unit: number) => (n <= 0 ? 0 : Math.max(1, Math.round(n / unit)));
+
+/**
+ * Every email as a dot, day by day: dark amber for first emails, light amber for follow-ups.
+ * Replies sit on top of the day they arrived; meetings are marked under it. No bars, no axis to read.
+ */
 function Timeline({ buckets, unit }: { buckets: Bucket[]; unit: 'day' | 'week' }) {
   const max = Math.max(1, ...buckets.map((b) => b.first + b.follow));
-  const tick = Math.ceil(max / 4) || 1;
+  const per = unitFor(max, 14);
+  const big = buckets.length <= 14;
   const every = Math.ceil(buckets.length / 6);
-  const H = 190;
-  const dot = (n: number) => (n ? Math.min(18, 7 + n * 3) : 0);
-  const lane = (k: 'replies' | 'meetings', label: string) => (
-    <div className="an-lane" role="img" aria-label={`${label}: ${buckets.reduce((a, b) => a + b[k], 0)} in this period`}>
-      <span className="an-lanel">{label}</span>
-      <div className="an-cols">{buckets.map((b) => (
-        <div key={b.start} className="an-cell" title={`${dd(b.start)}: ${b[k]} ${label.toLowerCase()}`}>
-          {b[k] ? <i className={k === 'meetings' ? 'an-mark sq' : 'an-mark'} style={{ width: dot(b[k]), height: dot(b[k]) }}>{b[k] > 1 && dot(b[k]) >= 13 ? b[k] : ''}</i> : null}
-        </div>
-      ))}</div>
-    </div>
-  );
+  const total = (k: keyof Omit<Bucket, 'start'>) => buckets.reduce((a, b) => a + b[k], 0);
   return (
     <div className="col g8">
-      <div className="an-plot">
-        <div className="an-yax" aria-hidden>{[4, 3, 2, 1, 0].map((i) => <span key={i} style={{ bottom: `${((i * tick) / Math.max(max, 4 * tick)) * 100}%` }}>{i * tick}</span>)}</div>
-        <div className="an-cols an-bars" role="img" aria-label={`Emails sent per ${unit}: ${buckets.reduce((a, b) => a + b.first, 0)} first emails and ${buckets.reduce((a, b) => a + b.follow, 0)} follow-ups`} style={{ height: H }}>
-          {[1, 2, 3, 4].map((i) => <i key={i} className="an-grid" style={{ bottom: `${((i * tick) / Math.max(max, 4 * tick)) * 100}%` }} />)}
-          {buckets.map((b) => {
-            const scale = H / Math.max(max, 4 * tick);
-            return (
-              <div key={b.start} className="an-cell an-hit" title={`${unit === 'week' ? 'Week of ' : ''}${dd(b.start)}: ${b.first} first emails, ${b.follow} follow-ups`}>
-                <div className="an-stack">
-                  {b.follow > 0 && <i style={{ height: b.follow * scale, background: C.follow }} />}
-                  {b.first > 0 && <i style={{ height: b.first * scale, background: C.first }} />}
-                </div>
-              </div>
-            );
-          })}
-        </div>
+      <div className={`an-dots${big ? ' big' : ''}`} role="img"
+        aria-label={`Per ${unit}: ${total('first')} first emails, ${total('follow')} follow-ups, ${total('replies')} human replies and ${total('meetings')} meetings`}>
+        {buckets.map((b) => (
+          <div key={b.start} className="an-day" title={`${unit === 'week' ? 'Week of ' : ''}${dd(b.start)}: ${b.first} first emails, ${b.follow} follow-ups, ${b.replies} replies, ${b.meetings} meetings`}>
+            <span className="an-em">
+              <span className="an-rep">{b.replies > 4 && <em>+{b.replies - 4}</em>}{Array.from({ length: Math.min(b.replies, 4) }, (_, i) => <i key={i} />)}</span>
+              {Array.from({ length: dotsFor(b.follow, per) }, (_, i) => <i key={`f${i}`} className="fu" />)}
+              {Array.from({ length: dotsFor(b.first, per) }, (_, i) => <i key={`n${i}`} />)}
+            </span>
+            <span className="an-mt">{b.meetings > 0 && <i>{b.meetings > 1 ? b.meetings : ''}</i>}</span>
+          </div>
+        ))}
       </div>
-      {lane('replies', 'Replies')}
-      {lane('meetings', 'Meetings')}
-      <div className="an-lane"><span className="an-lanel" /><div className="an-cols xs mut">{buckets.map((b, i) => <span key={b.start} className="an-cell" style={{ overflow: 'visible', whiteSpace: 'nowrap', justifyContent: 'flex-start' }}>{i % every === 0 ? dd(b.start) : ''}</span>)}</div></div>
+      <div className="an-dots an-axis xs mut" aria-hidden>{buckets.map((b, i) => <span key={b.start} className="an-day">{i % every === 0 ? dd(b.start) : ''}</span>)}</div>
+      <div className="row wrap g16 xs mut an-legend">
+        <span className="row g6"><i className="an-k" style={{ background: C.first }} />First email</span>
+        <span className="row g6"><i className="an-k" style={{ background: C.follow }} />Follow-up</span>
+        <span className="row g6"><i className="an-k ring" />Human reply</span>
+        <span className="row g6"><i className="an-k diamond" />Meeting booked</span>
+        <span className="ml">{per === 1 ? 'Each dot is one email' : `Each dot is about ${per} emails`}</span>
+      </div>
     </div>
   );
+}
+
+/** Sent emails as dots, the ones that got the reply filled in. */
+function DotStrip({ sent, hit, per }: { sent: number; hit: number; per: number }) {
+  const n = dotsFor(sent, per), h = Math.min(n, dotsFor(hit, per));
+  return <span className="an-strip-dots" aria-hidden>{Array.from({ length: n }, (_, i) => <i key={i} className={i < h ? 'on' : ''} />)}</span>;
 }
 
 export function AnalyticsView(p: {
@@ -112,7 +116,7 @@ export function AnalyticsView(p: {
   const drops = F.map((s, i) => (i >= 3 && F[i - 1]!.n ? { i, keep: s.n / F[i - 1]!.n } : null)).filter((x): x is { i: number; keep: number } => !!x);
   const worst = drops.length && F[2]!.n >= 10 ? drops.reduce((a, b) => (b.keep < a.keep ? b : a)) : null;
   const ratesMax = Math.max(1, ...(p.reasons?.rows ?? []).map((r) => r.humanRate));
-  const stepMax = Math.max(1, ...(p.steps?.perStep ?? []).map((x) => x.rate));
+  const stepPer = unitFor(Math.max(1, ...(p.steps?.perStep ?? []).map((x) => x.sent)), 60);
   const fresh = p.steps?.fresh, std = p.steps?.standard;
   const freshLift = fresh && std && fresh.sent >= 10 && std.sent >= 10 && std.rate > 0 ? fresh.rate / std.rate : null;
 
@@ -160,7 +164,6 @@ export function AnalyticsView(p: {
           <section className="card pad col g16 an-wide" aria-label="Over time">
             <div className="row wrap g12">
               <h2 className="an-h">Over time</h2>
-              {!table && <span className="row g12 xs mut"><span className="row g6"><i className="an-key" style={{ background: C.first }} />First emails</span><span className="row g6"><i className="an-key" style={{ background: C.follow }} />Follow-ups</span></span>}
               <button className="btn s ml" onClick={() => setTable(!table)} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button>
             </div>
             {table ? (
@@ -174,13 +177,28 @@ export function AnalyticsView(p: {
             {worst
               ? <p className="an-note">Most companies drop between <b>{F[worst.i - 1]!.label.toLowerCase()}</b> and <b>{F[worst.i]!.label.toLowerCase()}</b>: {Math.round(worst.keep * 100)}% make it through.</p>
               : <p className="xs mut" style={{ margin: 0 }}>Released to you in this period, then the companies whose emails started in it.</p>}
-            <ol className="an-funnel">
-              {F.map((s, i) => (
-                <li key={s.label} className={worst?.i === i ? 'hot' : ''}>
-                  <div className="row"><span className="sm">{s.label}</span>{i >= 2 && <span className="an-conv ml" title={`${s.label} out of ${F[i - 1]!.label.toLowerCase()}`}>{F[i - 1]!.n ? `${Math.round((s.n / F[i - 1]!.n) * 100)}%` : '–'}</span>}<strong className={`${i >= 2 ? '' : 'ml '}an-n`}>{fmt(s.n)}</strong></div>
-                  <div className="an-track"><i style={{ width: `${Math.max(s.n ? 1.5 : 0, (s.n / fTop) * 100)}%` }} /></div>
-                </li>
-              ))}
+            <ol className="an-flow">
+              {F.map((s, i) => {
+                const w = (n: number) => Math.max(n ? 4 : 0, (n / fTop) * 100);
+                const prevW = i ? w(F[i - 1]!.n) : 0, curW = w(s.n);
+                const hot = worst?.i === i;
+                return (
+                  <li key={s.label} className={hot ? 'hot' : ''}>
+                    {i > 0 && (
+                      <div className="an-fr" aria-hidden>
+                        <span />
+                        <div className="an-neck"><i style={{ clipPath: `polygon(${50 - prevW / 2}% 0, ${50 + prevW / 2}% 0, ${50 + curW / 2}% 100%, ${50 - curW / 2}% 100%)` }} /></div>
+                        <span className="an-conv">{i >= 2 ? (F[i - 1]!.n ? `${Math.round((s.n / F[i - 1]!.n) * 100)}%` : '–') : ''}</span>
+                      </div>
+                    )}
+                    <div className="an-fr">
+                      <span className="sm">{s.label}</span>
+                      <div className="an-band"><i style={{ width: `${curW}%` }} /></div>
+                      <strong className="an-n">{fmt(s.n)}</strong>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </section>
         </div>
@@ -215,13 +233,13 @@ export function AnalyticsView(p: {
           <div className="an-row">
             <section className="card pad col g12 an-wide" aria-label="Which email gets the reply">
               <h2 className="an-h">Which email gets the reply</h2>
-              {p.steps.perStep.length ? <div className="col g8">{p.steps.perStep.map((s) => (
+              {p.steps.perStep.length ? <div className="col g12">{p.steps.perStep.map((s) => (
                 <div key={s.label} className="an-step" title={`${s.replies} replies from ${s.sent} sent`}>
                   <span className="sm">{s.label}</span>
-                  <div className="an-track"><i style={{ width: `${(s.rate / stepMax) * 100}%`, background: INK }} /></div>
-                  <span className="an-num sm"><b>{pctS(s.rate)}</b> <span className="mut xs">{s.replies}/{s.sent}</span></span>
+                  <DotStrip sent={s.sent} hit={s.replies} per={stepPer} />
+                  <span className="an-num sm"><b>{pctS(s.rate)}</b> <span className="mut xs">{s.replies} of {s.sent}</span></span>
                 </div>
-              ))}</div> : <p className="sm mut" style={{ margin: 0 }}>Fills in once emails go out.</p>}
+              ))}<span className="xs mut row g6"><i className="an-k" style={{ background: INK }} />Got the reply <i className="an-k hollow" style={{ marginLeft: 8 }} />Sent{stepPer > 1 ? ` · each dot is about ${stepPer} emails` : ''}</span></div>: <p className="sm mut" style={{ margin: 0 }}>Fills in once emails go out.</p>}
               {fresh && std ? (
                 <div className="an-split">
                   <div className="col g4 f1"><strong className="sm">Follow-ups written around fresh news</strong>
