@@ -1,5 +1,5 @@
 import {
-  and, asc, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
+  and, asc, desc, gt, ne, or, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
 import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type PlanKey, type SeqStep, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
@@ -67,6 +67,21 @@ export async function enrollApproved() {
     const [mb] = await db.select({ id: mailboxes.id }).from(mailboxes).where(and(eq(mailboxes.workspaceId, e.workspaceId), eq(mailboxes.status, 'active'))).limit(1);
     if (mb) await db.update(enrollments).set({ status: 'active', nextRunAt: new Date() }).where(eq(enrollments.id, e.id));
   }
+}
+
+const RESCAN_BEFORE_FOLLOWUP_MS = 24 * 3_600_000;
+
+/**
+ * A signal found since the last email that's related to the one we wrote about (same category or same type).
+ * None found: the follow-up is written as usual. Disqualifiers are never a reason to write.
+ */
+export async function relatedFreshSignal(companyId: string, original: typeof signals.$inferSelect | undefined, since: Date | null) {
+  if (!original || !since || (!original.category && !original.subtype)) return null;
+  const related = or(...[original.category ? eq(signals.category, original.category) : null, original.subtype ? eq(signals.subtype, original.subtype) : null].filter((x) => x !== null));
+  const [s] = await db.select().from(signals)
+    .where(and(eq(signals.companyId, companyId), ne(signals.id, original.id), gt(signals.seenAt, since), related, or(isNull(signals.category), ne(signals.category, 'DISQUALIFIER'))))
+    .orderBy(desc(signals.seenAt)).limit(1);
+  return s ?? null;
 }
 
 /** Pick a mailbox with room today. Sticky per enrollment so a thread stays on one sender. */
@@ -167,22 +182,30 @@ async function runStep(e: typeof enrollments.$inferSelect) {
   } else if (d && !d.approvedAt && (ws.prefs?.approval ?? 'every') === 'every') {
     return; // waiting for the user to approve this follow-up
   } else {
+    const kind = stepKindOf(seq.steps as SeqStep[], e.stepIndex);
+    // Look again before following up: a fresh scan, once, then an hour for the scan queue to reach it.
+    if (kind !== 'close' && co.lastScannedAt && co.lastScannedAt.getTime() !== 0 && Date.now() - co.lastScannedAt.getTime() > RESCAN_BEFORE_FOLLOWUP_MS) {
+      await db.update(companies).set({ lastScannedAt: new Date(0) }).where(eq(companies.id, co.id)); // epoch = first in the scan queue
+      return db.update(enrollments).set({ nextRunAt: new Date(Date.now() + 60 * 60_000) }).where(eq(enrollments.id, e.id));
+    }
+    const fresh = kind === 'close' ? null : await relatedFreshSignal(co.id, sig ?? undefined, prev.at(-1)?.at ?? e.startedAt ?? null);
     const [owner] = await db.select().from(users).where(eq(users.id, ws.ownerId));
     const checkBase = { companyName: co.name, domain: co.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine };
     const w = await writeEmail({
       senderName: owner?.name ?? ws.name, senderCompany: ws.name, offer: ws.profile?.offer ?? '', proofPoint: ws.profile?.proofPoint ?? '',
       company: { name: co.name, domain: co.domain, industry: co.industry }, contact: { name: ct.name, role: ct.role },
       signal: { type: sig?.type ?? 'import', label: sig?.label ?? '', detail: sig?.detail },
-      step: { index: e.stepIndex, brief: step.brief, sameThread: step.sameThread, kind: stepKindOf(seq.steps as SeqStep[], e.stepIndex) },
+      step: { index: e.stepIndex, brief: step.brief, sameThread: step.sameThread, kind },
+      fresh: fresh ? { label: fresh.label, evidence: fresh.evidence ?? fresh.detail ?? '' } : null,
       previous: prev.map((p) => ({ subject: p.subject, body: p.body })),
     }, checkBase);
     await bumpUsage(ws.id, 'aiDrafts');
     // Follow-ups in the same thread may use a short subject; judge everything else.
-    const checks = checkEmail({ ...checkBase, subject: step.sameThread ? 'same thread reply' : w.subject, body: w.body, stepKind: stepKindOf(seq.steps as SeqStep[], e.stepIndex) });
+    const checks = checkEmail({ ...checkBase, subject: step.sameThread ? 'same thread reply' : w.subject, body: w.body, stepKind: kind });
     if (!allPass(checks) || (ws.prefs?.approval ?? 'every') === 'every') {
       await db.insert(drafts).values({ opportunityId: opp.id, stepIndex: e.stepIndex, subject: w.subject, body: w.body }).onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject: w.subject, body: w.body } });
       const failed = checks.filter((c) => !c.pass).map((c) => c.label);
-      await db.insert(tasks).values({ workspaceId: ws.id, opportunityId: opp.id, enrollmentId: e.id, type: 'review', title: `Approve follow-up ${e.stepIndex + 1} to ${ct.name} at ${co.name}`, note: failed.length ? `Needs: ${failed.join('; ')}` : 'Every check passes. Approve it to send.' });
+      await db.insert(tasks).values({ workspaceId: ws.id, opportunityId: opp.id, enrollmentId: e.id, type: 'review', title: `Approve follow-up ${e.stepIndex + 1} to ${ct.name} at ${co.name}`, note: `${fresh ? `Written around something new: ${fresh.label}. ` : ''}${failed.length ? `Needs: ${failed.join('; ')}` : 'Every check passes. Approve it to send.'}` });
       return db.update(enrollments).set({ status: 'paused', stoppedReason: 'follow-up waiting for approval' }).where(eq(enrollments.id, e.id));
     }
     subject = w.subject; body = w.body;

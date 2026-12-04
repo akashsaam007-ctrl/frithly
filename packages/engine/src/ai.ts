@@ -62,6 +62,8 @@ export interface DraftContext {
   angle?: string | null;
   step: { index: number; brief: string; sameThread?: boolean; kind?: 'first' | 'nudge' | 'angle' | 'close' };
   previous?: { subject: string; body: string }[];
+  /** A related signal found since the last email: the follow-up's reason to write again. */
+  fresh?: { label: string; evidence: string } | null;
 }
 
 /** What each follow-up has to do differently from the first email. */
@@ -100,6 +102,7 @@ ${ctx.angle ? `Angle: ${ctx.angle}` : ''}
 ${ctx.company.siteSummary ? `From their website: ${ctx.company.siteSummary.slice(0, 1200)}` : ''}
 This step's job: ${ctx.step.brief}${ctx.step.sameThread ? ' (sent as a reply in the same thread, so the subject is ignored; keep it short)' : ''}
 ${ctx.step.kind && ctx.step.kind !== 'first' ? FOLLOW_UP[ctx.step.kind] : ''}
+${ctx.fresh ? `New since your last email, and related to what you first wrote about: ${ctx.fresh.label}${ctx.fresh.evidence ? ` ("${ctx.fresh.evidence.slice(0, 200)}")` : ''}. Open with it in one plain line as the reason you're writing again (like "saw you've also opened a second ops role since I wrote"), then tie it to the same friction. Same rules for public facts only: never mention DNS, certificates or that you were watching them.` : ''}
 ${prev}
 ${RULES.replace('{first name}', first)}
 Reply as JSON: {"subject":"","body":""}`;

@@ -295,4 +295,22 @@ d('outreach flow', () => {
     expect((await ws()).integrations?.slack?.lastError).toMatch(/Paste a new one/);
     vi.unstubAllGlobals();
   });
+
+  it('follow-ups use a related signal found since the last email, else fall back', async () => {
+    const { db, signals, eq } = await import('@frithly/db');
+    const { relatedFreshSignal } = await import('./jobs/send');
+    const t = await thread('fresh', 'eve@q.test');
+    const lastSent = new Date(Date.now() - 2 * 864e5);
+    const add = (fp: string, category: string, subtype: string, seenAt: Date) =>
+      db.insert(signals).values({ workspaceId: t.ws.id, companyId: t.op.companyId, type: 'hiring', label: fp, fingerprint: `${t.ws.id}-${fp}`, category, subtype, seenAt }).returning().then((r) => r[0]);
+    const original = await add('ops role', 'HIRING_PAIN', 'ops_hire', new Date(Date.now() - 10 * 864e5));
+    expect(await relatedFreshSignal(t.op.companyId, original, lastSent)).toBeNull(); // nothing new: plain follow-up
+    await add('older ops role', 'HIRING_PAIN', 'ops_hire', new Date(Date.now() - 5 * 864e5)); // before the last email
+    await add('new office', 'EXPANSION', 'new_office', new Date()); // new, but unrelated
+    await add('layoffs', 'DISQUALIFIER', 'ops_hire', new Date()); // never a reason to write
+    expect(await relatedFreshSignal(t.op.companyId, original, lastSent)).toBeNull();
+    const fresh = await add('second ops role', 'HIRING_PAIN', 'ops_lead', new Date());
+    expect((await relatedFreshSignal(t.op.companyId, original, lastSent))?.id).toBe(fresh.id);
+    await db.delete(signals).where(eq(signals.companyId, t.op.companyId));
+  });
 });
