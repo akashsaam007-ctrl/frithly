@@ -11,14 +11,14 @@ const ORDER = Object.keys(CRMS) as CrmProvider[];
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet');
 const Av = ({ t, s = 16 }: { t: string; s?: number }) => <span className="av gray" style={{ width: 40, height: 40, fontSize: s, flex: 'none' }}>{t}</span>;
 
-/** The form for one CRM: paste fields, or a sign-in button (Dynamics also asks for its address first). */
+/** The form for one CRM: paste a key, or a sign-in button. */
 function ConnectForm({ k, ready, onDone }: { k: CrmProvider; ready: boolean; onDone: () => void }) {
   const { run } = useShell();
   const info = CRMS[k];
   const [v, setV] = useState<Record<string, string>>({});
   const inputs = info.fields.map((f) => (
     <label key={f.key} className="lb">{f.label}
-      <input className="inp" name={f.key} value={v[f.key] ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} required autoComplete="off" spellCheck={false} placeholder={f.placeholder} type={f.key === 'email' ? 'email' : 'text'} />
+      <input className="inp" name={f.key} value={v[f.key] ?? ''} onChange={(e) => setV({ ...v, [f.key]: e.target.value })} required autoComplete="off" spellCheck={false} placeholder={f.placeholder} />
     </label>
   ));
   if (info.kind === 'oauth') {
@@ -27,7 +27,7 @@ function ConnectForm({ k, ready, onDone }: { k: CrmProvider; ready: boolean; onD
       <form className="col g8" method="get" action={`/api/crm/${k}/start`}>
         <p className="xs mut" style={{ margin: 0 }}>{info.how}</p>
         {inputs}
-        <div className="row g8"><button className="btn s p">Sign in with {k === 'dynamics' ? 'Microsoft' : info.name}</button><button type="button" className="btn s" onClick={onDone}>Cancel</button></div>
+        <div className="row g8"><button className="btn s p">Sign in with {info.name}</button><button type="button" className="btn s" onClick={onDone}>Cancel</button></div>
       </form>
     );
   }
@@ -64,7 +64,7 @@ function CrmSection({ crm, ready }: { crm: CrmState; ready: Record<string, boole
     <div className="card pad col g12" style={{ gridColumn: '1 / -1' }}>
       <div className="col"><strong>Your CRM</strong>
         <p className="sm mut" style={{ margin: '4px 0 0' }}>When a company replies, Frithly adds the company, the person and a deal to your CRM, with the emails as notes, and moves the deal as it reaches meeting, won or lost. One way only: nothing in your CRM is changed or deleted. Connect one CRM.</p></div>
-      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(140px,1fr))', gap: 8 }}>
+      <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))', gap: 8 }}>
         {ORDER.map((k) => (
           <button key={k} className={`btn${open === k ? ' p' : ''}`} style={{ justifyContent: 'flex-start', height: 44 }} aria-expanded={open === k} onClick={() => setOpen(open === k ? null : k)}>{CRMS[k].name}</button>
         ))}

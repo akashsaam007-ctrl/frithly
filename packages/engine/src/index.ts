@@ -6,7 +6,7 @@ export * from './providers';
 export * from './finder';
 export * from './crm';
 export { openStage } from './crm-token';
-export { crmAuthUrl, crmExchangeCode, dynamicsOrg } from './crm-oauth';
+export { crmAuthUrl, crmExchangeCode } from './crm-oauth';
 export * from './mail';
 export * from './scanners/ats';
 export * from './scanners/site';

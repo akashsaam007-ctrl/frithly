@@ -553,10 +553,6 @@ export async function connectCrm(provider: CrmProvider, raw: Record<string, stri
     if (!v || v.length > 500 || (f.secret && (v.length < 10 || /\s/.test(v)))) return { err: `Check the ${f.label.toLowerCase()} and paste it again.` };
     fields[f.key] = v;
   }
-  // Addresses the user types decide where their key is sent: only the CRM's own hosts.
-  if (fields.domain && !/^(https?:\/\/)?[a-z0-9-]+\.(myfreshworks|freshsales)\.(com|io)\/?$/i.test(fields.domain)) return { err: 'Use your Freshsales address, like yourcompany.myfreshworks.com.' };
-  if (fields.url && !/^(https?:\/\/)?api\.[a-z0-9]+\.insightly\.com\/?$/i.test(fields.url)) return { err: 'Use the API URL from Insightly’s User Settings, like https://api.na1.insightly.com.' };
-  if (fields.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(fields.email)) return { err: 'Enter the email you sign in to Copper with.' };
   const secret = packCrmSecret(fields);
   let account: string;
   try {

@@ -1,5 +1,5 @@
 /**
- * CRMs connected with "Sign in with …": Salesforce, Zoho CRM and Microsoft Dynamics 365.
+ * CRMs connected with "Sign in with …": Salesforce and Zoho CRM.
  * We store the refresh token (plus the instance address) and get a fresh access token at the start of each sync.
  *
  * Server setup (each is optional; a CRM without its keys shows "Not set up on this server"):
@@ -7,10 +7,8 @@
  *               callback {APP_URL}/api/crm/salesforce/callback → SALESFORCE_CLIENT_ID, SALESFORCE_CLIENT_SECRET.
  *   Zoho:       a Server-based client at api-console.zoho.com (enable multi-DC),
  *               callback {APP_URL}/api/crm/zoho/callback → ZOHO_CLIENT_ID, ZOHO_CLIENT_SECRET.
- *   Dynamics:   the Outlook app (MS_CLIENT_ID) plus the "Dynamics CRM → user_impersonation" API permission
- *               and the redirect {APP_URL}/api/crm/dynamics/callback.
  */
-import { call, CrmError, split, type Crm, type DealStage } from './crm';
+import { call, CrmError, split, type Crm } from './crm';
 import { openStage } from './crm-token';
 
 type Secret = Record<string, string>;
@@ -20,23 +18,14 @@ type Tokens = { access_token: string; refresh_token?: string; instance_url?: str
 const env = (k: string) => process.env[k] ?? '';
 const SF_LOGIN = () => env('SALESFORCE_LOGIN_URL') || 'https://login.salesforce.com';
 const ZOHO_ACCOUNTS = 'https://accounts.zoho.com';
-const MS_LOGIN = 'https://login.microsoftonline.com/common/oauth2/v2.0';
 const ZOHO_SCOPES = 'ZohoCRM.modules.ALL,ZohoCRM.settings.fields.READ,ZohoCRM.org.READ';
-const dynScope = (org: string) => `https://${org}/user_impersonation offline_access`;
-
-/** Dynamics addresses only, so a typed address can't send the user's Microsoft token anywhere else. */
-export function dynamicsOrg(raw: string): string | null {
-  const h = raw.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-  return /^[a-z0-9-]+\.crm\d*\.dynamics\.com$/.test(h) ? h : null;
-}
 
 /** Zoho tells us which data centre the account lives in; only accept Zoho's own accounts servers. */
 const zohoAccounts = (raw?: string | null) => (raw && /^https:\/\/accounts\.zoho\.[a-z.]+$/.test(raw) ? raw : ZOHO_ACCOUNTS);
 
-export function crmAuthUrl(provider: 'salesforce' | 'zoho' | 'dynamics', state: string, redirectUri: string, org?: string): string {
+export function crmAuthUrl(provider: 'salesforce' | 'zoho', state: string, redirectUri: string): string {
   if (provider === 'salesforce') return `${SF_LOGIN()}/services/oauth2/authorize?${new URLSearchParams({ response_type: 'code', client_id: env('SALESFORCE_CLIENT_ID'), redirect_uri: redirectUri, scope: 'api refresh_token', state, prompt: 'consent' })}`;
-  if (provider === 'zoho') return `${ZOHO_ACCOUNTS}/oauth/v2/auth?${new URLSearchParams({ response_type: 'code', client_id: env('ZOHO_CLIENT_ID'), redirect_uri: redirectUri, scope: ZOHO_SCOPES, access_type: 'offline', prompt: 'consent', state })}`;
-  return `${MS_LOGIN}/authorize?${new URLSearchParams({ client_id: env('MS_CLIENT_ID'), response_type: 'code', redirect_uri: redirectUri, response_mode: 'query', scope: dynScope(org!), state, prompt: 'select_account' })}`;
+  return `${ZOHO_ACCOUNTS}/oauth/v2/auth?${new URLSearchParams({ response_type: 'code', client_id: env('ZOHO_CLIENT_ID'), redirect_uri: redirectUri, scope: ZOHO_SCOPES, access_type: 'offline', prompt: 'consent', state })}`;
 }
 
 async function tokenPost(url: string, body: Record<string, string>, label: string): Promise<Tokens> {
@@ -48,19 +37,15 @@ async function tokenPost(url: string, body: Record<string, string>, label: strin
 }
 
 /** Turns the sign-in code into the secret we store. */
-export async function crmExchangeCode(provider: 'salesforce' | 'zoho' | 'dynamics', code: string, redirectUri: string, extra: { org?: string; accountsServer?: string | null } = {}): Promise<Secret> {
+export async function crmExchangeCode(provider: 'salesforce' | 'zoho', code: string, redirectUri: string, extra: { accountsServer?: string | null } = {}): Promise<Secret> {
   const grant = { grant_type: 'authorization_code', code, redirect_uri: redirectUri };
   if (provider === 'salesforce') {
     const t = await tokenPost(`${SF_LOGIN()}/services/oauth2/token`, { ...grant, client_id: env('SALESFORCE_CLIENT_ID'), client_secret: env('SALESFORCE_CLIENT_SECRET') }, 'Salesforce sign-in');
     return { refresh: t.refresh_token!, instance: t.instance_url!, login: SF_LOGIN() };
   }
-  if (provider === 'zoho') {
-    const accounts = zohoAccounts(extra.accountsServer);
-    const t = await tokenPost(`${accounts}/oauth/v2/token`, { ...grant, client_id: env('ZOHO_CLIENT_ID'), client_secret: env('ZOHO_CLIENT_SECRET') }, 'Zoho sign-in');
-    return { refresh: t.refresh_token!, accounts, api: t.api_domain ?? 'https://www.zohoapis.com' };
-  }
-  const t = await tokenPost(`${MS_LOGIN}/token`, { ...grant, client_id: env('MS_CLIENT_ID'), client_secret: env('MS_CLIENT_SECRET'), scope: dynScope(extra.org!) }, 'Microsoft sign-in');
-  return { refresh: t.refresh_token!, org: extra.org! };
+  const accounts = zohoAccounts(extra.accountsServer);
+  const t = await tokenPost(`${accounts}/oauth/v2/token`, { ...grant, client_id: env('ZOHO_CLIENT_ID'), client_secret: env('ZOHO_CLIENT_SECRET') }, 'Zoho sign-in');
+  return { refresh: t.refresh_token!, accounts, api: t.api_domain ?? 'https://www.zohoapis.com' };
 }
 
 /** A fresh access token per client; a rotated refresh token is handed to save(). */
@@ -151,39 +136,3 @@ export function zoho(s: Secret, save?: Save): Crm {
   };
 }
 
-/* ---------- Microsoft Dynamics 365 Sales ---------- */
-
-export function dynamics(s: Secret, save?: Save): Crm {
-  const token = accessToken(s, () => tokenPost(`${MS_LOGIN}/token`, { grant_type: 'refresh_token', refresh_token: s.refresh, client_id: env('MS_CLIENT_ID'), client_secret: env('MS_CLIENT_SECRET'), scope: dynScope(s.org) }, 'Microsoft token'), save);
-  const base = `https://${s.org}/api/data/v9.2`;
-  const req = async <T>(method: string, path: string, body?: unknown) =>
-    call<T>(base + path, { method, headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json', Accept: 'application/json', 'OData-Version': '4.0', Prefer: 'return=representation' }, body: body === undefined ? undefined : JSON.stringify(body), label: `Dynamics ${method} ${path.split('?')[0]}` });
-  const lit = (v: string) => `'${v.replace(/'/g, "''")}'`;
-  const one = async (set: string, key: string, filter: string) => (await req<{ value: Record<string, string>[] }>('GET', `/${set}?$select=${key}&$filter=${encodeURIComponent(filter)}&$top=1`)).value[0]?.[key] ?? null;
-  // Dynamics' standard sales stages: 0 Qualify, 1 Develop.
-  const SALES_STAGE: Record<'replied' | 'meeting', number> = { replied: 0, meeting: 1 };
-  const closeDeal = (id: string, stage: Extract<DealStage, 'won' | 'lost'>) =>
-    req('POST', stage === 'won' ? '/WinOpportunity' : '/LoseOpportunity', { Status: stage === 'won' ? 3 : 4, OpportunityClose: { subject: stage === 'won' ? 'Won (from Frithly)' : 'Lost (from Frithly)', 'opportunityid@odata.bind': `/opportunities(${id})` } });
-  return {
-    async verify() { await req('GET', '/WhoAmI'); return `Dynamics 365 · ${s.org}`; },
-    async company(c) {
-      return (await one('accounts', 'accountid', `contains(websiteurl,${lit(c.domain)})`)) ?? (await req<{ accountid: string }>('POST', '/accounts', { name: c.name, websiteurl: `https://${c.domain}` })).accountid;
-    },
-    async person(p, companyId) {
-      const { first, last } = split(p.name);
-      return (await one('contacts', 'contactid', `emailaddress1 eq ${lit(p.email)}`)) ?? (await req<{ contactid: string }>('POST', '/contacts', { firstname: first, lastname: last || first || p.email, emailaddress1: p.email, jobtitle: p.title ?? undefined, 'parentcustomerid_account@odata.bind': `/accounts(${companyId})` })).contactid;
-    },
-    async deal(d) {
-      let id = d.existingId ?? null;
-      if (!id) id = (await req<{ opportunityid: string }>('POST', '/opportunities', { name: d.title, salesstage: SALES_STAGE[d.stage === 'meeting' ? 'meeting' : 'replied'], 'customerid_account@odata.bind': `/accounts(${d.companyId})`, ...(d.personId ? { 'parentcontactid@odata.bind': `/contacts(${d.personId})` } : {}) })).opportunityid;
-      if (d.stage === 'won' || d.stage === 'lost') await closeDeal(id, d.stage);
-      else if (d.existingId) await req('PATCH', `/opportunities(${id})`, { salesstage: SALES_STAGE[d.stage] });
-      return id;
-    },
-    async note(n) {
-      const [subject, ...rest] = n.text.split('\n');
-      const bind = n.dealId ? { 'objectid_opportunity@odata.bind': `/opportunities(${n.dealId})` } : n.personId ? { 'objectid_contact@odata.bind': `/contacts(${n.personId})` } : { 'objectid_account@odata.bind': `/accounts(${n.companyId})` };
-      return (await req<{ annotationid: string }>('POST', '/annotations', { subject: subject.slice(0, 500), notetext: rest.join('\n').trim(), ...bind })).annotationid;
-    },
-  };
-}

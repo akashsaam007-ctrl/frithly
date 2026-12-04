@@ -11,15 +11,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ provider
   const { ws } = await requireWorkspace();
   const url = new URL(req.url);
   const jar = await cookies();
-  let saved: { state?: string; provider?: string; org?: string } = {};
+  let saved: { state?: string; provider?: string } = {};
   try { saved = JSON.parse(jar.get('fr_crm')?.value ?? '{}'); } catch { /* treated as expired below */ }
   jar.delete('fr_crm');
   const provider = (await params).provider;
   const code = url.searchParams.get('code');
   if (!code || !saved.state || saved.provider !== provider || !safeEqual(saved.state, url.searchParams.get('state') ?? '')) return back('e=Sign-in+was+cancelled+or+expired.+Try+again.');
-  if (provider !== 'salesforce' && provider !== 'zoho' && provider !== 'dynamics') return back('e=Unknown+CRM.');
+  if (provider !== 'salesforce' && provider !== 'zoho') return back('e=Unknown+CRM.');
   try {
-    const secret = JSON.stringify(await crmExchangeCode(provider, code, `${process.env.APP_URL}/api/crm/${provider}/callback`, { org: saved.org, accountsServer: url.searchParams.get('accounts-server') }));
+    const secret = JSON.stringify(await crmExchangeCode(provider, code, `${process.env.APP_URL}/api/crm/${provider}/callback`, { accountsServer: url.searchParams.get('accounts-server') }));
     let current = secret;
     const account = await crmClient(provider, secret, async (s) => { current = s; }).verify();
     await saveCrm(ws, provider, current, account);
