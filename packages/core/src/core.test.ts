@@ -74,3 +74,27 @@ describe('crypto and replies', () => {
     expect(quickClassify('Re: x', 'Thanks, not right now. Check back in February.')).toBe('later');
   });
 });
+
+import { allEmailCandidates } from './permutations';
+describe('allEmailCandidates', () => {
+  it('lists common patterns first and covers the rest', () => {
+    const c = allEmailCandidates('Dana Ruiz', 'Halden.com').map((x) => x.email);
+    expect(c.slice(0, 4)).toEqual(['dana@halden.com', 'dana.ruiz@halden.com', 'danaruiz@halden.com', 'druiz@halden.com']);
+    expect(c).toContain('ruiz.dana@halden.com');
+    expect(c).toContain('dana.r@halden.com');
+    expect(new Set(c).size).toBe(c.length);
+  });
+  it('handles middle names, compound and hyphenated names', () => {
+    const c = allEmailCandidates('Gabriel José García Márquez', 'acme.io').map((x) => x.email);
+    expect(c).toContain('gabriel.marquez@acme.io');
+    expect(c).toContain('gabriel.j.marquez@acme.io');
+    expect(c).toContain('gabriel.josegarciamarquez@acme.io');
+    const h = allEmailCandidates('Anne-Marie Smith-Jones', 'acme.io').map((x) => x.email);
+    expect(h).toContain('annemarie.smithjones@acme.io');
+    expect(h).toContain('anne.jones@acme.io');
+  });
+  it('skips last-name patterns when there is only a first name', () => {
+    const c = allEmailCandidates('Priya', 'acme.io');
+    expect(c.map((x) => x.email)).toEqual(['priya@acme.io']);
+  });
+});

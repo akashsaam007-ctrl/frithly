@@ -1,6 +1,7 @@
 export * from './http';
 export * from './ai';
 export * from './verify';
+export * from './mailbox';
 export * from './mail';
 export * from './scanners/ats';
 export * from './scanners/site';

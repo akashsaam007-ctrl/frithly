@@ -20,3 +20,4 @@ design/landing/.taste-skill/
 .impeccable/questions/
 .impeccable/mocks/
 .impeccable/config.local.json
+.find-email-cache.json
