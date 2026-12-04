@@ -1,12 +1,12 @@
 import {
-  and, asc, companies, count, db, desc, drafts, enrollments, eq, gt, gte, inArray, isNull, jobPostings, lt, max, ne, or, opportunities, signals, snapshots, workspaces,
+  and, asc, companies, count, db, desc, drafts, enrollments, eq, fetchCache, gt, gte, inArray, isNull, jobPostings, lt, max, ne, or, opportunities, orgs, signals, snapshots, sql, workspaces,
 } from '@frithly/db';
 import {
   DEFAULT_GATE, PLANS, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
 import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, companyNews, scanSite, triageSignals } from '@frithly/engine';
-import { log } from '../lib';
+import { cached, log } from '../lib';
 
 const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
 
@@ -64,14 +64,19 @@ export async function scanCompany(companyId: string) {
   const add = (subtype: Subtype, evidence: string, o: Partial<Candidate> = {}) =>
     cands.push({ subtype, evidence, eventDate: o.eventDate ?? now, fingerprint: o.fingerprint ?? `${subtype}:${sha256(evidence).slice(0, 16)}`, needsTriage: o.needsTriage ?? false, meta: o.meta, url: o.url });
 
+  // The shared pool already knows this one is a staffing agency (another workspace's scan found out).
+  const [org] = await db.select({ ats: orgs.ats, isAgency: orgs.isAgency }).from(orgs).where(eq(orgs.domain, co.domain));
+  if (org?.isAgency) { await db.update(companies).set({ isAgency: true, lastScannedAt: now }).where(eq(companies.id, co.id)); return; }
+
   /* A. Job boards: track every post, then read titles and descriptions. */
   let jobStack: string[] = [];
-  let ats = co.ats;
-  if (!ats) { ats = await detectAts(co.domain, co.name !== co.domain ? co.name : undefined); if (ats) patch.ats = ats; }
+  let ats = co.ats ?? org?.ats ?? null;
+  if (!ats) ats = await cached(`ats:${co.domain}`, 24 * 7, () => detectAts(co.domain, co.name !== co.domain ? co.name : undefined), true);
+  if (ats && !co.ats) patch.ats = ats;
   // Careful platforms (ADP, Workday, Paylocity, UKG, iCIMS) are read at most every 3 days per company.
   const careful = ats && CAREFUL_BOARDS.has(ats.provider) && daysSince(await lastSnapshotAt(co.id, 'ats_read')) < 3;
   // A board we can't read right now (blocked, paused, over its limit) is unknown, not empty: skip it this scan.
-  const jobs = ats && !careful ? await fetchJobs(ats as AtsRef).catch((e) => { log('scan', 'job board unreadable', { company: co.domain, error: String(e) }); return null; }) : null;
+  const jobs = ats && !careful ? await cached(`jobs:${ats.provider}:${ats.slug}`, 6, () => fetchJobs(ats as AtsRef)).catch((e) => { log('scan', 'job board unreadable', { company: co.domain, error: String(e) }); return null; }) : null;
   if (ats && jobs) await db.insert(snapshots).values({ companyId: co.id, source: 'ats_read', hash: String(Date.now()), payload: { n: jobs.length } });
   if (ats && jobs) {
     const known = await db.select().from(jobPostings).where(eq(jobPostings.companyId, co.id));
@@ -79,7 +84,7 @@ export async function scanCompany(companyId: string) {
     // Boards that list titles only: read the full post for new roles worth reading (8 per scan at most).
     const worth = jobs.filter((j) => !j.text && !byExt.has(j.id) && (matchesRoles(j.title, profile?.hiringRoles ?? []) || isBackOffice(j.title))).slice(0, 8);
     for (const j of worth) {
-      const d = await jobDetail(ats as AtsRef, j).catch(() => null);
+      const d = await cached(`job:${ats.provider}:${ats.slug}:${j.id}`, 24 * 7, () => jobDetail(ats as AtsRef, j)).catch(() => null);
       if (d) { j.text = d.text; j.postedAt ??= d.postedAt; }
     }
     const closed = known.filter((k) => k.closedAt).map((k) => ({ title: k.title, closedAt: k.closedAt! }));
@@ -133,7 +138,13 @@ export async function scanCompany(companyId: string) {
   }
 
   /* B. Website: pricing changes, site problems, GitHub org discovery. */
-  const site = await scanSite(co.domain);
+  const site = await cached(`site:${co.domain}`, 10, async () => {
+    const r = await scanSite(co.domain);
+    // Counted per real fetch, not per workspace: three failed reads in a row retire it from the pool.
+    await db.insert(orgs).values({ domain: co.domain, failCount: r.ok ? 0 : 1 })
+      .onConflictDoUpdate({ target: orgs.domain, set: { failCount: r.ok ? 0 : sql`${orgs.failCount} + 1` } });
+    return r;
+  });
   if (site.ok) {
     if (site.name && co.name === co.domain) patch.name = site.name;
     if (!co.githubOrg && site.githubOrg) patch.githubOrg = site.githubOrg;
@@ -147,7 +158,7 @@ export async function scanCompany(companyId: string) {
   }
 
   /* C. DNS: vendor verifications added or removed, mail gateway and outbound senders. Baseline on first sight. */
-  const dnsNow = await dnsState(co.domain);
+  const dnsNow = await cached(`dns:${co.domain}`, 10, () => dnsState(co.domain));
   if (dnsNow) {
     const s = await snapshot(co.id, 'dns', dnsNow);
     if (s.status === 'changed' && s.prev) {
@@ -161,7 +172,7 @@ export async function scanCompany(companyId: string) {
 
   /* D. Certificates (every 3 days): new subdomains like sso., status., api., eu. */
   if (daysSince(await lastSnapshotAt(co.id, 'ssl')) >= 3) {
-    const subs = await certSubdomains(co.domain);
+    const subs = await cached(`ssl:${co.domain}`, 24, () => certSubdomains(co.domain));
     const s = await snapshot(co.id, 'ssl', subs.map((x) => x.name).sort());
     const prev = new Set(s.prev ?? []);
     for (const sub of subs) {
@@ -173,9 +184,9 @@ export async function scanCompany(companyId: string) {
   }
 
   /* E. GitHub (weekly): notable SDKs and clouds added or removed in public repos. */
-  const org = patch.githubOrg ?? co.githubOrg;
-  if (org && daysSince(await lastSnapshotAt(co.id, 'github')) >= 7) {
-    const st = await githubStack(org);
+  const gh = patch.githubOrg ?? co.githubOrg;
+  if (gh && daysSince(await lastSnapshotAt(co.id, 'github')) >= 7) {
+    const st = await cached(`github:${gh}`, 72, () => githubStack(gh));
     if (st) {
       const s = await snapshot(co.id, 'github', st.tools);
       if (s.status === 'changed' && s.prev) {
@@ -188,7 +199,7 @@ export async function scanCompany(companyId: string) {
   /* F. News: one search per company, at most daily for hot companies and every 3 days otherwise. Hacker News launches. */
   const name = patch.name ?? co.name;
   if (daysSince(await lastSnapshotAt(co.id, 'news_read')) >= (co.tier === 'hot' ? 1 : 3)) {
-    const news = await companyNews(name, co.domain);
+    const news = await cached(`news:${co.domain}`, 10, () => companyNews(name, co.domain));
     if (news) {
       await db.insert(snapshots).values({ companyId: co.id, source: 'news_read', hash: String(Date.now()), payload: { n: news.length } });
       for (const n of news.slice(0, 8)) {
@@ -196,9 +207,13 @@ export async function scanCompany(companyId: string) {
       }
     }
   }
-  for (const h of (await hnLaunches(name, co.domain)).slice(0, 2)) add('LAUNCH', h.title, { eventDate: h.at, fingerprint: `LAUNCH:${h.url}`, url: h.url });
+  for (const h of (await cached(`hn:${co.domain}`, 10, () => hnLaunches(name, co.domain))).slice(0, 2)) add('LAUNCH', h.title, { eventDate: h.at, fingerprint: `LAUNCH:${h.url}`, url: h.url });
 
   await db.update(companies).set(patch).where(eq(companies.id, co.id));
+  // Keep the shared pool current: alive, its board, its tools.
+  const alive = site.ok || !!jobs;
+  await db.insert(orgs).values({ domain: co.domain, name: patch.name ?? co.name, ats: ats ?? null, tech: patch.tech ?? co.tech ?? [], source: 'scan', lastSeen: alive ? now : null })
+    .onConflictDoUpdate({ target: orgs.domain, set: { ...(ats ? { ats } : {}), ...(alive ? { lastSeen: now } : {}) } });
 
   /* Save. Only rows that are new (by fingerprint) go to triage, so unchanged companies cost nothing. */
   const fresh: { id: string; subtype: Subtype; evidence: string; source: string }[] = [];
@@ -211,11 +226,22 @@ export async function scanCompany(companyId: string) {
     }).onConflictDoNothing().returning({ id: signals.id });
     if (row && c.needsTriage) fresh.push({ id: row.id, subtype: c.subtype, evidence: c.evidence, source: c.fingerprint.includes(':news:') ? 'news headline' : 'job post' });
   }
-  if (fresh.length && process.env.ANTHROPIC_API_KEY) {
-    const t = await triageSignals({ name, domain: co.domain, about: site.ok ? `${site.name ?? ''}: ${site.text.slice(0, 300)}` : undefined }, fresh);
-    for (const v of t.verdicts) if (fresh.some((f) => f.id === v.id)) await db.update(signals).set({ verified: !!v.verified }).where(eq(signals.id, v.id));
+  // A headline or post judged once is judged for every workspace: same company, same text, same verdict.
+  const tKey = (f: { evidence: string }) => `triage:${co.domain}:${sha256(f.evidence).slice(0, 24)}`;
+  const judged = fresh.length ? new Map((await db.select().from(fetchCache).where(inArray(fetchCache.key, fresh.map(tKey)))).map((r) => [r.key, (r.payload as { v: boolean }).v])) : new Map<string, boolean>();
+  for (const f of fresh) if (judged.has(tKey(f))) await db.update(signals).set({ verified: judged.get(tKey(f)) }).where(eq(signals.id, f.id));
+  const todo = fresh.filter((f) => !judged.has(tKey(f)));
+  if (todo.length && process.env.ANTHROPIC_API_KEY) {
+    const t = await triageSignals({ name, domain: co.domain, about: site.ok ? `${site.name ?? ''}: ${site.text.slice(0, 300)}` : undefined }, todo);
+    for (const v of t.verdicts) {
+      const f = todo.find((x) => x.id === v.id);
+      if (!f) continue;
+      await db.update(signals).set({ verified: !!v.verified }).where(eq(signals.id, v.id));
+      await db.insert(fetchCache).values({ key: tKey(f), payload: { v: !!v.verified } }).onConflictDoNothing();
+    }
     if (t.staffingAgency) {
       await db.update(companies).set({ isAgency: true }).where(eq(companies.id, co.id));
+      await db.update(orgs).set({ isAgency: true }).where(eq(orgs.domain, co.domain));
       await db.insert(signals).values({ workspaceId: co.workspaceId, companyId: co.id, type: 'disqualifier', label: SUBTYPES.STAFFING_AGENCY.label, fingerprint: 'STAFFING_AGENCY', category: 'DISQUALIFIER', subtype: 'STAFFING_AGENCY', evidence: 'Job posts are for undisclosed clients', eventDate: now, baseWeight: 0, verified: true }).onConflictDoNothing();
     }
   }

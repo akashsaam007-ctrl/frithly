@@ -1,4 +1,4 @@
-import { and, contacts, db, enrollments, eq, inArray, isNull, messages, opportunities, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
+import { and, contacts, db, enrollments, eq, fetchCache, inArray, isNull, messages, opportunities, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
 import { DEFAULT_WINDOW, type Window } from '@frithly/core';
 
 export const log = (scope: string, msg: string, extra?: unknown) =>
@@ -75,4 +75,23 @@ export async function pruneUnengaged(days = 365) {
     and not exists (select 1 from ${opportunities} o where o.contact_id = ${contacts.id} and o.status in ('replied','meeting','won'))`).returning({ id: contacts.id });
   if (gone.length) log('privacy', 'old unengaged contacts deleted', { n: gone.length });
   return gone.length;
+}
+
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+/**
+ * Shared fetch cache: one fetch per key per TTL, reused by every workspace that watches the same company.
+ * Throws are never cached; null is cached only with keepNull (a real "nothing there", not a failed read).
+ */
+export async function cached<T>(key: string, ttlHours: number, fn: () => Promise<T>, keepNull = false): Promise<T> {
+  const [hit] = await db.select().from(fetchCache).where(eq(fetchCache.key, key));
+  if (hit && Date.now() - hit.fetchedAt.getTime() < ttlHours * 3_600_000) {
+    // jsonb turns Dates into strings: bring them back.
+    return JSON.parse(JSON.stringify((hit.payload as { v: T }).v), (_k, v) => (typeof v === 'string' && ISO.test(v) ? new Date(v) : v));
+  }
+  const v = await fn();
+  if (v != null || keepNull) {
+    const row = { key, payload: { v } as unknown, fetchedAt: new Date() };
+    await db.insert(fetchCache).values(row).onConflictDoUpdate({ target: fetchCache.key, set: row });
+  }
+  return v;
 }

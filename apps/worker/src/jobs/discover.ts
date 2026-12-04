@@ -1,11 +1,12 @@
-import { and, companies, count, db, eq, exclusions, gte, inArray, opportunities, orgs, workspaces } from '@frithly/db';
+import { and, companies, count, db, eq, exclusions, gte, inArray, opportunities, orgs, signals, workspaces } from '@frithly/db';
 import type { IcpTrigger, Profile, Prefs } from '@frithly/db/types';
 import {
   addressText, canonicalDomain, classifyFit, companiesInHeadlines, defaultTriggers, discoverHiring, hasAI, headlineSubject, normDomain, normName,
   proposeTriggers, resolveDomain, ruleFit, scanSite, searchNews, similarCompanies, siteRank, tooBigFor, ycCandidates, type IcpBrief,
 } from '@frithly/engine';
-import { PLANS, type PlanKey } from '@frithly/core';
+import { PLANS, SUBTYPES, type PlanKey } from '@frithly/core';
 import { log } from '../lib';
+import { poolCandidates } from './pool';
 
 /**
  * The self-filling list. Once a day per workspace: turn the ICP into trigger searches, find the
@@ -38,7 +39,7 @@ export async function ensureTriggers(ws: typeof workspaces.$inferSelect): Promis
   return merged;
 }
 
-interface Candidate { name: string; domain?: string; via: string; source: 'trigger' | 'directory' | 'hiring' | 'lookalike'; hot: boolean }
+interface Candidate { name: string; domain?: string; via: string; source: 'trigger' | 'directory' | 'hiring' | 'lookalike' | 'pool'; hot: boolean; raise?: { at: Date; amount: number | null; url: string | null } }
 
 async function triggerCandidates(triggers: IcpTrigger[], perRun = 6): Promise<Candidate[]> {
   const on = triggers.filter((t) => t.enabled).sort(() => Math.random() - 0.5).slice(0, perRun);
@@ -72,7 +73,7 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
   const budget = ws.prefs.discoveryPerDay ?? PER_DAY[ws.plan] ?? 25;
   const since = new Date(); since.setUTCHours(0, 0, 0, 0);
   const [done] = await db.select({ n: count() }).from(companies)
-    .where(and(eq(companies.workspaceId, ws.id), inArray(companies.source, ['trigger', 'directory', 'hiring', 'lookalike']), gte(companies.createdAt, since)));
+    .where(and(eq(companies.workspaceId, ws.id), inArray(companies.source, ['trigger', 'directory', 'hiring', 'lookalike', 'pool']), gte(companies.createdAt, since)));
   let room = budget - done.n;
   if (room <= 0) return;
 
@@ -104,10 +105,17 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
   const excluded = new Set((await db.select({ d: exclusions.domain }).from(exclusions).where(eq(exclusions.workspaceId, ws.id))).map((x) => x.d));
   if (ws.website) excluded.add(normDomain(ws.website));
 
+  // Fresh raises from the shared pool (SEC Form D): up to 30% of the day, ahead of directories and lookalikes.
+  const pool = (await poolCandidates(ws.profile.countries, new Set([...haveDomains, ...excluded]), Math.ceil(room * 0.3))).map((o): Candidate => ({
+    name: o.name ?? o.domain, domain: o.domain, source: 'pool', hot: true,
+    via: `${o.fundingAmount ? `Raised $${(o.fundingAmount / 1e6).toFixed(o.fundingAmount < 1e7 ? 1 : 0)}M` : 'Filed to raise a private round'} (SEC Form D, ${o.fundedAt!.toISOString().slice(0, 10)})`,
+    raise: { at: o.fundedAt!, amount: o.fundingAmount, url: o.fundingUrl },
+  }));
+
   let added = 0, unresolved = 0, skipped = 0;
   // Trigger news fills at most 70% of the day, so directories and lookalikes always get a turn.
   let triggerRoom = Math.ceil(room * 0.7);
-  const others = cands.filter((c) => c.source !== 'trigger');
+  const others = [...pool, ...cands.filter((c) => c.source !== 'trigger')];
   const ordered = [...cands.filter((c) => c.source === 'trigger'), ...others];
   for (const c of ordered) {
     if (room <= 0) break;
@@ -135,6 +143,11 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
     const [row] = await db.insert(companies).values({
       workspaceId: ws.id, domain, name: c.name, source: c.source, discoveredVia: c.via.slice(0, 300), tier: c.hot ? 'hot' : 'warm',
     }).onConflictDoNothing().returning({ id: companies.id });
+    if (row && c.raise) {
+      const d = SUBTYPES.FUNDING;
+      await db.insert(signals).values({ workspaceId: ws.id, companyId: row.id, type: d.category.toLowerCase(), label: d.label, detail: c.via, url: c.raise.url, fingerprint: `FUNDING:formd:${c.raise.at.toISOString().slice(0, 10)}`,
+        category: d.category, subtype: 'FUNDING', evidence: c.via, eventDate: c.raise.at, baseWeight: d.weight, verified: true, meta: { source: 'SEC Form D' } }).onConflictDoNothing();
+    }
     if (row) { await enqueueFit(row.id); added++; room--; if (c.source === 'trigger') triggerRoom--; }
   }
   log('discover', 'workspace', { ws: ws.id, candidates: cands.length, added, unresolved, skipped });

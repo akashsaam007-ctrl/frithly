@@ -37,6 +37,8 @@ const POLICIES: [RegExp, Policy][] = [
   [/^githubusercontent\.com$/, { gapMs: 500, perHour: 1500, perDay: 15_000 }],
   [/^(yc-oss\.github\.io|github\.io|tranco-list\.eu)$/, { gapMs: 5_000, perHour: 10, perDay: 50 }],
   [/^ycombinator\.com$/, { gapMs: 3_000, perHour: 60, perDay: 500 }],
+  // EDGAR allows 10 a second; we use well under half.
+  [/^sec\.gov$/, { gapMs: 250, perHour: 3000, perDay: 8000 }],
 ];
 /** Any other site (mostly company websites): one request every 1.5 s, at most 60 an hour. */
 const DEFAULT_POLICY: Policy = { gapMs: DEFAULT_GAP_MS, perHour: 60, perDay: 400 };

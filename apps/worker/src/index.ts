@@ -7,6 +7,7 @@ import { autoApprove, enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
 import { learnAll } from './jobs/learn';
+import { poolDaily } from './jobs/pool';
 import { log, pruneUnengaged } from './lib';
 
 /**
@@ -35,6 +36,7 @@ const Q = {
   learn: 'learn-tick',
   crm: 'crm-tick',
   integrations: 'integrations-tick',
+  pool: 'pool-tick',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -68,6 +70,8 @@ await boss.work(Q.crm, one(() => syncCrmAll()));
 await boss.work(Q.integrations, one(() => integrationsAll()));
 await boss.work(Q.learn, one(async () => { await learnAll(); await pruneUnengaged(); }));
 await boss.schedule(Q.learn, '10 1 * * *'); // learn first, so tonight's discovery uses it
+await boss.work(Q.pool, one(() => poolDaily()));
+await boss.schedule(Q.pool, '20 1 * * *'); // new Form D raises in the pool before tonight's discovery
 await boss.schedule(Q.discoverTick, '40 1 * * *');
 await boss.schedule(Q.scanTick, '*/20 * * * *');
 await boss.schedule(Q.releaseTick, '5 * * * *');

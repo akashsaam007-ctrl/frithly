@@ -210,6 +210,27 @@ export const orgs = pgTable('orgs', {
   canonical: text('canonical'),
   siteOk: boolean('site_ok'),
   checkedAt: timestamp('checked_at', { withTimezone: true }).notNull().defaultNow(),
+  /* The shared pool: every company any workspace watches, plus new ones from daily feeds. */
+  /** Where it entered the pool: scan | sec_form_d | news. */
+  source: text('source'),
+  /** Latest known raise (SEC Form D filing date and amount in USD). */
+  fundedAt: timestamp('funded_at', { withTimezone: true }),
+  fundingAmount: integer('funding_amount'),
+  fundingUrl: text('funding_url'),
+  /** Last time a scan or a feed saw it alive. */
+  lastSeen: timestamp('last_seen', { withTimezone: true }),
+  status: text('status').$type<'active' | 'retired'>().notNull().default('active'),
+  retiredReason: text('retired_reason'),
+  isAgency: boolean('is_agency').notNull().default(false),
+  /** Site fetches failed in a row; 3 retires it. */
+  failCount: integer('fail_count').notNull().default(0),
+}, (t) => [index('orgs_pool').on(t.status, t.fundedAt)]);
+
+/** Shared fetch results (job board, site, DNS, certificates, GitHub, news, AI triage): fetched once per TTL, reused by every workspace. */
+export const fetchCache = pgTable('fetch_cache', {
+  key: text('key').primaryKey(),
+  payload: jsonb('payload').notNull(),
+  fetchedAt: timestamp('fetched_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /** Companies a workspace never wants added: customers, open deals, competitors, do-not-contact. */

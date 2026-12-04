@@ -42,7 +42,7 @@ d('signal engine', () => {
     process.env.SCANNER_MIN_GAP_MS = '0';
     vi.stubGlobal('fetch', vi.fn(async (input: string | URL) => fakeFetch(String(input))));
     const { db, sql, users, workspaces, companies } = await import('@frithly/db');
-    await db.execute(sql`truncate users, workspaces, suppressions, domain_mail cascade`);
+    await db.execute(sql`truncate users, workspaces, suppressions, domain_mail, orgs, fetch_cache cascade`);
     const [u] = await db.insert(users).values({ email: 'a@b.test' }).returning();
     const [ws] = await db.insert(workspaces).values({ name: 'B', ownerId: u.id, plan: 'pro', onboardedAt: new Date(),
       profile: { offer: 'x', proofPoint: '', industries: [], sizes: [], countries: [], keywords: [], titles: ['VP Sales'], hiringRoles: ['RevOps'], competitors: ['HubSpot'] } }).returning();
@@ -79,10 +79,32 @@ d('signal engine', () => {
   it('turns a DNS change into a signal (first sight is baseline only)', async () => {
     dnsTxt.push(['hubspot-developer-verification=abc']);
     const { scanCompany } = await import('./jobs/scan');
+    // The cached DNS read is past its TTL.
+    { const { db, fetchCache, eq } = await import('@frithly/db'); await db.delete(fetchCache).where(eq(fetchCache.key, 'dns:acme.test')); }
     await scanCompany(companyId);
     const { db, signals, eq, and } = await import('@frithly/db');
     const s = await db.select().from(signals).where(and(eq(signals.companyId, companyId), eq(signals.subtype, 'TECH_ADOPTION')));
     expect(s.map((x) => x.evidence)).toEqual(['Added HubSpot domain verification']);
+  });
+
+  it('a second workspace watching the same company reuses the fetches and the AI verdicts', async () => {
+    const { db, users, workspaces, companies, signals, orgs, eq } = await import('@frithly/db');
+    const { scanCompany } = await import('./jobs/scan');
+    const [u] = await db.insert(users).values({ email: 'c@d.test' }).returning();
+    const [ws] = await db.insert(workspaces).values({ name: 'C', ownerId: u.id, plan: 'pro', onboardedAt: new Date(),
+      profile: { offer: 'x', proofPoint: '', industries: [], sizes: [], countries: [], keywords: [], titles: ['VP Sales'], hiringRoles: ['RevOps'], competitors: ['HubSpot'] } }).returning();
+    const [co] = await db.insert(companies).values({ workspaceId: ws.id, domain: 'acme.test', name: 'Acme' }).returning();
+    const calls = (fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length;
+    const judged = triage.mock.calls.length;
+    await scanCompany(co.id);
+    expect((fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBe(calls); // board, site, DNS, certs, news: all from the cache
+    expect(triage.mock.calls.length).toBe(judged);
+    const s = await db.select().from(signals).where(eq(signals.companyId, co.id));
+    expect(s.find((x) => x.subtype === 'NEW_LEADER')?.verified).toBe(true);
+    expect((await db.select().from(companies).where(eq(companies.id, co.id)))[0].ats).toEqual({ provider: 'greenhouse', slug: 'acme' });
+    const [org] = await db.select().from(orgs).where(eq(orgs.domain, 'acme.test'));
+    expect(org.lastSeen).toBeTruthy();
+    expect(org.failCount).toBe(0);
   });
 
   it('drops an unreleased account from the pool on layoffs', async () => {
