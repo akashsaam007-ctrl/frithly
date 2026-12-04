@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frithly: find B2B companies with a reason to buy this week</title>
+<meta name="description" content="Describe your buyer in plain words. Frithly checks companies daily for fit and real buying moments, verifies the decision maker's email in-house, and writes plain-text outreach backed by the exact line they published.">
+<meta property="og:title" content="Frithly: find B2B companies with a reason to buy this week">
+<meta property="og:description" content="Companies checked daily for fit and buying moments, the decision maker with a checked email, and outreach backed by the line they published. 14-day trial, no card.">
+<meta property="og:image" content="/landing/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/landing/logo.png">
+<meta name="theme-color" content="#0b0c0e">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* 60 / 30 / 10: obsidian surface, bordered containers, amber action and green status */
+:root {
+  --bg: #0b0c0e;
+  --box: #13161c;
+  --line: #1e222b;
+  --head: #f4f5f7;
+  --body: #9ca3af;
+  --meta: #6b7280;
+  --amber: #e5a93c;
+  --amber-tint: rgba(229, 169, 60, .12);
+  --green: #22c55e;
+  --sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --wrap: min(1200px, 100% - 48px);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; -webkit-text-size-adjust: 100%; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--bg); color: var(--body); font: 400 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.wrap { width: var(--wrap); margin-inline: auto; }
+h1, h2, h3 { color: var(--head); font-weight: 600; letter-spacing: -.025em; text-wrap: balance; margin: 0; }
+p { margin: 0; }
+.mono { font-family: var(--mono); font-size: 12.5px; color: var(--meta); }
+.skip { position: absolute; left: -999px; top: 8px; background: var(--amber); color: var(--bg); padding: 10px 14px; border-radius: 6px; z-index: 50; }
+.skip:focus { left: 12px; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 18px; border-radius: 6px; font: 500 15px/1 var(--sans); text-decoration: none; border: 1px solid transparent; cursor: pointer; white-space: nowrap; transition: background-color 150ms, border-color 150ms; }
+.btn--amber { background: var(--amber); color: var(--bg); }
+.btn--amber:hover { background: #efb850; }
+.btn--ghost { background: transparent; color: var(--head); border-color: var(--line); }
+.btn--ghost:hover { border-color: #353b48; }
+.btn:active { transform: translateY(1px); }
+
+/* nav */
+.nav { position: sticky; top: 0; z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); }
+.nav .wrap { display: flex; align-items: center; gap: 28px; height: 64px; }
+.brand { display: flex; align-items: center; gap: 9px; color: var(--head); font-weight: 600; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
+.brand img { height: 20px; width: auto; }
+.nav__links { display: flex; gap: 24px; margin-left: 16px; }
+.nav__links a, .nav__in { text-decoration: none; font-size: 14.5px; color: var(--body); }
+.nav__links a:hover, .nav__in:hover { color: var(--head); }
+.sp { flex: 1; }
+.nav .btn { height: 36px; font-size: 14px; padding: 0 14px; }
+@media (max-width: 860px) { .nav__links, .nav__in { display: none; } }
+
+/* sections */
+.sec { padding: 112px 0; border-top: 1px solid var(--line); }
+.sec__head { max-width: 720px; }
+.h2 { font-size: clamp(30px, 3.6vw, 44px); line-height: 1.1; }
+.sub { margin-top: 16px; max-width: 46em; font-size: 17px; }
+.box { background: var(--box); border: 1px solid var(--line); border-radius: 8px; }
+@media (max-width: 640px) { .sec { padding: 80px 0; } }
+
+/* hero */
+.hero { padding: 80px 0 104px; }
+.hero__grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: 56px; align-items: start; }
+.hero h1 { font-size: clamp(38px, 4.8vw, 60px); line-height: 1.04; letter-spacing: -.03em; }
+.hero__sub { margin-top: 20px; font-size: 17.5px; max-width: 34em; }
+.ask { margin-top: 32px; padding: 6px; display: flex; gap: 6px; }
+.ask textarea { flex: 1; min-width: 0; min-height: 52px; resize: none; padding: 14px 12px; background: transparent; border: 0; border-radius: 6px; color: var(--head); font: 400 15px/1.45 var(--sans); }
+.ask textarea::placeholder { color: var(--meta); }
+.ask textarea:focus-visible { outline: none; }
+.ask:focus-within { border-color: #3a4150; }
+.ask .btn { align-self: flex-end; }
+.samples { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 14px; }
+.samples span { color: var(--meta); }
+.samples button { background: none; border: 0; padding: 4px 2px; color: var(--body); font: inherit; text-decoration: underline; text-decoration-color: #3a4150; text-underline-offset: 3px; cursor: pointer; }
+.samples button:hover { color: var(--head); }
+.trial { margin-top: 18px; font-size: 14px; color: var(--meta); }
+
+/* matches shown under the input */
+.matches { margin-top: 20px; display: none; }
+.matches.is-on { display: block; }
+.matches__head { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.matches__head b { color: var(--head); font-weight: 500; font-size: 14px; }
+.m { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.m b { color: var(--head); font-weight: 500; }
+.m .why { grid-column: 1 / -1; color: var(--body); }
+.m .mono { white-space: nowrap; }
+.matches__foot { padding: 14px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.matches__foot p { font-size: 14px; }
+.matches__note { padding: 14px; font-size: 14.5px; }
+
+/* the product card */
+.card { padding: 0; }
+.card__top { padding: 18px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.card__top b { color: var(--head); font-weight: 500; font-size: 16px; }
+.part { padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.part:last-child { border-bottom: 0; }
+.label { display: block; margin-bottom: 10px; font-size: 13px; font-weight: 500; color: var(--head); }
+.label em { font-style: normal; color: var(--meta); font-weight: 400; }
+.src { display: block; margin-bottom: 10px; word-break: break-all; }
+.quote { font-size: 14.5px; line-height: 1.65; color: var(--body); }
+.quote mark { background: var(--amber-tint); color: var(--head); padding: 1px 3px; border-radius: 3px; }
+.who { font-size: 14.5px; color: var(--head); }
+.who a { color: var(--body); text-underline-offset: 3px; }
+.checked { color: var(--green); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.mail { margin-top: 2px; font-family: var(--mono); font-size: 13px; color: var(--body); }
+.subject { font-family: var(--mono); font-size: 13px; color: var(--meta); }
+.subject b { color: var(--head); font-weight: 400; }
+.body { margin-top: 10px; font-size: 14.5px; line-height: 1.65; color: var(--head); }
+.body p + p { margin-top: 10px; }
+@media (max-width: 960px) { .hero__grid { grid-template-columns: 1fr; gap: 40px; } }
+
+/* how it works */
+.how { margin-top: 56px; display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.how > div { padding: 28px 24px; background: var(--box); }
+.how > div + div { border-left: 1px solid var(--line); }
+.how .n { font-family: var(--mono); font-size: 12.5px; color: var(--amber); }
+.how h3 { margin-top: 16px; font-size: 18px; line-height: 1.25; }
+.how p { margin-top: 12px; font-size: 15px; }
+@media (max-width: 1023px) { .how { grid-template-columns: 1fr 1fr; } .how > div:nth-child(3) { border-left: 0; } .how > div:nth-child(n+3) { border-top: 1px solid var(--line); } }
+@media (max-width: 640px) { .how { grid-template-columns: 1fr; } .how > div + div { border-left: 0; border-top: 1px solid var(--line); } }
+
+/* spec grid */
+.specs { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.specs .box { padding: 28px; }
+.specs h3 { font-size: 20px; }
+.specs dl { margin: 20px 0 0; }
+.specs dl div { padding: 16px 0; border-top: 1px solid var(--line); }
+.specs dt { color: var(--head); font-weight: 500; font-size: 15px; }
+.specs dd { margin: 6px 0 0; font-size: 15px; }
+.specs .tick::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--green); margin-right: 10px; vertical-align: 2px; }
+@media (max-width: 860px) { .specs { grid-template-columns: 1fr; } }
+
+/* tables */
+.table-wrap { margin-top: 48px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--box); }
+table { width: 100%; border-collapse: collapse; font-size: 15px; min-width: 760px; }
+th, td { padding: 16px 20px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+tr:last-child th, tr:last-child td { border-bottom: 0; }
+thead th { color: var(--head); font-weight: 500; font-size: 14px; }
+tbody th { color: var(--head); font-weight: 500; width: 17%; }
+td { color: var(--body); }
+.col-us { background: rgba(229, 169, 60, .05); color: var(--head); }
+thead .col-us { color: var(--amber); }
+.pricing td, .pricing th { text-align: left; }
+.pricing td.num { color: var(--head); font-variant-numeric: tabular-nums; }
+.pricing tfoot td, .pricing tfoot th { border-top: 1px solid var(--line); border-bottom: 0; }
+
+/* trial bar */
+.trialbar { margin-top: 40px; padding: 22px 24px; display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between; }
+.trialbar b { color: var(--head); font-weight: 500; font-size: 17px; }
+.trialbar p { margin-top: 6px; font-size: 15px; }
+.addons { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14.5px; }
+.addons span { color: var(--meta); }
+.addons b { color: var(--head); font-weight: 500; }
+
+/* faq */
+.faq { margin-top: 40px; display: grid; grid-template-columns: 1fr 1fr; gap: 0 48px; }
+.faq div { padding: 24px 0; border-top: 1px solid var(--line); }
+.faq h3 { font-size: 17px; letter-spacing: -.01em; }
+.faq p { margin-top: 8px; font-size: 15px; }
+@media (max-width: 860px) { .faq { grid-template-columns: 1fr; } }
+
+/* close */
+.close { padding: 120px 0 56px; border-top: 1px solid var(--line); }
+.close h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.08; max-width: 16em; }
+.close .sub { margin-top: 18px; }
+.close .btn { margin-top: 32px; }
+.foot { margin-top: 104px; padding-top: 24px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; font-size: 14px; }
+.foot a { text-decoration: none; } .foot a:hover { color: var(--head); }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="/landing/logo.png" alt="" width="17" height="20">Frithly</a>
+    <nav class="nav__links" aria-label="Main"><a href="#how">How it works</a><a href="#compare">Compare</a><a href="#pricing">Pricing</a><a href="#faq">FAQ</a></nav>
+    <span class="sp"></span>
+    <a class="nav__in" href="/login">Sign in</a>
+    <a class="btn btn--amber" href="/login">Start 14-day trial</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top" aria-labelledby="hero-h">
+    <div class="wrap hero__grid">
+      <div>
+        <h1 id="hero-h">Find B2B companies with a reason to buy this week.</h1>
+        <p class="hero__sub">Describe your buyer in plain words. Frithly checks companies daily for fit and real buying moments, verifies the decision maker’s email in-house, and writes plain-text outreach backed by the exact line they published.</p>
+
+        <form class="ask box" id="ask" action="/login" method="get">
+          <label for="buyer" class="skip">Describe your buyer</label>
+          <textarea id="buyer" name="buyer" rows="2" placeholder="Describe your buyer (e.g. US logistics firms with 20 to 100 staff hiring ops leads)"></textarea>
+          <button class="btn btn--amber" type="submit">See matching companies</button>
+        </form>
+        <div class="samples"><span>Load example:</span><button type="button" data-ex="finance">Finance SaaS</button><button type="button" data-ex="devtools">DevTools</button><button type="button" data-ex="agency">B2B Agency</button></div>
+
+        <div class="matches box" id="matches" aria-live="polite"></div>
+
+        <p class="trial">14-day free trial. 100 companies delivered in 5 batches. No credit card required.</p>
+      </div>
+
+      <article class="card box" aria-label="A company in Frithly">
+        <div class="card__top"><b>Northstar Logistics</b><span class="mono">42 employees, Austin TX</span></div>
+        <div class="part">
+          <span class="label">Why now</span>
+          <span class="src mono">greenhouse.io/northstar/jobs/7419204 · Found 18 hours ago</span>
+          <p class="quote">“...Reporting to the VP of Finance, you will own month-end close across 4 subsidiaries. <mark>Currently migrating off NetSuite onto a lighter stack before Q2 audit.</mark> Experience with multi-currency...”</p>
+        </div>
+        <div class="part">
+          <span class="label">Contact <em>included, 0 credits</em></span>
+          <p class="who">Sarah Jenkins, VP of Finance · <a href="#top" tabindex="-1">LinkedIn</a></p>
+          <p class="mail">sarah@northstarlogistics.io <span class="checked">Checked</span></p>
+        </div>
+        <div class="part">
+          <span class="label">Drafted first email</span>
+          <p class="subject">Subject: <b>netsuite migration</b></p>
+          <div class="body">
+            <p>Sarah, saw the controller listing mentioning you are moving off NetSuite before the Q2 audit.</p>
+            <p>Most teams hit a wall transferring historical multi-currency entries without breaking audit trails. Have you already picked the replacement stack, or are you still scoping options?</p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="h2" id="how-h">Built around verified fit, timing, and clean delivery.</h2>
+        <p class="sub">Every signal rule and email check is grounded in proven B2B buying and cold outreach research, not open-ended prompts.</p>
+      </div>
+      <div class="how">
+        <div><span class="n">01</span><h3>Describe your buyer once</h3><p>Write who you sell to in your own words or upload an ideal customer file. Frithly builds a self-filling list with no CSV uploads or manual list building, and skips your existing customers and competitors automatically.</p></div>
+        <div><span class="n">02</span><h3>Checked before it reaches you</h3><p>Companies are watched daily, and the busiest ones more often. Before any company enters your queue, it passes a buyer fit check and a buying moment check, complete with the exact sentence they published and where it was found.</p></div>
+        <div><span class="n">03</span><h3>Decision maker and checked email included</h3><p>Each new company arrives with its domain, main decision maker, LinkedIn profile, and an email found and checked in-house. If a company is off the mark, click Not a fit to swap it out, up to 10% of your monthly plan.</p></div>
+        <div><span class="n">04</span><h3>Approve every email or run on your rules</h3><p>Emails follow proven industry playbooks and pass a 10-point check before sending: specific opening, zero pitch words, no leftover placeholders, short lowercase subject, one easy question, verified address, and a one-click unsubscribe line.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="details" aria-labelledby="details-h">
+    <div class="wrap">
+      <h2 class="skip" id="details-h">Outreach and workspace details</h2>
+      <div class="specs">
+        <div class="box">
+          <h3>Sending and deliverability</h3>
+          <dl>
+            <div><dt>Your own mailboxes</dt><dd>Connect Google Workspace, Outlook, or any SMTP mailbox, and run several mailboxes at once.</dd></div>
+            <div><dt>Manual or autopilot</dt><dd>Approve every email one by one, or let Frithly send automatically within your rules. Switch modes anytime.</dd></div>
+            <div><dt>Sequences that stop on reply</dt><dd>Follow-ups stop the moment someone replies or unsubscribes, and you get notified immediately.</dd></div>
+            <div><dt>LinkedIn support</dt><dd>Assisted connection requests with a tailored note by default. Automated LinkedIn sending is available as an add-on.</dd></div>
+            <div><dt>Learns over time</dt><dd>Approving and skipping companies sharpens lookalike picks, and Frithly re-tunes its targeting and email angles every month based on your results.</dd></div>
+          </dl>
+        </div>
+        <div class="box">
+          <h3>Built-in workspace</h3>
+          <dl>
+            <div><dt>Everything in one place</dt><dd>Manage Today, Companies, People, Outreach, Inbox, Deals, Tasks, and Analytics without gluing tools together.</dd></div>
+            <div><dt>One unified inbox</dt><dd>Read and answer replies from every connected mailbox in a single thread view.</dd></div>
+            <div><dt>Clear analytics</dt><dd>Track what went out, who replied, and which buying reasons convert into meetings.</dd></div>
+            <div><dt>Team access and exports</dt><dd>Add team seats, export to CSV anytime, and track conversions cleanly.</dd></div>
+            <div><dt>Integrations coming soon</dt><dd>HubSpot, Pipedrive, Salesforce, Google Calendar, Slack, and Zapier.</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="compare" aria-labelledby="compare-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="h2" id="compare-h">One system instead of three separate tools.</h2>
+        <p class="sub">Stop buying static contact lists, wiring up enrichment tables, and paying for a separate sender just to launch one campaign.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col"><span class="skip">Task</span></th><th scope="col">Static contact databases</th><th scope="col">DIY enrichment tables</th><th scope="col" class="col-us">Frithly</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">List building</th><td>Filter a directory and export thousands of cold rows.</td><td>Build tables, connect scrapers, and maintain prompts yourself.</td><td class="col-us">Describe your buyer once. The list fills itself.</td></tr>
+            <tr><th scope="row">Buying timing</th><td>Broad topic tags that lag behind real activity.</td><td>Works only if you engineer custom scrapers and rules.</td><td class="col-us">Daily monitoring with verbatim proof and source link.</td></tr>
+            <tr><th scope="row">Contacts and emails</th><td>Spend credits before knowing if the company fits.</td><td>Burn multiple credits per row across external verifiers.</td><td class="col-us">Decision maker, LinkedIn, and checked email included.</td></tr>
+            <tr><th scope="row">Email writing</th><td>Basic merge-tag templates that look automated.</td><td>Custom prompts that require manual cleanup.</td><td class="col-us">Industry playbooks and a 10-point check before send.</td></tr>
+            <tr><th scope="row">Sending and replies</th><td>Requires a separate sending tool and CRM workarounds.</td><td>Requires a separate sender and webhook setup.</td><td class="col-us">Multi-mailbox sending, unified inbox, and built-in CRM.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="pricing" aria-labelledby="pricing-h">
+    <div class="wrap">
+      <div class="sec__head">
+        <h2 class="h2" id="pricing-h">Pay for companies, not credits.</h2>
+        <p class="sub">Every new company already includes its decision maker, LinkedIn, and in-house verified email at no credit cost. Lookup credits are only used when you manually search for extra people at a company, and any bounced email is refunded automatically.</p>
+      </div>
+
+      <div class="trialbar box">
+        <div><b>14-day free trial. $0, no credit card.</b><p>100 qualified companies delivered in 5 batches over 14 days. 1 mailbox. 25 extra lookup credits. Full email engine and workspace.</p></div>
+        <a class="btn btn--amber" href="/login">Start free trial</a>
+      </div>
+
+      <div class="table-wrap">
+        <table class="pricing">
+          <thead><tr><th scope="col"><span class="skip">Plan detail</span></th><th scope="col">Starter</th><th scope="col" class="col-us">Pro</th><th scope="col">Agency</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Monthly</th><td class="num">$49/mo<br><span class="mono">$39 first month</span></td><td class="num col-us">$149/mo<br><span class="mono">$119 first month</span></td><td>On request</td></tr>
+            <tr><th scope="row">Annual</th><td class="num">$490/yr</td><td class="num col-us">$1,490/yr</td><td>On request</td></tr>
+            <tr><th scope="row">New companies</th><td class="num">300 / month</td><td class="num col-us">750 / month</td><td class="num">1,800 / month</td></tr>
+            <tr><th scope="row">Main contact and checked email</th><td><span class="checked">Included</span></td><td class="col-us"><span class="checked">Included</span></td><td><span class="checked">Included</span></td></tr>
+            <tr><th scope="row">Mailboxes</th><td class="num">2</td><td class="num col-us">4</td><td class="num">10</td></tr>
+            <tr><th scope="row">Extra lookup credits</th><td class="num">2,500 / month</td><td class="num col-us">7,500 / month</td><td class="num">25,000 / month</td></tr>
+            <tr><th scope="row">Team seats</th><td class="num">1</td><td class="num col-us">3</td><td class="num">10</td></tr>
+            <tr><th scope="row">Not a fit replacement</th><td>Up to 10% / month</td><td class="col-us">Up to 10% / month</td><td>Up to 10% / month</td></tr>
+          </tbody>
+          <tfoot><tr><th scope="row"><span class="skip">Get started</span></th><td><a class="btn btn--ghost" href="/login">Start 14-day trial</a></td><td class="col-us"><a class="btn btn--amber" href="/login">Start 14-day trial</a></td><td><a class="btn btn--ghost" href="mailto:hello@frithly.com">Contact us</a></td></tr></tfoot>
+        </table>
+      </div>
+
+      <p class="addons"><span>Optional add-ons:</span> 250 more companies <b>$39/mo</b> · 100 phone numbers <b>$49/mo</b> · LinkedIn automation <b>$29/mo</b> · Extra mailbox <b>$6/mo</b> · Extra seat <b>$9/mo</b></p>
+    </div>
+  </section>
+
+  <section class="sec" id="faq" aria-labelledby="faq-h">
+    <div class="wrap">
+      <h2 class="h2" id="faq-h">FAQ</h2>
+      <div class="faq">
+        <div><h3>Do new monthly companies use my lookup credits?</h3><p>No. Every company delivered in your plan already includes its domain, main decision maker, LinkedIn URL, and in-house verified email. Lookup credits are only spent when you manually look up additional contacts (1 credit per company or email), and bounce credits are refunded automatically.</p></div>
+        <div><h3>What happens if a company does not match my buyer description?</h3><p>Click Not a fit on that company and Frithly swaps it out for a new match at no cost, up to 10% of your monthly plan. Your skips also update your buyer model for future batches.</p></div>
+        <div><h3>How does the 14-day trial work?</h3><p>You get 100 qualified companies delivered in five batches over 14 days, 1 connected mailbox, and full access to the writing and outreach workspace without entering a credit card.</p></div>
+        <div><h3>Can I approve emails before they go out?</h3><p>Yes. Keep manual approval on to review every message, or turn on Autopilot with your own sending limits. Either way, every email must pass the 10-point check before sending.</p></div>
+        <div><h3>Which mailboxes can I connect?</h3><p>Google Workspace, Microsoft Outlook, and any standard SMTP mailbox. You can send from multiple mailboxes at once and manage all replies in one inbox.</p></div>
+        <div><h3>Can I export my companies and contacts?</h3><p>Yes, you can export your data to CSV at any time.</p></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="close">
+  <div class="wrap">
+    <h2>See which companies have a reason to buy right now.</h2>
+    <p class="sub">Start your 14-day trial with no card. Your first batch of companies arrives automatically.</p>
+    <a class="btn btn--amber" href="/login">Start 14-day trial</a>
+    <div class="foot">
+      <a class="brand" href="#top"><img src="/landing/logo.png" alt="" width="15" height="18">Frithly</a>
+      <span class="sp"></span>
+      <a href="#pricing">Pricing</a><a href="/login">Sign in</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // example matches for the three sample buyers: companies are examples, emails masked
+  const EX = {
+    finance: {
+      text: 'B2B SaaS companies in the US with 50 to 300 staff, hiring finance or RevOps leads',
+      rows: [
+        ['Ledgerline', '120 staff, Denver CO', 'Hiring a Controller to “consolidate three billing systems before our Series B audit.”', 'm.r****@ledgerline.io'],
+        ['Corvana', '85 staff, Boston MA', 'Pricing page now lists usage-based plans, launched this week.', 'j.p****@corvana.com'],
+        ['Tallyfield', '210 staff, Austin TX', 'New VP of Finance announced on the team page 4 days ago.', 'a.k****@tallyfield.com'],
+      ],
+    },
+    devtools: {
+      text: 'Developer tool companies with 20 to 150 staff selling to engineering teams',
+      rows: [
+        ['Stackwise', '45 staff, Remote US', 'Job post: “first developer advocate to build our community from zero.”', 'l.m****@stackwise.dev'],
+        ['Quarrylabs', '70 staff, Seattle WA', 'Docs now say “self-hosted option coming in Q1.”', 's.t****@quarrylabs.io'],
+        ['Fernbuild', '32 staff, Toronto ON', 'Hiring two solutions engineers for enterprise deals.', 'd.o****@fernbuild.com'],
+      ],
+    },
+    agency: {
+      text: 'B2B marketing agencies with 10 to 80 staff in the UK and US',
+      rows: [
+        ['Northbound Studio', '24 staff, London UK', 'Careers page: “growing our outbound team, first SDR hire.”', 'e.w****@northbound.studio'],
+        ['Pellmark', '58 staff, Chicago IL', 'Case studies page added a new fintech practice.', 'r.b****@pellmark.co'],
+        ['Hollis & Vane', '16 staff, Manchester UK', 'Opened a New York office, announced on the blog.', 'k.h****@hollisvane.com'],
+      ],
+    },
+  };
+  const box = document.getElementById('matches'), input = document.getElementById('buyer'), form = document.getElementById('ask');
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const unlock = (text) => '/login?buyer=' + encodeURIComponent(text);
+
+  function showExample(key) {
+    const ex = EX[key];
+    input.value = ex.text;
+    box.innerHTML = `<div class="matches__head"><b>3 example matches</b><span class="mono">emails masked</span></div>` +
+      ex.rows.map(([co, meta, why, mail]) => `<div class="m"><b>${esc(co)}</b><span class="mono">${esc(meta)}</span><span class="why">${esc(why)}</span><span class="mono">${esc(mail)} <span class="checked">Checked</span></span></div>`).join('') +
+      `<div class="matches__foot"><p>Your trial delivers 100 companies like these.</p><a class="btn btn--amber" href="${unlock(ex.text)}">Unlock 100 trial companies</a></div>`;
+    box.classList.add('is-on');
+  }
+  document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => showExample(b.dataset.ex)));
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    const hit = Object.keys(EX).find((k) => EX[k].text === text);
+    if (hit) return showExample(hit);
+    box.innerHTML = `<div class="matches__head"><b>Your buyer is saved</b><span class="mono">first batch on signup</span></div>` +
+      `<p class="matches__note">Frithly starts building your list from this description the moment you sign up. Your first companies arrive automatically, each with the line that shows why now.</p>` +
+      `<div class="matches__foot"><p>No card needed.</p><a class="btn btn--amber" href="${unlock(text)}">Unlock 100 trial companies</a></div>`;
+    box.classList.add('is-on');
+  });
+})();
+</script>
+</body>
+</html>

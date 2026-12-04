@@ -20,7 +20,7 @@ export interface Plan {
 }
 
 export const PLANS: Record<PlanKey, Plan> = {
-  trial: { key: 'trial', name: 'Free trial', usd: 0, daily: 10, month: 100, mailboxes: 1, lookupCredits: 250, seats: 1, trialDays: 14 },
+  trial: { key: 'trial', name: 'Free trial', usd: 0, daily: 10, month: 100, mailboxes: 1, lookupCredits: 25, seats: 1, trialDays: 14 },
   starter: { key: 'starter', name: 'Starter', usd: 49, offerUsd: 39, yearlyUsd: 490, daily: 10, month: 300, mailboxes: 2, lookupCredits: 2500, seats: 1 },
   pro: { key: 'pro', name: 'Pro', usd: 149, offerUsd: 119, yearlyUsd: 1490, daily: 25, month: 750, mailboxes: 4, lookupCredits: 7500, seats: 3 },
   agency: { key: 'agency', name: 'Agency', usd: null, daily: 60, month: 1800, mailboxes: 10, lookupCredits: 25000, seats: 10 },
