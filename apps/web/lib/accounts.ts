@@ -2,7 +2,7 @@ import 'server-only';
 import {
   and, companies, contacts, db, deals, desc, drafts, enrollments, eq, gte, inArray, messages, opportunities, sequences, signals, type SQL,
 } from '@/lib/db';
-import { SUBTYPES, decay, footer, type Subtype } from '@frithly/core';
+import { SUBTYPES, decay, footer, inEuUk, type Subtype } from '@frithly/core';
 import type { WS } from '@/lib/auth';
 
 export type Timing = 'Act today' | 'This week' | 'Soon';
@@ -46,6 +46,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
   const msgs = enrs.length ? await db.select().from(messages).where(inArray(messages.enrollmentId, enrs.map((e) => e.id))) : [];
   const s = ws.sending;
   const foot = footer(s?.signature ?? '', s?.postalAddress ?? '', s?.optOutLine ?? '');
+  const footEu = footer(s?.signature ?? '', s?.postalAddress ?? '', s?.optOutLine ?? '', { detailsLine: true });
   const off = new Set(ws.prefs?.unwatched ?? []);
 
   return rows.map(({ o, c }) => {
@@ -92,7 +93,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       deal: dls.find((x) => x.companyId === c.id) ? { stage: dls.find((x) => x.companyId === c.id)!.stage } : null,
       activity,
       base: { companyName: c.name, domain: c.domain, contactRole: ct?.role ?? null, signalLabel: top?.label ?? null, emailStatus: ct?.emailStatus ?? 'none', signature: s?.signature ?? '', postalAddress: s?.postalAddress ?? '', optOutLine: s?.optOutLine ?? '' },
-      footer: foot,
+      footer: inEuUk(c.country, c.domain) ? footEu : foot,
       seq: (seq?.steps ?? []).map((x) => ({ channel: x.channel, day: x.day })),
     };
   });

@@ -1,6 +1,24 @@
 /** Footer, unsubscribe headers and reply classification helpers. */
-export function footer(signature: string, postalAddress: string, optOutLine: string) {
-  return `${signature.trim()}\n\n${optOutLine.trim()}\n${postalAddress.trim()}`.trim();
+
+/** EU and EEA countries plus the UK, by name and code. */
+const EU_UK_NAMES = ['austria', 'belgium', 'bulgaria', 'croatia', 'cyprus', 'czechia', 'czech republic', 'denmark', 'estonia', 'finland', 'france', 'germany', 'greece', 'hungary', 'ireland', 'italy', 'latvia', 'lithuania', 'luxembourg', 'malta', 'netherlands', 'the netherlands', 'poland', 'portugal', 'romania', 'slovakia', 'slovenia', 'spain', 'sweden', 'iceland', 'liechtenstein', 'norway', 'united kingdom', 'uk', 'great britain', 'england', 'scotland', 'wales', 'northern ireland', 'europe', 'eu'];
+const EU_UK_CODES = ['at', 'be', 'bg', 'hr', 'cy', 'cz', 'dk', 'ee', 'fi', 'fr', 'de', 'gr', 'hu', 'ie', 'it', 'lv', 'lt', 'lu', 'mt', 'nl', 'pl', 'pt', 'ro', 'sk', 'si', 'es', 'se', 'is', 'li', 'no', 'gb', 'uk', 'eu'];
+
+/** Is this company in the EU, EEA or UK? By its recorded country, else by its domain ending (.de, .co.uk). */
+export function inEuUk(country?: string | null, domain?: string | null): boolean {
+  const c = (country ?? '').trim().toLowerCase();
+  if (c) return EU_UK_NAMES.includes(c) || EU_UK_CODES.includes(c);
+  const tld = (domain ?? '').toLowerCase().split('.').pop() ?? '';
+  return EU_UK_CODES.includes(tld);
+}
+
+/** Added to the opt-out line for EU and UK recipients: says, without a link, that the source is available on request. */
+export const DETAILS_LINE = 'Happy to say where I found your details if you ask.';
+
+export function footer(signature: string, postalAddress: string, optOutLine: string, opts: { detailsLine?: boolean } = {}) {
+  let opt = optOutLine.trim();
+  if (opts.detailsLine && !/where i (found|got)/i.test(opt)) opt = `${opt} ${DETAILS_LINE}`.trim();
+  return `${signature.trim()}\n\n${opt}\n${postalAddress.trim()}`.trim();
 }
 
 export function unsubscribeHeaders(appUrl: string, unsubToken: string, mailto: string) {

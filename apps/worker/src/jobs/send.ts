@@ -1,7 +1,7 @@
 import {
   and, asc, companies, contacts, db, drafts, enrollments, eq, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { SEQ_PRESETS, addDays, allPass, checkEmail, dailyCap, footer, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { SEQ_PRESETS, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
 
@@ -161,7 +161,7 @@ async function runStep(e: typeof enrollments.$inferSelect) {
   const last = prev[prev.length - 1];
   const threaded = step.sameThread && first;
   const finalSubject = threaded ? (/^re:/i.test(first.subject) ? first.subject : `Re: ${first.subject}`) : subject;
-  const text = `${body.trim()}\n\n${footer(s.signature, s.postalAddress, s.optOutLine)}`;
+  const text = `${body.trim()}\n\n${footer(s.signature, s.postalAddress, s.optOutLine, { detailsLine: inEuUk(co.country, co.domain) })}`;
   const sent = await sendMail(mb as unknown as MailboxRow, {
     to: ct.email,
     subject: finalSubject,

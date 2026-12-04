@@ -82,8 +82,12 @@ export const workspaces = pgTable('workspaces', {
   onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
   prefs: jsonb('prefs').$type<Prefs>().notNull().default({}),
   website: text('website'),
+  /** The customer's own logo and country, read from their website at signup. Shown in their workspace, never in emails. */
+  brand: jsonb('brand').$type<WorkspaceBrand>(),
   createdAt: created(),
 });
+
+export interface WorkspaceBrand { logo?: string; logoUrl?: string; country?: string }
 
 export interface Prefs {
   /** 'every' = approve each follow-up too; 'first' = follow-ups send on their own */

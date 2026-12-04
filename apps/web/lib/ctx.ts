@@ -58,7 +58,7 @@ export const shellCtx = cache(async () => {
   const trialLeft = ws.plan === 'trial' && ws.trialEndsAt ? Math.max(0, Math.ceil((ws.trialEndsAt.getTime() - Date.now()) / 86_400_000)) : null;
   return {
     user: { name: user.name ?? user.email.split('@')[0], email: user.email },
-    ws: { id: ws.id, name: ws.name, plan: ws.plan, planName: ws.plan === 'expired' ? 'Trial ended' : PLANS[planKey(ws)].name, seats: lim.seats, trialLeft },
+    ws: { id: ws.id, name: ws.name, logo: ws.brand?.logo ?? null, plan: ws.plan, planName: ws.plan === 'expired' ? 'Trial ended' : PLANS[planKey(ws)].name, seats: lim.seats, trialLeft },
     meter: { used: u?.opportunities ?? 0, limit: lim.month, credits: cr.left, creditsTotal: cr.total, resets: resetDay() },
     counts: { today: todayNew.n, inbox: unread.n, tasks: due.n },
     notes: notes.map((n) => ({ ...n, w: n.w.toISOString() })),

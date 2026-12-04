@@ -9,5 +9,6 @@ export * from './scanners/news';
 export * from './people';
 export * from './scanners/discover';
 export * from './scanners/infra';
+export * from './scanners/brand';
 export { resolveTxt, resolveMx } from './dns';
 export * from './discovery';

@@ -72,7 +72,9 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
       <div className="app">
         <aside className={`side ${menu ? 'open' : ''}`} aria-label="Main">
           <div className="logo"><LogoMark />Frithly</div>
-          <Link className="ws" href="/app/settings"><span className="wsa">{ctx.ws.name[0] ?? 'F'}</span><span className="col f1" style={{ lineHeight: 1.25 }}><strong className="sm ell">{ctx.ws.name}</strong><span className="xs mut">{ctx.ws.planName}{ctx.ws.trialLeft !== null ? ` · ${ctx.ws.trialLeft} days left` : ` · ${ctx.ws.seats} seat${ctx.ws.seats > 1 ? 's' : ''}`}</span></span></Link>
+          <Link className="ws" href="/app/settings">{ctx.ws.logo
+            ? <span className="wsa" style={{ background: '#fff', padding: 3, overflow: 'hidden' }}><img src={ctx.ws.logo} alt="" style={{ width: '100%', height: '100%', objectFit: 'contain' }} /></span>
+            : <span className="wsa">{ctx.ws.name[0] ?? 'F'}</span>}<span className="col f1" style={{ lineHeight: 1.25 }}><strong className="sm ell">{ctx.ws.name}</strong><span className="xs mut">{ctx.ws.planName}{ctx.ws.trialLeft !== null ? ` · ${ctx.ws.trialLeft} days left` : ` · ${ctx.ws.seats} seat${ctx.ws.seats > 1 ? 's' : ''}`}</span></span></Link>
           <nav className="col" style={{ gap: 1 }}>
             {NAV.map((n, i) => n ? (
               <Link key={n[0]} className={`nv ${on(n[2]) ? 'on' : ''}`} href={n[2]} aria-current={on(n[2]) ? 'page' : undefined}><Ico k={n[0]} /><span>{n[1]}</span><span className="n">{count(n[0])}</span></Link>

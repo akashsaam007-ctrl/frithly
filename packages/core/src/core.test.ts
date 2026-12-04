@@ -98,3 +98,25 @@ describe('allEmailCandidates', () => {
     expect(c.map((x) => x.email)).toEqual(['priya@acme.io']);
   });
 });
+
+import { footer as foot2, inEuUk } from './compliance';
+describe('EU and UK footer', () => {
+  it('spots EU and UK companies by country or domain', () => {
+    expect(inEuUk('Germany')).toBe(true);
+    expect(inEuUk('United Kingdom')).toBe(true);
+    expect(inEuUk('UK')).toBe(true);
+    expect(inEuUk('United States', 'acme.de')).toBe(false); // recorded country wins
+    expect(inEuUk(null, 'acme.co.uk')).toBe(true);
+    expect(inEuUk(null, 'acme.fr')).toBe(true);
+    expect(inEuUk(null, 'acme.com')).toBe(false);
+    expect(inEuUk('India', 'acme.in')).toBe(false);
+  });
+  it('adds the details sentence only when asked, once', () => {
+    const plain = foot2('Akash\nFrithly', '12 MG Road, Bengaluru 560001', 'Not relevant? Just reply "no" and I won\'t email again.');
+    expect(plain).not.toMatch(/where I found/);
+    const eu = foot2('Akash\nFrithly', '12 MG Road, Bengaluru 560001', 'Not relevant? Just reply "no" and I won\'t email again.', { detailsLine: true });
+    expect(eu).toBe('Akash\nFrithly\n\nNot relevant? Just reply "no" and I won\'t email again. Happy to say where I found your details if you ask.\n12 MG Road, Bengaluru 560001');
+    const already = foot2('A', 'B', 'Reply "no" to stop. Happy to say where I got your details.', { detailsLine: true });
+    expect(already.match(/where I/g)).toHaveLength(1);
+  });
+});

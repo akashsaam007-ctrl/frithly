@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogoMark, Ico } from '@/components/icons';
-import { finishOnboarding, readSite, type OnboardInput } from './actions';
+import { finishOnboarding, readBrandForSignup, readSite, type OnboardInput } from './actions';
 
 const IND = ['SaaS', 'Fintech', 'Developer tools', 'Security', 'Logistics', 'Healthtech', 'Retail', 'Manufacturing', 'Agencies', 'Data'];
 const SIZE = ['1-10', '11-50', '51-200', '201-1000', '1000+'];
@@ -22,6 +22,16 @@ export function Onboarding({ initial, microsoft }: { initial: OnboardInput; micr
   const [f, setF] = useState<OnboardInput>({ ...initial, tz: initial.tz || Intl.DateTimeFormat().resolvedOptions().timeZone });
   const [err, setErr] = useState('');
   const [reading, setReading] = useState(false);
+  const [found, setFound] = useState<{ addressFrom?: string; site?: string }>({});
+  // Read the customer's address and logo from their site in the background; ready by the address step.
+  const readBrand = (site: string) => {
+    if (!site || found.site === site) return;
+    setFound({ site });
+    readBrandForSignup(site).then((b) => {
+      setF((x) => ({ ...x, address: x.address || b.address || '', logo: x.logo || b.logo, brandCountry: b.country }));
+      if (b.address) setFound({ site, addressFrom: b.addressFrom });
+    }).catch(() => {});
+  };
   const [pct, setPct] = useState(10);
   const set = <K extends keyof OnboardInput>(k: K, v: OnboardInput[K]) => setF((x) => ({ ...x, [k]: v }));
   const tog = (k: 'industries' | 'sizes' | 'countries' | 'watch', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]);
@@ -44,7 +54,7 @@ export function Onboarding({ initial, microsoft }: { initial: OnboardInput; micr
       {st === 0 && <>
         <h1 style={{ fontSize: 28 }}>Let’s find your first companies</h1>
         <p className="mut" style={{ margin: 0 }}>Tell us where you work. We’ll read your site to understand what you sell.</p>
-        <form className="col g12" onSubmit={async (e) => { e.preventDefault(); if (!f.sells && f.site) { setReading(true); const r = await readSite(f.site); setReading(false); setF((x) => ({ ...x, company: x.company || r.name || '', sells: x.sells || r.sells || '' })); if (r.sells) return; } setSt(1); }}>
+        <form className="col g12" onSubmit={async (e) => { e.preventDefault(); readBrand(f.site); if (!f.sells && f.site) { setReading(true); const r = await readSite(f.site); setReading(false); setF((x) => ({ ...x, company: x.company || r.name || '', sells: x.sells || r.sells || '' })); if (r.sells) return; } setSt(1); }}>
           <label className="lb">Your website<input className="inp" value={f.site} onChange={(e) => set('site', e.target.value)} required placeholder="yourcompany.com" style={{ fontSize: 16, padding: 12 }} /></label>
           <div className="grid"><label className="lb">Your name<input className="inp" value={f.name} onChange={(e) => set('name', e.target.value)} required /></label><label className="lb">Company name<input className="inp" value={f.company} onChange={(e) => set('company', e.target.value)} /></label></div>
           <label className="lb">What you sell, in one line<input className="inp" value={f.sells} onChange={(e) => set('sells', e.target.value)} placeholder={reading ? 'Reading your site…' : 'Leave empty and we’ll read your site'} /></label>
@@ -74,9 +84,15 @@ export function Onboarding({ initial, microsoft }: { initial: OnboardInput; micr
         <h1 style={{ fontSize: 28 }}>Connect the inbox you send from</h1>
         <p className="mut" style={{ margin: 0 }}>Emails go from your own mailbox, so replies come straight to you. The inbox you already use is ready today; a brand-new sending domain needs 2–3 weeks to warm up.</p>
         <div className="grid">
-          <label className="lb">Business postal address · required<input className="inp" value={f.address} onChange={(e) => set('address', e.target.value)} placeholder="Street, city, PIN" /></label>
+          <label className="lb">Business postal address · required<input className="inp" value={f.address} onChange={(e) => { set('address', e.target.value); setFound((x) => ({ ...x, addressFrom: undefined })); }} placeholder="Street, city, PIN" />
+            {found.addressFrom && <span className="xs mut">Found on your website{found.addressFrom === '/' ? '' : ` (${found.addressFrom})`}. Check it’s right; it goes at the end of every email.</span>}</label>
           <label className="lb">Opt-out line<input className="inp" value={f.optout} onChange={(e) => set('optout', e.target.value)} /></label>
         </div>
+        {f.logo && <div className="row g12" style={{ alignItems: 'center' }}>
+          <img src={f.logo} alt="" style={{ height: 32, maxWidth: 120, objectFit: 'contain', borderRadius: 6, border: '1px solid var(--line, #EEEBF5)', padding: 4, background: '#fff' }} />
+          <span className="xs mut">Your logo, from your website. Shown in your workspace, never in your emails.</span>
+          <button className="btn ml" onClick={() => set('logo', undefined)}>Remove</button>
+        </div>}
         <div className="col g8">
           {microsoft && <button className="opt" onClick={async () => { await finish(false); window.location.href = '/api/mailbox/microsoft/start'; }}><Ico k="mail" /> Continue with Microsoft</button>}
           <button className="opt" onClick={() => finish(true)}><Ico k="mail" /> Google Workspace, Zoho or another provider</button>
