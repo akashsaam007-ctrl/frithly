@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CRMS, type CrmProvider } from '@frithly/core/crm';
 import { TopBar, useShell } from '@/components/shell';
+import { Steps } from '@/components/ui';
 import { connectCalendly, connectCrm, disconnectCrm, removeIntegration, saveBookingLink, saveHook } from '../actions';
 
 type CrmState = { provider: CrmProvider; account: string; connectedAt: string; lastSyncAt: string | null; lastError: string | null; paused: boolean } | null;
@@ -25,7 +26,7 @@ function ConnectForm({ k, ready, onDone }: { k: CrmProvider; ready: boolean; onD
     if (!ready) return <p className="xs mut" style={{ margin: 0 }}>Sign-in with {info.name} isn’t set up on this server yet.</p>;
     return (
       <form className="col g8" method="get" action={`/api/crm/${k}/start`}>
-        <p className="xs mut" style={{ margin: 0 }}>{info.how}</p>
+        <Steps steps={info.steps} />
         {inputs}
         <div className="row g8"><button className="btn s p">Sign in with {info.name}</button><button type="button" className="btn s" onClick={onDone}>Cancel</button></div>
       </form>
@@ -33,7 +34,7 @@ function ConnectForm({ k, ready, onDone }: { k: CrmProvider; ready: boolean; onD
   }
   return (
     <form className="col g8" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => connectCrm(k, v)); if (!r.err) onDone(); }}>
-      <p className="xs mut" style={{ margin: 0 }}>{info.how}</p>
+      <Steps steps={info.steps} />
       {inputs}
       <div className="row g8"><button className="btn s p">Check and connect</button><button type="button" className="btn s" onClick={onDone}>Cancel</button></div>
     </form>
@@ -85,7 +86,7 @@ export type ToolsState = {
 
 /** One card: status line, what it does, then either a paste form / sign-in link or Disconnect. */
 function ToolCard({ name, letter, on, account, error, what, how, field, onSave, signIn, svc, children }: {
-  name: string; letter: string; on: boolean; account?: string; error?: string | null; what: string; how?: string;
+  name: string; letter: string; on: boolean; account?: string; error?: string | null; what: string; how: string[];
   field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; svc: 'slack' | 'zapier' | 'calendly' | 'google'; children?: React.ReactNode;
 }) {
   const { run } = useShell();
@@ -95,11 +96,12 @@ function ToolCard({ name, letter, on, account, error, what, how, field, onSave, 
     <div className="card pad col g12">
       <div className="row"><Av t={letter} /><div className="col"><strong>{name}</strong>
         <span className="xs" style={on && !error ? { color: 'var(--ok)', fontWeight: 600 } : { color: 'var(--mut)' }}>{on ? (error ? 'Needs attention' : `● Connected${account ? ` · ${account}` : ''}`) : signIn === null ? 'Not set up on this server' : 'Not connected'}</span></div></div>
-      <p className="sm mut" style={{ margin: 0, flex: 1 }}>{what}</p>
+      <p className="sm mut" style={{ margin: 0, flex: open || (signIn && !on) ? 'none' : 1 }}>{what}</p>
       {on && error && <div className="err">{error}</div>}
+      {signIn && !on && <><Steps steps={how} /><span style={{ flex: 1 }} /></>}
       {open && field && onSave && (
         <form className="col g8" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => onSave(v)); if (!r.err) { setOpen(false); setV(''); } }}>
-          {how && <p className="xs mut" style={{ margin: 0 }}>{how}</p>}
+          <Steps steps={how} />
           <label className="lb">{field.label}<input className="inp" value={v} onChange={(e) => setV(e.target.value)} required autoComplete="off" spellCheck={false} placeholder={field.placeholder} /></label>
           <div className="row g8"><button className="btn s p">Check and connect</button><button type="button" className="btn s" onClick={() => setOpen(false)}>Cancel</button></div>
         </form>
@@ -131,20 +133,21 @@ function Tools({ t }: { t: ToolsState }) {
     <>
       <ToolCard svc="slack" name="Slack" letter="S" on={!!t.slack} error={t.slack?.lastError}
         what="A message in your channel when someone replies with interest, books a meeting or you win the deal."
-        how="In Slack: open api.slack.com/apps → Create New App → From scratch. Turn on Incoming Webhooks, click Add New Webhook, pick the channel, then copy the link."
+        how={['Open api.slack.com/apps and click Create New App → From scratch. Name it “Frithly” and pick your workspace.', 'In the menu, open Incoming Webhooks and switch it on.', 'Click Add New Webhook to Workspace, pick the channel (for example #sales) and click Allow.', 'Copy the webhook link (it starts with https://hooks.slack.com/services/) and paste it below. We’ll send a test message.']}
         field={{ label: 'Webhook link', placeholder: 'https://hooks.slack.com/services/…' }} onSave={(v) => saveHook('slack', v)} />
       <ToolCard svc="zapier" name="Zapier" letter="Z" on={!!t.zapier} error={t.zapier?.lastError}
         what="Sends every reply, meeting, win and loss to a Zap, so you can pass them to any app."
-        how="In Zapier: create a Zap, pick Webhooks by Zapier → Catch Hook as the trigger, then copy the webhook link. We send a test event so Zapier can see the fields."
+        how={['In Zapier, click + Create → Zaps.', 'For the trigger, choose Webhooks by Zapier, then the event Catch Hook, and click Continue.', 'Copy the webhook URL Zapier shows and paste it below. We’ll send a test event.', 'Back in Zapier, click Test trigger to see the fields, then add the app you want the events to go to.']}
         field={{ label: 'Webhook link', placeholder: 'https://hooks.zapier.com/hooks/catch/…' }} onSave={(v) => saveHook('zapier', v)} />
       <ToolCard svc="calendly" name="Calendly" letter="C" on={!!t.calendly} account={t.calendly?.account} error={t.calendly?.lastError}
         what="When a contact books through your Calendly, the company moves to Meeting and its follow-ups stop."
-        how="In Calendly: Integrations & apps → API and webhooks → Generate new token, then copy it."
+        how={['In Calendly, open Integrations & apps → API and webhooks.', 'Under Personal access tokens, click Generate new token and name it “Frithly”.', 'Copy the token (Calendly shows it only once) and paste it below.']}
         field={{ label: 'Personal access token', placeholder: 'Paste it here' }} onSave={connectCalendly}>
         <BookingLink initial={t.bookingLink} />
       </ToolCard>
       <ToolCard svc="google" name="Google Calendar" letter="G" on={!!t.google} account={t.google?.account} error={t.google?.lastError}
         what="When a contact (or a colleague of theirs) is on an invite in your calendar, the company moves to Meeting and its follow-ups stop. Read-only."
+        how={['Click Sign in with Google and choose the account whose calendar you take meetings in.', 'Google asks to let Frithly see your calendar events. Click Continue. Frithly only reads them; it never changes your calendar.']}
         signIn={t.googleReady ? '/api/calendar/google/start' : null} />
     </>
   );

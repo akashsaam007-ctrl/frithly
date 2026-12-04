@@ -1,11 +1,12 @@
 'use server';
 import { redirect } from 'next/navigation';
+import { resolveMx } from 'node:dns/promises';
 import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
   crmLinks, exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
   type WorkspaceIntegrations,
 } from '@/lib/db';
-import { CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { mailHostFromMx, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { CrmError, calendlyMe, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
@@ -349,24 +350,45 @@ export async function setApproval(mode: 'every' | 'first' | 'auto'): R {
   await db.update(workspaces).set({ prefs: { ...ws.prefs, approval: mode } }).where(eq(workspaces.id, ws.id));
   return { msg: mode === 'every' ? 'You’ll approve every email, follow-ups included.' : mode === 'first' ? 'You’ll approve first emails; follow-ups send on their own.' : 'Autopilot is on. Emails that pass every check send within your daily limits; anything unsure waits for you.' };
 }
-const PRESETS: Record<string, { smtpHost: string; smtpPort: number; smtpSecure: boolean; imapHost: string; imapPort: number; imapSecure: boolean }> = {
-  google: { smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecure: true, imapHost: 'imap.gmail.com', imapPort: 993, imapSecure: true },
-  zoho: { smtpHost: 'smtp.zoho.in', smtpPort: 465, smtpSecure: true, imapHost: 'imap.zoho.in', imapPort: 993, imapSecure: true },
-};
-export async function addMailbox(f: { email: string; fromName: string; password: string; preset: string; smtpHost?: string; smtpPort?: string; imapHost?: string; user?: string; existing: boolean }): R {
+/** The email provider for an address, from its domain's MX records. Public DNS, safe to show. */
+async function lookupMailHost(email: string): Promise<MailHost | null> {
+  const domain = email.trim().toLowerCase().split('@')[1];
+  if (!domain || !/^[a-z0-9.-]+\.[a-z]{2,}$/.test(domain)) return null;
+  if (domain === 'gmail.com' || domain === 'googlemail.com') return { ...mailHostFromMx(['gmail-smtp-in.l.google.com'])!, name: 'Gmail' };
+  if (/^(outlook|hotmail|live)\./.test(domain)) return mailHostFromMx(['x.outlook.com']);
+  const mx = await Promise.race([resolveMx(domain).then((r) => r.map((x) => x.exchange)), new Promise<string[]>((ok) => setTimeout(() => ok([]), 4000))]).catch(() => []);
+  return mailHostFromMx(mx);
+}
+export async function detectMailHost(email: string): Promise<{ host: MailHost | null }> {
+  await requireWorkspace();
+  return { host: await lookupMailHost(email) };
+}
+export async function addMailbox(f: { email: string; fromName: string; password: string; custom: boolean; smtpHost?: string; smtpPort?: string; imapHost?: string; user?: string; existing: boolean }): R {
   const { ws } = await requireWorkspace();
   const lim = planLimits(planKey(ws), ws.addons);
   const n = (await db.select({ id: mailboxes.id }).from(mailboxes).where(eq(mailboxes.workspaceId, ws.id))).length;
   if (n >= lim.mailboxes) return { err: `Your plan includes ${lim.mailboxes} mailbox${lim.mailboxes > 1 ? 'es' : ''}. Add one in Billing.` };
   const email = f.email.trim().toLowerCase();
   const port = Number(f.smtpPort || 465);
-  const cfg = PRESETS[f.preset] ?? { smtpHost: f.smtpHost ?? '', smtpPort: port, smtpSecure: port === 465, imapHost: f.imapHost ?? '', imapPort: 993, imapSecure: true };
+  // Detected again here rather than trusted from the browser: it decides where the password is sent.
+  const host = f.custom ? null : await lookupMailHost(email);
+  if (host?.signIn === 'microsoft') return { err: 'This is a Microsoft 365 mailbox. Use “Continue with Microsoft” instead of a password.' };
+  if (!host && (!f.smtpHost?.trim() || !f.imapHost?.trim())) return { err: 'We couldn’t tell your email provider. Enter the SMTP and IMAP server names.' };
+  const cfg = host
+    ? { smtpHost: host.smtpHost, smtpPort: host.smtpPort, smtpSecure: host.smtpPort === 465, imapHost: host.imapHost, imapPort: host.imapPort, imapSecure: true }
+    : { smtpHost: f.smtpHost!.trim(), smtpPort: port, smtpSecure: port === 465, imapHost: f.imapHost!.trim(), imapPort: 993, imapSecure: true };
+  const password = host?.stripSpaces ? f.password.replace(/\s+/g, '') : f.password;
   const config = { ...cfg, user: f.user || email };
-  try { await testSmtpImap(config, f.password); } catch (e) { return { err: (e as Error).message }; }
+  try { await testSmtpImap(config, password); } catch (e) {
+    const msg = (e as Error).message;
+    // Google's answer to a normal password is cryptic; say what to do.
+    if (host?.key === 'google' && /Username and Password not accepted|Application-specific password required|535|534/i.test(msg)) return { err: 'Google needs an app password here, not your normal password. Follow the steps above, or use “Continue with Google”.' };
+    return { err: msg };
+  }
   // An inbox you already send from is warm: start it at full volume. A new domain ramps up over 3 weeks.
   const warm = f.existing ? new Date(Date.now() - 21 * DAY) : new Date();
-  await db.insert(mailboxes).values({ workspaceId: ws.id, email, fromName: f.fromName || null, provider: 'smtp', config, secretEnc: encrypt(f.password), warmupStartedAt: warm })
-    .onConflictDoUpdate({ target: [mailboxes.workspaceId, mailboxes.email], set: { config, secretEnc: encrypt(f.password), status: 'active', lastError: null } });
+  await db.insert(mailboxes).values({ workspaceId: ws.id, email, fromName: f.fromName || null, provider: 'smtp', config, secretEnc: encrypt(password), warmupStartedAt: warm })
+    .onConflictDoUpdate({ target: [mailboxes.workspaceId, mailboxes.email], set: { config, secretEnc: encrypt(password), status: 'active', lastError: null } });
   return { msg: f.existing ? 'Mailbox connected. Ready to send today.' : 'Mailbox connected. Warm-up starts today.' };
 }
 export async function mailboxAct(id: string, act: 'pause' | 'resume' | 'remove'): R {

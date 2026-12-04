@@ -207,3 +207,22 @@ describe('cleanPicks', () => {
     expect(r).toEqual({ industries: ['Logistics'], sizes: ['11-50'], countries: [], titles: 'Head of Ops, COO', roles: '', sells: 'x'.repeat(200) });
   });
 });
+
+describe('mail provider from MX', async () => {
+  const { mailHostFromMx } = await import('./mailhosts');
+  it('recognises the common hosts and their servers', () => {
+    expect(mailHostFromMx(['aspmx.l.google.com.', 'alt1.aspmx.l.google.com'])).toMatchObject({ key: 'google', signIn: 'google', smtpHost: 'smtp.gmail.com', stripSpaces: true });
+    expect(mailHostFromMx(['acme-com.mail.protection.outlook.com'])).toMatchObject({ key: 'microsoft', signIn: 'microsoft' });
+    expect(mailHostFromMx(['mx.zoho.eu', 'mx2.zoho.eu'])).toMatchObject({ key: 'zoho', smtpHost: 'smtp.zoho.eu', imapHost: 'imap.zoho.eu' });
+    expect(mailHostFromMx(['mx.zoho.in'])?.smtpHost).toBe('smtp.zoho.in');
+    expect(mailHostFromMx(['smtp.secureserver.net', 'mailstore1.secureserver.net'])?.key).toBe('godaddy');
+    expect(mailHostFromMx(['mx1.hostinger.com'])?.key).toBe('hostinger');
+    expect(mailHostFromMx(['mx1.privateemail.com'])?.key).toBe('namecheap');
+    expect(mailHostFromMx(['in1-smtp.messagingengine.com'])?.key).toBe('fastmail');
+  });
+  it('does not guess for unknown or look-alike hosts', () => {
+    expect(mailHostFromMx(['mail.acme.test'])).toBeNull();
+    expect(mailHostFromMx(['google.com.evil.test'])).toBeNull();
+    expect(mailHostFromMx([])).toBeNull();
+  });
+});

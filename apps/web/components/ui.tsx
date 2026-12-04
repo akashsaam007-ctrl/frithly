@@ -32,3 +32,20 @@ export function EmailOk({ status, confidence }: { status: string; confidence?: s
     : m[status] ?? m.none;
   return <span className="xs b" style={{ color: c }} title={confidence ? why[confidence] : undefined}>{t}</span>;
 }
+
+/** Links inside setup steps (only these hosts become links). */
+const STEP_LINK = /\b((?:myaccount\.google\.com|accounts\.zoho\.com|api\.slack\.com)(?:\/[\w/-]*)?)/g;
+
+/** Short numbered "how to connect" steps, shown above a connect form. */
+export function Steps({ steps, title = 'How to connect' }: { steps: string[]; title?: string }) {
+  return (
+    <div className="col g4" style={{ background: 'var(--sf2)', border: '1px solid var(--line)', borderRadius: 10, padding: '10px 12px' }}>
+      <span className="xs b">{title}</span>
+      <ol className="xs mut" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, lineHeight: 1.5 }}>
+        {steps.map((s, i) => (
+          <li key={i}>{s.split(STEP_LINK).map((part, j) => (j % 2 ? <a key={j} href={`https://${part}`} target="_blank" rel="noreferrer" style={{ color: 'var(--acct)', textDecoration: 'underline' }}>{part}</a> : part))}</li>
+        ))}
+      </ol>
+    </div>
+  );
+}

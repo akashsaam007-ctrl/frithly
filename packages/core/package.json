@@ -12,7 +12,8 @@
     "./compliance": "./src/compliance.ts",
     "./scoring": "./src/scoring.ts",
     "./sequences": "./src/sequences.ts",
-    "./crm": "./src/crm.ts"
+    "./crm": "./src/crm.ts",
+    "./mailhosts": "./src/mailhosts.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

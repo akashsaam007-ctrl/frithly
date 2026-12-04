@@ -4,8 +4,9 @@ import { useRouter } from 'next/navigation';
 import type { Channel, SeqStep } from '@frithly/core/sequences';
 import { Modal, TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
-import { when } from '@/components/ui';
-import { addMailbox, mailboxAct, presetSequence, saveSequence, setApproval } from '../actions';
+import { Steps, when } from '@/components/ui';
+import { CUSTOM_MAIL_STEPS, type MailHost } from '@frithly/core/mailhosts';
+import { addMailbox, detectMailHost, mailboxAct, presetSequence, saveSequence, setApproval } from '../actions';
 
 interface Mb { id: string; email: string; provider: string; status: string; day: number; cap: number; max: number; error: string | null; dns: [boolean, boolean, boolean] }
 interface Q { company: string; step: number; status: string; reason: string | null; next: string | null; mailbox: string | null }
@@ -103,7 +104,10 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
 function Connect({ microsoft, google, full, limit }: { microsoft: boolean; google: boolean; full: boolean; limit: number }) {
   const { run, setModal } = useShell();
   const [existing, setExisting] = useState<boolean | null>(null);
-  const [f, setF] = useState({ email: '', fromName: '', password: '', preset: 'google', smtpHost: '', smtpPort: '465', imapHost: '', user: '' });
+  const [f, setF] = useState({ email: '', fromName: '', password: '', smtpHost: '', smtpPort: '465', imapHost: '', user: '' });
+  // h: undefined while checking, null when we couldn't tell the provider.
+  const [host, setHost] = useState<{ for: string; h: MailHost | null | undefined }>({ for: '', h: undefined });
+  const oauth = { google, microsoft };
   if (full) return <Modal title="Connect a mailbox" foot={<><button className="btn" onClick={() => setModal(null)}>Close</button><a className="btn p" href="/app/billing">Go to Billing</a></>}><p className="sm" style={{ margin: 0, color: 'var(--warn)' }}>You’re using all {limit} mailboxes on your plan. Add an extra mailbox in Billing.</p></Modal>;
   if (existing === null) return (
     <Modal title="Connect a mailbox" foot={<button className="btn" onClick={() => setModal(null)}>Cancel</button>}>
@@ -112,24 +116,44 @@ function Connect({ microsoft, google, full, limit }: { microsoft: boolean; googl
     </Modal>
   );
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
+  const detect = async () => {
+    const email = f.email.trim();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email === host.for) return;
+    setHost({ for: email, h: undefined });
+    const { host: h } = await detectMailHost(email);
+    setHost({ for: email, h });
+  };
+  const h = host.h;
+  const custom = host.for !== '' && h === null;
+  const isGoogle = h?.signIn === 'google', ms = h?.signIn === 'microsoft';
+  const canSubmit = !!f.email && !!f.password && h !== undefined && !ms && (!custom || (!!f.smtpHost && !!f.imapHost));
   return (
-    <Modal title={existing ? 'Connect the inbox you send from' : 'Connect a new sending mailbox'} foot={<><button className="btn" onClick={() => setExisting(null)}>Back</button><button className="btn p" disabled={!f.email || !f.password} onClick={async () => { const r = await run(() => addMailbox({ ...f, existing: !!existing })); if (!r.err) setModal(null); }}>Test and connect</button></>}>
-      {google && <a className="opt" href={`/api/mailbox/google/start?existing=${existing ? 1 : 0}`}><Ico k="mail" /> Continue with Google (Gmail / Workspace)</a>}
-      {microsoft && <a className="opt" href="/api/mailbox/microsoft/start"><Ico k="mail" /> Continue with Microsoft 365 / Outlook</a>}
-      {(google || microsoft) && <span className="xs mut">Or connect with an app password:</span>}
+    <Modal title={existing ? 'Connect the inbox you send from' : 'Connect a new sending mailbox'} foot={<><button className="btn" onClick={() => setExisting(null)}>Back</button>{!ms && <button className="btn p" disabled={!canSubmit} onClick={async () => { const r = await run(() => addMailbox({ ...f, custom, existing: !!existing })); if (!r.err) setModal(null); }}>Test and connect</button>}</>}>
       <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(200px,100%),1fr))' }}>
-        <label className="lb">Email address<input className="inp" type="email" value={f.email} onChange={set('email')} /></label>
+        <label className="lb">Email address<input className="inp" type="email" value={f.email} onChange={set('email')} onBlur={detect} onKeyDown={(e) => { if (e.key === 'Enter') detect(); }} autoFocus /></label>
         <label className="lb">Name people see<input className="inp" value={f.fromName} onChange={set('fromName')} /></label>
-        <label className="lb">Provider<select className="inp" value={f.preset} onChange={set('preset')}><option value="google">Google Workspace (app password)</option><option value="zoho">Zoho Mail</option><option value="custom">Other (enter servers)</option></select></label>
-        <label className="lb">App password<input className="inp" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></label>
-        {f.preset === 'custom' && <>
-          <label className="lb">SMTP host<input className="inp" value={f.smtpHost} onChange={set('smtpHost')} placeholder="smtp.example.com" /></label>
-          <label className="lb">SMTP port<input className="inp" value={f.smtpPort} onChange={set('smtpPort')} /></label>
-          <label className="lb">IMAP host<input className="inp" value={f.imapHost} onChange={set('imapHost')} placeholder="imap.example.com" /></label>
-          <label className="lb">Login user (if different)<input className="inp" value={f.user} onChange={set('user')} /></label>
-        </>}
       </div>
-      <p className="xs mut" style={{ margin: 0 }}>We test sending and reading before saving. Passwords are encrypted. For Google Workspace, turn on 2-step verification and create an app password.</p>
+      {host.for && h === undefined && <span className="xs mut">Checking your email provider…</span>}
+      {h && <span className="xs"><strong>{h.name}</strong> <span className="mut">detected</span></span>}
+      {(isGoogle || ms) && (isGoogle ? oauth.google : oauth.microsoft) && (
+        <a className="opt" href={isGoogle ? `/api/mailbox/google/start?existing=${existing ? 1 : 0}` : '/api/mailbox/microsoft/start'}>
+          <Ico k="mail" /> Continue with {isGoogle ? 'Google' : 'Microsoft'}<span className="chip mint ml">Recommended</span>
+        </a>
+      )}
+      {ms && !oauth.microsoft && <p className="sm" style={{ margin: 0, color: 'var(--warn)' }}>Microsoft sign-in isn’t set up on this server yet, and Microsoft is switching off passwords for apps.</p>}
+      {!ms && h !== undefined && host.for && <>
+        {isGoogle && oauth.google && <span className="xs mut">Or use an app password:</span>}
+        <Steps steps={h?.steps ?? CUSTOM_MAIL_STEPS} title={isGoogle ? 'How to get a Google app password' : 'How to connect'} />
+        {custom && <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(200px,100%),1fr))' }}>
+          <label className="lb">SMTP server<input className="inp" value={f.smtpHost} onChange={set('smtpHost')} placeholder="smtp.example.com" /></label>
+          <label className="lb">SMTP port<input className="inp" value={f.smtpPort} onChange={set('smtpPort')} /></label>
+          <label className="lb">IMAP server<input className="inp" value={f.imapHost} onChange={set('imapHost')} placeholder="imap.example.com" /></label>
+          <label className="lb">Login user (if different)<input className="inp" value={f.user} onChange={set('user')} /></label>
+        </div>}
+        <label className="lb">{h?.passwordLabel ?? 'Password'}<input className="inp" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} /></label>
+        <p className="xs mut" style={{ margin: 0 }}>We test sending and reading before saving. Passwords are encrypted.</p>
+      </>}
+      {!host.for && (oauth.google || oauth.microsoft) && <span className="xs mut">Type your email and we’ll show the quickest way to connect it.</span>}
     </Modal>
   );
 }
