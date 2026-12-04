@@ -4,7 +4,7 @@ import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
   exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
 } from '@/lib/db';
-import { ADDONS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { ADDONS, PLANS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
@@ -339,10 +339,11 @@ export async function presetSequence(key: string): R {
   const p = SEQ_PRESETS[key];
   return p ? saveSequence(p.steps) : {};
 }
-export async function setApproval(mode: 'every' | 'first'): R {
+export async function setApproval(mode: 'every' | 'first' | 'auto'): R {
   const { ws } = await requireWorkspace();
+  if (mode === 'auto' && !PLANS[planKey(ws)].autopilot) return { err: 'Autopilot is on Pro and Scale. Upgrade in Billing to turn it on.' };
   await db.update(workspaces).set({ prefs: { ...ws.prefs, approval: mode } }).where(eq(workspaces.id, ws.id));
-  return { msg: mode === 'every' ? 'You’ll approve every email, follow-ups included.' : 'You’ll approve first emails; follow-ups send on their own.' };
+  return { msg: mode === 'every' ? 'You’ll approve every email, follow-ups included.' : mode === 'first' ? 'You’ll approve first emails; follow-ups send on their own.' : 'Autopilot is on. Emails that pass every check send within your daily limits; anything unsure waits for you.' };
 }
 const PRESETS: Record<string, { smtpHost: string; smtpPort: number; smtpSecure: boolean; imapHost: string; imapPort: number; imapSecure: boolean }> = {
   google: { smtpHost: 'smtp.gmail.com', smtpPort: 465, smtpSecure: true, imapHost: 'imap.gmail.com', imapPort: 993, imapSecure: true },
@@ -470,6 +471,8 @@ export async function billingPortal(): Promise<void> {
 }
 export async function addAddon(key: keyof typeof ADDON_PRICE): R {
   const { ws } = await requireWorkspace();
+  // shortcut: phones and LinkedIn automation aren't built yet, so they can't be bought; remove when they ship.
+  if (key === 'phones' || key === 'linkedinAuto') return { err: 'This add-on isn’t available yet.' };
   const price = ADDON_PRICE[key]?.();
   if (!ws.stripeSubscriptionId) return { err: 'Choose a plan first.' };
   if (!price) return { err: 'This add-on isn’t set up in Stripe yet.' };

@@ -101,4 +101,35 @@ d('outreach flow', () => {
     await suppress(ids.ws, 'ravi@other.test', 'optout', true);
     expect(await isSuppressed('00000000-0000-0000-0000-000000000000', 'ravi@other.test')).toBe(true);
   });
+
+  it('autopilot approves only what a person would: Pro plan, every check passing, high-confidence email', async () => {
+    const { db, users, workspaces, companies, contacts, signals, opportunities, drafts, eq } = await import('@frithly/db');
+    const { checkEmail } = await import('@frithly/core');
+    const sending = { signature: 'Akash\nBrightline', postalAddress: '14 MG Road, Bengaluru', optOutLine: 'Reply "no" and I will not email again.', tz: 'UTC', days: [1, 2, 3, 4, 5, 6, 7], startHour: 0, endHour: 24 };
+    const subject = 'your three sdr roles';
+    const body = 'Hi Lena,\nSaw Northwind is hiring three SDRs this month.\nTeams adding reps that fast usually run out of good accounts by week three.\nIs list building already covered?';
+    const make = async (plan: 'pro' | 'starter', approval: 'auto' | 'every', confidence: 'high' | 'medium') => {
+      const [u] = await db.insert(users).values({ email: `${plan}-${approval}-${confidence}@t.test` }).returning();
+      const [ws] = await db.insert(workspaces).values({ name: 'W', ownerId: u.id, plan, sending, prefs: { approval } }).returning();
+      const [co] = await db.insert(companies).values({ workspaceId: ws.id, domain: 'northwind.test', name: 'Northwind' }).returning();
+      const [ct] = await db.insert(contacts).values({ workspaceId: ws.id, companyId: co.id, name: 'Lena Fox', role: 'Head of Sales', email: 'lena@northwind.test', emailStatus: 'valid', emailConfidence: confidence }).returning();
+      const [sg] = await db.insert(signals).values({ workspaceId: ws.id, companyId: co.id, type: 'hiring', label: 'Hiring 3 SDRs', fingerprint: `a-${ws.id}` }).returning();
+      const [op] = await db.insert(opportunities).values({ workspaceId: ws.id, companyId: co.id, contactId: ct.id, signalId: sg.id, status: 'new', releasedOn: '2026-12-04' }).returning();
+      await db.insert(drafts).values({ opportunityId: op.id, stepIndex: 0, subject, body });
+      return op.id;
+    };
+    // The draft itself must pass all ten checks, or the test proves nothing.
+    expect(checkEmail({ companyName: 'Northwind', domain: 'northwind.test', contactRole: 'Head of Sales', signalLabel: 'Hiring 3 SDRs', emailStatus: 'valid', emailConfidence: 'high', ...sending, subject, body }).filter((c) => !c.pass).map((c) => c.label)).toEqual([]);
+    const auto = await make('pro', 'auto', 'high');
+    const unsure = await make('pro', 'auto', 'medium');
+    const starter = await make('starter', 'auto', 'high');
+    const manual = await make('pro', 'every', 'high');
+    const { autoApprove } = await import('./jobs/send');
+    await autoApprove();
+    const status = async (id: string) => (await db.select().from(opportunities).where(eq(opportunities.id, id)))[0].status;
+    expect(await status(auto)).toBe('approved');
+    expect(await status(unsure)).toBe('new');
+    expect(await status(starter)).toBe('new');
+    expect(await status(manual)).toBe('new');
+  });
 });

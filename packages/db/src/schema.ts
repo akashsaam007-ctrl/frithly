@@ -91,7 +91,7 @@ export interface WorkspaceBrand { logo?: string; logoUrl?: string; country?: str
 
 export interface Prefs {
   /** 'every' = approve each follow-up too; 'first' = follow-ups send on their own */
-  approval?: 'every' | 'first';
+  approval?: 'every' | 'first' | 'auto';
   /** Signal subtypes switched off by the user */
   unwatched?: string[];
   notesClearedAt?: string;

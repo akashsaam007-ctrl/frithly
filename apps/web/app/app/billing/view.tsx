@@ -5,7 +5,8 @@ import { TopBar, useShell } from '@/components/shell';
 import { fmt, money, when } from '@/components/ui';
 import { addAddon, billingPortal, buyCredits, checkout, removeAddon } from '../actions';
 
-const ADD_KEYS = ['opportunities', 'mailbox', 'seat', 'phones', 'linkedinAuto'] as const;
+// Phones and LinkedIn automation return when they're built (see addAddon).
+const ADD_KEYS = ['opportunities', 'mailbox', 'seat'] as const;
 const PERKS: Record<'starter' | 'pro' | 'agency', string[]> = {
   starter: ['Approve every email yourself', 'Lookalike suggestions', 'Send and reply tracking'],
   pro: ['Approval or autopilot', 'Lookalikes and monthly re-tuning', 'Hot companies checked twice a day', 'Reply rate by buying reason'],

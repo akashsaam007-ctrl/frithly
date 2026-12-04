@@ -12,7 +12,7 @@ interface Q { company: string; step: number; status: string; reason: string | nu
 const CH: [Channel, string][] = [['email', 'Email'], ['linkedin_invite', 'LinkedIn invite'], ['linkedin_message', 'LinkedIn message'], ['call_task', 'Call']];
 const DNS_HELP = ['SPF: add a TXT record on your domain that includes your email provider (for Google: v=spf1 include:_spf.google.com ~all).', 'DKIM: turn on DKIM signing in your email admin console and add the TXT record it gives you.', 'DMARC: add a TXT record at _dmarc.yourdomain.com, for example v=DMARC1; p=none; rua=mailto:you@yourdomain.com'];
 
-export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: number; approval: string; linkedinAuto: boolean; window: string; queue: Q[]; microsoft: boolean; openMailbox: boolean; flash: string | null }) {
+export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: number; approval: string; autopilot: boolean; linkedinAuto: boolean; window: string; queue: Q[]; microsoft: boolean; openMailbox: boolean; flash: string | null }) {
   const { run, setModal, toast } = useShell();
   const router = useRouter();
   const [steps, setSteps] = useState(p.steps);
@@ -78,9 +78,9 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
           </section>
           <section className="card pad col g8" aria-label="Approval">
             <h2 style={{ fontSize: 17, marginBottom: 4 }}>How much you approve</h2>
-            {([['every', 'Approve every email', 'You review each first email and its follow-ups. Recommended while you start.'], ['first', 'Approve the first email only', 'Follow-ups that pass every check send on their own and stop on any reply.'], ['auto', 'Autopilot within limits', 'Sends companies that pass every check, inside your daily caps. On Pro and Scale, coming soon.']] as const).map(([k, l, d]) => (
+            {([['every', 'Approve every email', 'You review each first email and its follow-ups. Recommended while you start.'], ['first', 'Approve the first email only', 'Follow-ups that pass every check send on their own and stop on any reply.'], ['auto', 'Autopilot within limits', p.autopilot ? 'First emails that pass every check and have a high-confidence address send on their own, inside your daily caps. Anything unsure waits for you.' : 'Sends what passes every check, inside your daily caps. On Pro and Scale.']] as const).map(([k, l, d]) => (
               <label key={k} className={`opt ${p.approval === k ? 'on' : ''}`} style={{ fontWeight: 400, alignItems: 'flex-start', opacity: k === 'auto' ? 0.6 : 1 }}>
-                <input type="radio" name="appr" checked={p.approval === k} disabled={k === 'auto'} onChange={() => run(() => setApproval(k as 'every' | 'first'))} style={{ marginTop: 4, accentColor: 'var(--acc)' }} />
+                <input type="radio" name="appr" checked={p.approval === k} disabled={k === 'auto' && !p.autopilot} onChange={() => run(() => setApproval(k as 'every' | 'first' | 'auto'))} style={{ marginTop: 4, accentColor: 'var(--acc)' }} />
                 <span><strong>{l}</strong><br /><span className="sm mut">{d}</span></span>
               </label>
             ))}

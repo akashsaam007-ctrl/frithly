@@ -1,7 +1,7 @@
 import { PgBoss } from 'pg-boss';
 import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from './jobs/release';
-import { enrollApproved, runDue } from './jobs/send';
+import { autoApprove, enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
 import { learnAll } from './jobs/learn';
@@ -50,7 +50,7 @@ await boss.work<{ oppId: string }>(Q.enrich, { batchSize: 1, localConcurrency: N
 /** SENDING_DISABLED=1: scan, score and draft, but never send. For test machines and hosts that forbid outbound email. */
 const sendingOff = process.env.SENDING_DISABLED === '1';
 if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
-await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await enrollApproved(); await runDue(); }));
+await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await autoApprove(); await enrollApproved(); await runDue(); }));
 await boss.work(Q.pollTick, one(() => pollAll()));
 await boss.work<{ contactId: string; makeMain?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean }) => findContactEmail(d.contactId, d.makeMain)));
 await boss.work<{ companyId: string }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => lookupCompany(d.companyId, scanCompany)));

@@ -1,7 +1,7 @@
 import {
-  and, asc, companies, contacts, db, drafts, enrollments, eq, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
+  and, asc, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { SEQ_PRESETS, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, type PlanKey, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
@@ -16,6 +16,35 @@ async function defaultSequence(workspaceId: string) {
 }
 
 /** Approved opportunities get an enrollment. They wait if no mailbox is connected yet. */
+/**
+ * Autopilot (Pro and Scale, when chosen): approve first emails the user would have approved anyway —
+ * every check passes, the email is high confidence (medium still waits for a person), and the
+ * address isn't on a do-not-contact list. Sending pace stays within each mailbox's daily cap.
+ */
+export async function autoApprove() {
+  const wss = (await db.select().from(workspaces)).filter((w) => w.prefs?.approval === 'auto' && PLANS[w.plan as PlanKey]?.autopilot);
+  for (const ws of wss) {
+    const s = ws.sending;
+    if (!s?.postalAddress?.trim() || !s?.optOutLine?.trim()) continue;
+    const rows = await db.select({ o: opportunities, d: drafts, c: companies, ct: contacts, sig: signals })
+      .from(opportunities)
+      .innerJoin(drafts, and(eq(drafts.opportunityId, opportunities.id), eq(drafts.stepIndex, 0)))
+      .innerJoin(companies, eq(companies.id, opportunities.companyId))
+      .innerJoin(contacts, eq(contacts.id, opportunities.contactId))
+      .leftJoin(signals, eq(signals.id, opportunities.signalId))
+      .where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.status, 'new'), isNotNull(opportunities.releasedOn), isNull(drafts.approvedAt)))
+      .limit(100);
+    for (const { o, d, c, ct, sig } of rows) {
+      if (!ct.email || ct.emailConfidence !== 'high') continue;
+      const checks = checkEmail({ companyName: c.name, domain: c.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine, subject: d.subject, body: d.body });
+      if (!allPass(checks) || await isSuppressed(ws.id, ct.email)) continue;
+      await db.update(drafts).set({ approvedAt: new Date() }).where(eq(drafts.id, d.id));
+      await db.update(opportunities).set({ status: 'approved', actedAt: new Date() }).where(eq(opportunities.id, o.id));
+      log('send', 'autopilot approved', { workspace: ws.id, company: c.domain });
+    }
+  }
+}
+
 export async function enrollApproved() {
   const rows = await db
     .select({ opp: opportunities })
