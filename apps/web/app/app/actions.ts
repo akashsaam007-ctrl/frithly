@@ -2,15 +2,15 @@
 import { redirect } from 'next/navigation';
 import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
-  exclusions, messages, opportunities, sequences, signals, suppressions, tasks, users, workspaces,
+  exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
 } from '@/lib/db';
-import { ADDONS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { ADDONS, SEQ_PRESETS, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
 import { enqueue } from '@/lib/queue';
 import { importCompanies, normDomain } from '@/lib/companies';
-import { ADDON_PRICE, checkoutUrl, portalUrl, stripe } from '@/lib/billing';
+import { ADDON_PRICE, checkoutUrl, creditPackUrl, portalUrl, stripe, type CheckoutPlan } from '@/lib/billing';
 import { sendSystemMail } from '@/lib/mailer';
 
 type R = Promise<{ msg?: string; err?: string }>;
@@ -93,7 +93,11 @@ export async function skip(id: string, nofit = false): R {
     ...(nofit ? { fit: 'no', fitReasons: 'Marked not a fit by you', tier: 'cold' } : {}),
   }).where(eq(companies.id, r.c.id));
   if (nofit && r.o.releasedOn) {
-    // Replace it with the next best account from the pool.
+    // Replace it with the next best account from the pool, up to the plan's swap allowance.
+    const since = ws.plan === 'trial' ? ws.createdAt : new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1));
+    const [{ n: swapped }] = await db.select({ n: sql<number>`count(*)::int` }).from(opportunities)
+      .where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.status, 'nofit'), gte(opportunities.actedAt, since), isNotNull(opportunities.releasedOn)));
+    if (swapped > nofitSwapCap(planKey(ws), ws.addons)) return { msg: `${r.c.name} marked not a fit. You have used this month’s replacements, so no new company was added.` };
     const [next] = await db.select({ id: opportunities.id }).from(opportunities)
       .where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.status, 'new'), isNull(opportunities.releasedOn))).orderBy(desc(opportunities.score)).limit(1);
     if (next) {
@@ -450,9 +454,14 @@ export async function restartOnboarding(): Promise<void> {
 }
 
 /* ---------- Billing ---------- */
-export async function checkout(plan: 'starter' | 'pro' | 'starter_yearly' | 'pro_yearly'): Promise<void> {
+export async function checkout(plan: CheckoutPlan): Promise<void> {
   const { user, ws } = await requireWorkspace();
   redirect(await checkoutUrl(ws, user.email, plan));
+}
+export async function buyCredits(): Promise<void> {
+  const { user, ws } = await requireWorkspace();
+  if (ws.plan === 'trial' || ws.plan === 'expired') redirect('/app/billing');
+  redirect(await creditPackUrl(ws, user.email));
 }
 export async function billingPortal(): Promise<void> {
   const { ws } = await requireWorkspace();

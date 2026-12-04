@@ -2,7 +2,7 @@ import {
   and, asc, companies, count, db, desc, drafts, enrollments, eq, gt, gte, inArray, isNull, jobPostings, lt, max, ne, or, opportunities, signals, snapshots, workspaces,
 } from '@frithly/db';
 import {
-  DEFAULT_GATE, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
+  DEFAULT_GATE, PLANS, SECURITY_GATEWAYS, SUBTYPES, classifySubdomain, evaluate, headcountDrop, hiringSurge, isBackOffice, isRepost, jobSignals, matchesRoles, newLocations, sha256, stackMentions,
   type Candidate, type Subtype,
 } from '@frithly/core';
 import { type AtsRef, certSubdomains, detectAts, jobDetail, dnsState, fetchJobs, githubStack, hnLaunches, companyNews, scanSite, triageSignals } from '@frithly/engine';
@@ -13,12 +13,15 @@ const ACTIVE_PLANS = ['trial', 'starter', 'pro', 'agency'] as const;
 /** Companies not scanned in the last 24 hours, oldest first. */
 /** How often each tier is re-scanned: hot = something is happening, warm = good fit and quiet, cold = weak fit or long quiet. */
 export const TIER_HOURS = { hot: 24, warm: 72, cold: 24 * 14 } as const;
+const PRIORITY_PLANS = (Object.keys(PLANS) as (keyof typeof PLANS)[]).filter((k) => PLANS[k].priority);
 
 export async function dueCompanies(limit = 50) {
   const ago = (h: number) => new Date(Date.now() - h * 3_600_000);
   const due = or(
     isNull(companies.lastScannedAt),
     and(eq(companies.tier, 'hot'), lt(companies.lastScannedAt, ago(TIER_HOURS.hot))),
+    // Pro and Scale: priority checks, hot companies every 12 hours.
+    and(eq(companies.tier, 'hot'), inArray(workspaces.plan, PRIORITY_PLANS), lt(companies.lastScannedAt, ago(TIER_HOURS.hot / 2))),
     and(eq(companies.tier, 'warm'), lt(companies.lastScannedAt, ago(TIER_HOURS.warm))),
     and(eq(companies.tier, 'cold'), lt(companies.lastScannedAt, ago(TIER_HOURS.cold))),
   );

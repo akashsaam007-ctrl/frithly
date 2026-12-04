@@ -1,5 +1,6 @@
 import { and, db, deals, enrollments, eq, gte, inArray, messages, opportunities, signals } from '@/lib/db';
-import { SUBTYPES, type Subtype } from '@frithly/core';
+import { PLANS, SUBTYPES, type Subtype } from '@frithly/core';
+import { planKey } from '@/lib/ctx';
 import { requireWorkspace } from '@/lib/auth';
 import { AnalyticsView } from './view';
 
@@ -37,5 +38,5 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
   return <AnalyticsView days={days} totals={{
     contacted: started.length, sent: sent.length, replies: replies.length,
     replyRate: sentP.size ? (replies.length / sentP.size) * 100 : 0, meetings: meetings.length, won: won.length, wonValue: won.reduce((a, d) => a + d.valueUsd, 0),
-  }} weeks={weeks} bySignal={bySignal} />;
+  }} weeks={weeks} bySignal={['full', 'team'].includes(PLANS[planKey(ws)].analytics) ? bySignal : null} />;
 }

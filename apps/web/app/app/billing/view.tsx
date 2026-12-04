@@ -1,11 +1,16 @@
 'use client';
 import { useEffect } from 'react';
-import { ADDONS, PLANS } from '@frithly/core/plans';
+import { ADDONS, CREDIT_PACK, PLANS } from '@frithly/core/plans';
 import { TopBar, useShell } from '@/components/shell';
 import { fmt, money, when } from '@/components/ui';
-import { addAddon, billingPortal, checkout, removeAddon } from '../actions';
+import { addAddon, billingPortal, buyCredits, checkout, removeAddon } from '../actions';
 
-const ADD_KEYS = ['mailbox', 'opportunities', 'seat', 'phones'] as const;
+const ADD_KEYS = ['opportunities', 'mailbox', 'seat', 'phones', 'linkedinAuto'] as const;
+const PERKS: Record<'starter' | 'pro' | 'agency', string[]> = {
+  starter: ['Approve every email yourself', 'Lookalike suggestions', 'Send and reply tracking'],
+  pro: ['Approval or autopilot', 'Lookalikes and monthly re-tuning', 'Hot companies checked twice a day', 'Reply rate by buying reason'],
+  agency: ['Everything in Pro', 'Team reporting', 'Built for several clients'],
+};
 export function BillingView(p: { plan: string; trialEnds: string | null; renews: string | null; hasSub: boolean; hasCustomer: boolean; used: number; limit: number; credits: number; creditsTotal: number; resets: string; addons: Record<string, number>; history: { at: string; what: string; n: number }[]; done: boolean }) {
   const { run, toast } = useShell();
   useEffect(() => { if (p.done) toast('Thanks. Your plan updates within a minute.'); }, [p.done, toast]);
@@ -24,13 +29,13 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
             const x = PLANS[k], cur = p.plan === k;
             return (
               <div key={k} className="card pad col g8" style={cur ? { boxShadow: '0 0 0 2px var(--acc)', borderColor: 'var(--acc)' } : undefined}>
-                <div className="row"><h3 style={{ fontSize: 18 }}>{x.name}</h3>{cur ? <span className="chip lav ml">Current plan</span> : k === 'pro' && <span className="chip lav ml">Recommended</span>}</div>
+                <div className="row"><h3 style={{ fontSize: 18 }}>{x.name}</h3>{cur ? <span className="chip lav ml">Current plan</span> : k === 'pro' && <span className="chip lav ml">Most teams</span>}</div>
                 <strong style={{ font: "800 30px 'Plus Jakarta Sans'" }}>{x.usd ? <>{money(x.usd)}<span className="sm mut" style={{ font: '500 14px Inter' }}>/month</span></> : 'Custom'}</strong>
                 {x.offerUsd && !p.hasSub && <span className="xs b" style={{ color: 'var(--ok)' }}>{money(x.offerUsd)} for your first month</span>}
-                <ul className="sm col g4" style={{ margin: 0, paddingLeft: 18 }}><li>{x.usd ? `${fmt(x.month)} companies a month` : 'Volume to fit your clients'}</li><li>{x.mailboxes} mailboxes · {x.seats} seat{x.seats > 1 ? 's' : ''}</li><li>{fmt(x.lookupCredits)} lookup credits</li></ul>
-                {cur ? null : x.usd ? (
-                  <div className="col g6"><button className="btn p" onClick={() => checkout(k as "starter" | "pro")}>{p.hasSub ? 'Switch' : 'Choose'} {x.name}</button><button className="btn s" onClick={() => checkout(`${k as "starter" | "pro"}_yearly`)}>Or {money(x.yearlyUsd!)}/year (2 months free)</button></div>
-                ) : <a className="btn" href="mailto:hello@frithly.com?subject=Agency%20plan">Talk to us</a>}
+                <ul className="sm col g4" style={{ margin: 0, paddingLeft: 18 }}><li>{x.usd ? `${fmt(x.month)} companies a month` : 'Volume to fit your clients'}</li><li>{x.mailboxes} mailboxes · {x.seats} seat{x.seats > 1 ? 's' : ''}</li><li>{fmt(x.lookupCredits)} extra lookup credits</li>{PERKS[k].map((t) => <li key={t}>{t}</li>)}</ul>
+                {cur ? null : (
+                  <div className="col g6"><button className="btn p" onClick={() => checkout(k)}>{p.hasSub ? 'Switch' : 'Choose'} {x.name}</button><button className="btn s" onClick={() => checkout(`${k}_yearly`)}>Or {money(x.yearlyUsd!)}/year (2 months free)</button></div>
+                )}
               </div>
             );
           })}
@@ -45,6 +50,10 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
             </div>
           ))}
         </div>
+        <section className="card pad row wrap g12" aria-label="Credit pack">
+          <div className="col f1" style={{ minWidth: 220 }}><strong>{CREDIT_PACK.name}</strong><span className="sm mut">{money(CREDIT_PACK.usd)}, one time. For when this month’s lookup credits run out. Added as soon as payment goes through and used until the month resets.</span></div>
+          <form action={buyCredits}><button className="btn s" disabled={!p.hasSub} title={p.hasSub ? '' : 'Choose a plan first'}>Buy credits</button></form>
+        </section>
         <h2 style={{ fontSize: 17 }}>Credit history</h2>
         <div className="tw"><table className="tbl"><thead><tr><th>When</th><th>What</th><th style={{ textAlign: 'right' }}>Credits</th></tr></thead><tbody>
           {p.history.map((u, i) => <tr key={i}><td className="sm mut">{when(u.at)}</td><td className="sm">{u.what}</td><td style={{ textAlign: 'right' }} className="b"><span style={{ color: u.n > 0 ? 'var(--ok)' : 'var(--ink)' }}>{u.n > 0 ? '+' : '−'}{Math.abs(u.n)}</span></td></tr>)}

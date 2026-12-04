@@ -1,4 +1,5 @@
-import { db, stripeEvents } from '@/lib/db';
+import { CREDIT_PACK } from '@frithly/core';
+import { credits, db, stripeEvents } from '@/lib/db';
 import { stripe, syncSubscription } from '@/lib/billing';
 
 export async function POST(req: Request) {
@@ -15,6 +16,9 @@ export async function POST(req: Request) {
   switch (ev.type) {
     case 'checkout.session.completed': {
       const s = ev.data.object;
+      if (s.metadata?.kind === 'credit_pack' && s.metadata.workspaceId && s.payment_status === 'paid') {
+        await db.insert(credits).values({ workspaceId: s.metadata.workspaceId, delta: CREDIT_PACK.credits, reason: 'pack' });
+      }
       if (s.subscription) await syncSubscription(await stripe().subscriptions.retrieve(String(s.subscription)));
       break;
     }

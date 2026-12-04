@@ -92,7 +92,7 @@ export interface Prefs {
   unwatched?: string[];
   notesClearedAt?: string;
   /** Learned from the user's actions: weight multipliers per signal subtype, and what "Not a fit" taught. */
-  tuning?: { subtypes?: Record<string, number>; avoid?: string[]; updatedAt?: string };
+  tuning?: { subtypes?: Record<string, number>; avoid?: string[]; updatedAt?: string; tunedAt?: string };
   /** Companies the engine may add to the watch list per day (fit checks). */
   discoveryPerDay?: number;
 }

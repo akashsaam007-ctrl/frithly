@@ -3,9 +3,9 @@ import Link from 'next/link';
 import { TopBar } from '@/components/shell';
 import { fmt, money } from '@/components/ui';
 
-export function AnalyticsView({ days, totals: t, weeks, bySignal }: { days: number; totals: { contacted: number; sent: number; replies: number; replyRate: number; meetings: number; won: number; wonValue: number }; weeks: { label: string; sent: number; replies: number }[]; bySignal: { label: string; n: number; rate: number }[] }) {
+export function AnalyticsView({ days, totals: t, weeks, bySignal }: { days: number; totals: { contacted: number; sent: number; replies: number; replyRate: number; meetings: number; won: number; wonValue: number }; weeks: { label: string; sent: number; replies: number }[]; bySignal: { label: string; n: number; rate: number }[] | null }) {
   const max = Math.max(1, ...weeks.map((w) => w.sent));
-  const top = Math.max(1, ...bySignal.map((s) => s.rate));
+  const top = Math.max(1, ...(bySignal ?? []).map((s) => s.rate));
   const empty = t.sent === 0 && weeks.every((w) => !w.sent);
   return (
     <>
@@ -30,14 +30,14 @@ export function AnalyticsView({ days, totals: t, weeks, bySignal }: { days: numb
             </div>
             <div className="row xs mut" style={{ gap: 12 }}>{weeks.map((w) => <span key={w.label} style={{ flex: 1, textAlign: 'center' }}>{w.label}</span>)}</div>
           </section>
-          <section className="card pad col g6" style={{ flex: '1 1 360px', minWidth: 0 }} aria-label="By signal">
+          {bySignal ? <section className="card pad col g6" style={{ flex: '1 1 360px', minWidth: 0 }} aria-label="By signal">
             <h2 style={{ fontSize: 17, marginBottom: 6 }}>Reply rate by signal</h2>
             {bySignal.length ? bySignal.map((s) => (
               <div key={s.label} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.3fr) minmax(0,1.5fr) 64px', gap: 10, alignItems: 'center', padding: '6px 0', borderTop: '1px solid var(--line2)' }} className="sm">
                 <span className="ell">{s.label}</span><div className="bar" style={{ margin: 0, height: 8 }}><i style={{ width: `${(s.rate / top) * 100}%` }} /></div><strong style={{ textAlign: 'right' }}>{s.rate.toFixed(0)}% <span className="xs mut">({s.n})</span></strong>
               </div>
             )) : <p className="sm mut">Shows which signals get replies once you’ve emailed a few companies. Last 90 days.</p>}
-          </section>
+          </section> : <section className="card pad col g8" style={{ flex: '1 1 360px', minWidth: 0 }} aria-label="By signal"><h2 style={{ fontSize: 17 }}>Reply rate by buying reason</h2><p className="sm mut" style={{ margin: 0 }}>See which reasons turn into replies and meetings. Part of Pro and Scale.</p><a className="btn s" href="/app/billing" style={{ alignSelf: 'flex-start' }}>See plans</a></section>}
         </div>
       </div>
     </>

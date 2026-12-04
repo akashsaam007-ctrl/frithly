@@ -4,6 +4,7 @@ import {
   addressText, canonicalDomain, classifyFit, companiesInHeadlines, defaultTriggers, discoverHiring, hasAI, headlineSubject, normDomain, normName,
   proposeTriggers, resolveDomain, ruleFit, scanSite, searchNews, similarCompanies, siteRank, tooBigFor, ycCandidates, type IcpBrief,
 } from '@frithly/engine';
+import { PLANS, type PlanKey } from '@frithly/core';
 import { log } from '../lib';
 
 /**
@@ -82,7 +83,7 @@ export async function discoverForWorkspace(wsId: string, enqueueFit: (companyId:
     for (const c of await ycCandidates(brief, 80).catch(() => [])) cands.push({ name: c.name, domain: c.domain, via: c.why, source: 'directory', hot: false });
   }
   // Lookalikes of companies that replied, booked a meeting or became a deal.
-  if (hasAI()) {
+  if (hasAI() && PLANS[ws.plan as PlanKey]?.lookalikes) {
     const wins = await db.select({ name: companies.name, domain: companies.domain, about: orgs.summary }).from(opportunities)
       .innerJoin(companies, eq(companies.id, opportunities.companyId)).leftJoin(orgs, eq(orgs.domain, companies.domain))
       .where(and(eq(opportunities.workspaceId, ws.id), inArray(opportunities.status, ['replied', 'meeting', 'won']))).limit(8);

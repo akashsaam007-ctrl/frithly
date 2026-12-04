@@ -15,7 +15,8 @@ export const resetDay = () => { const d = new Date(); return new Date(Date.UTC(d
 /** Lookup credits left this month. */
 export async function creditsLeft(ws: WS) {
   const lim = planLimits(planKey(ws), ws.addons);
-  const [r] = await db.select({ s: sql<number>`coalesce(sum(${credits.delta}),0)::int` }).from(credits).where(and(eq(credits.workspaceId, ws.id), gte(credits.at, monthStart())));
+  const since = planKey(ws) === 'trial' ? ws.createdAt : monthStart();
+  const [r] = await db.select({ s: sql<number>`coalesce(sum(${credits.delta}),0)::int` }).from(credits).where(and(eq(credits.workspaceId, ws.id), gte(credits.at, since)));
   return { left: lim.lookupCredits + (r?.s ?? 0), total: lim.lookupCredits };
 }
 

@@ -78,7 +78,7 @@ export function OutreachView(p: { steps: SeqStep[]; mailboxes: Mb[]; limit: numb
           </section>
           <section className="card pad col g8" aria-label="Approval">
             <h2 style={{ fontSize: 17, marginBottom: 4 }}>How much you approve</h2>
-            {([['every', 'Approve every email', 'You review each first email and its follow-ups. Recommended while you start.'], ['first', 'Approve the first email only', 'Follow-ups that pass every check send on their own and stop on any reply.'], ['auto', 'Autopilot within limits', 'Sends companies that pass every check, inside your daily caps. Coming later.']] as const).map(([k, l, d]) => (
+            {([['every', 'Approve every email', 'You review each first email and its follow-ups. Recommended while you start.'], ['first', 'Approve the first email only', 'Follow-ups that pass every check send on their own and stop on any reply.'], ['auto', 'Autopilot within limits', 'Sends companies that pass every check, inside your daily caps. On Pro and Scale, coming soon.']] as const).map(([k, l, d]) => (
               <label key={k} className={`opt ${p.approval === k ? 'on' : ''}`} style={{ fontWeight: 400, alignItems: 'flex-start', opacity: k === 'auto' ? 0.6 : 1 }}>
                 <input type="radio" name="appr" checked={p.approval === k} disabled={k === 'auto'} onChange={() => run(() => setApproval(k as 'every' | 'first'))} style={{ marginTop: 4, accentColor: 'var(--acc)' }} />
                 <span><strong>{l}</strong><br /><span className="sm mut">{d}</span></span>
