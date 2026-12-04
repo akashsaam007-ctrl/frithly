@@ -36,16 +36,16 @@ export function EmailOk({ status, confidence }: { status: string; confidence?: s
 /** Links inside setup steps (only these hosts become links). */
 const STEP_LINK = /\b((?:myaccount\.google\.com|accounts\.zoho\.com|api\.slack\.com)(?:\/[\w/-]*)?)/g;
 
-/** Short numbered "how to connect" steps, shown above a connect form. */
+/** Short numbered "how to connect" steps, closed until the user clicks the title. */
 export function Steps({ steps, title = 'How to connect' }: { steps: string[]; title?: string }) {
   return (
-    <div className="col g4" style={{ background: 'var(--sf2)', border: '1px solid var(--line)', borderRadius: 10, padding: '10px 12px' }}>
-      <span className="xs b">{title}</span>
-      <ol className="xs mut" style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 4, lineHeight: 1.5 }}>
+    <details className="howto" style={{ background: 'var(--sf2)', border: '1px solid var(--line)', borderRadius: 10, padding: '8px 12px' }}>
+      <summary className="xs b" style={{ cursor: 'pointer', color: 'var(--acct)' }}>{title}</summary>
+      <ol className="xs mut" style={{ margin: '8px 0 2px', paddingLeft: 18, display: 'grid', gap: 4, lineHeight: 1.5 }}>
         {steps.map((s, i) => (
           <li key={i}>{s.split(STEP_LINK).map((part, j) => (j % 2 ? <a key={j} href={`https://${part}`} target="_blank" rel="noreferrer" style={{ color: 'var(--acct)', textDecoration: 'underline' }}>{part}</a> : part))}</li>
         ))}
       </ol>
-    </div>
+    </details>
   );
 }
