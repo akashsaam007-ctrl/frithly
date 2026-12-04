@@ -102,8 +102,8 @@ export default async function Analytics({ searchParams }: { searchParams: Promis
       actioned: delta(k.actioned, kp.actioned), humanRate: delta(k.humanRate, kp.humanRate), positiveRate: delta(k.positiveRate, kp.positiveRate),
       meetings: delta(k.meetings, kp.meetings), speedHours: delta(k.speedHours, kp.speedHours),
     } }}
-    trend={(() => { const t = trend(rows, P); return { unit: t.unit, buckets: t.buckets.map((b) => ({ ...b, start: b.start.toISOString() })) }; })()}
-    funnel={funnel(rows, P)}
+    trend={(() => { const t = trend(rows, P); return { unit: t.unit, buckets: t.buckets.map((b) => ({ ...b, start: b.start.toISOString(), end: b.end.toISOString() })) }; })()}
+    funnel={funnel(rows, P)} funnelPrev={level === 'basic' ? null : funnel(rows, prev)}
     reasons={level === 'full' || level === 'team' ? reasons : null}
     reasonTeaser={level === 'standard' ? reasons.rows.length : null}
     tuned={{ boosted: ws.prefs?.boosted ?? [], muted: ws.prefs?.unwatched ?? [] }}

@@ -50,13 +50,16 @@ describe('analytics', () => {
     expect(s.fresh).toMatchObject({ sent: 1, replies: 1, rate: 100 });
     expect(s.standard).toMatchObject({ sent: 1, replies: 0 });
   });
-  it('trend by day, first touches apart from follow-ups', () => {
-    const t = trend(rows, p);
-    expect(t.unit).toBe('day');
-    expect(t.buckets[1]).toMatchObject({ first: 2, follow: 0 });
-    expect(t.buckets[4]).toMatchObject({ follow: 1 });
-    expect(t.buckets[5]).toMatchObject({ follow: 1, replies: 1 });
-    expect(t.buckets[7]!.meetings).toBe(1);
+  it('trend in at most 7 equal stretches, first touches apart from follow-ups', () => {
+    const t = trend(rows, p); // 28 days → 7 stretches of 4 days
+    expect(t.unit).toBe('stretch');
+    expect(t.buckets).toHaveLength(7);
+    expect(t.buckets[0]).toMatchObject({ first: 3, follow: 0 });
+    expect(t.buckets[1]).toMatchObject({ follow: 2, replies: 1, meetings: 1 });
+    const week = trend(rows, { from: D(1, 0), to: D(8, 0) });
+    expect(week.unit).toBe('day');
+    expect(week.buckets).toHaveLength(7);
+    expect(week.buckets[1]).toMatchObject({ first: 2 });
   });
   it('assist tasks and deltas', () => {
     expect(assists(rows, p)).toMatchObject({ tasks: 1, done: 1, with: 1, withRate: 0, without: 2, withoutRate: 50 });

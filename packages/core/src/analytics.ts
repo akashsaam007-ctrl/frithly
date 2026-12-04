@@ -84,14 +84,18 @@ export function funnel(r: ARow, p: Period) {
   ];
 }
 
-/** Sends, replies and meetings by day (periods up to 31 days) or by week. */
-export function trend(r: ARow, p: Period) {
+/**
+ * Sends, replies and meetings in at most 7 equal stretches of the period (single days for a week or less),
+ * so every stretch has enough emails for its reply rate to mean something and fits a phone screen.
+ */
+export function trend(r: ARow, p: Period, slices = 7) {
   const span = p.to.getTime() - p.from.getTime();
-  const step = span <= 31 * DAY ? DAY : 7 * DAY;
+  const days = Math.max(1, Math.round(span / DAY));
+  const step = days <= slices ? DAY : Math.ceil(days / slices) * DAY;
   const T = threads(r);
   const firsts = new Set([...T.values()].map((t) => t.outs[0]).filter(Boolean));
-  const buckets: { start: Date; first: number; follow: number; replies: number; meetings: number }[] = [];
-  for (let t = p.from.getTime(); t < p.to.getTime(); t += step) buckets.push({ start: new Date(t), first: 0, follow: 0, replies: 0, meetings: 0 });
+  const buckets: { start: Date; end: Date; first: number; follow: number; replies: number; meetings: number }[] = [];
+  for (let t = p.from.getTime(); t < p.to.getTime(); t += step) buckets.push({ start: new Date(t), end: new Date(Math.min(t + step, p.to.getTime())), first: 0, follow: 0, replies: 0, meetings: 0 });
   const at = (d: Date) => buckets[Math.floor((d.getTime() - p.from.getTime()) / step)];
   for (const m of r.messages) {
     if (!inP(m.at, p)) continue;
@@ -100,7 +104,7 @@ export function trend(r: ARow, p: Period) {
     else if (!NOT_HUMAN.has(m.cls ?? '')) b.replies++;
   }
   for (const d of r.deals) if (MEETING_STAGES.has(d.stage) && inP(d.updatedAt, p)) { const b = at(d.updatedAt); if (b) b.meetings++; }
-  return { unit: step === DAY ? 'day' as const : 'week' as const, buckets };
+  return { unit: step === DAY ? 'day' as const : 'stretch' as const, buckets };
 }
 
 /** Outcomes by the buying reason that put each company on the list. */

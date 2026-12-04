@@ -11,7 +11,8 @@ export type Range = '7' | '30' | 'mtd' | 'qtd' | 'custom';
 type Level = 'basic' | 'standard' | 'full' | 'team';
 type Delta = number | null;
 interface Kpi { actioned: number; sent: number; delivered: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; speedHours: number | null; d: { actioned: Delta; humanRate: Delta; positiveRate: Delta; meetings: Delta; speedHours: Delta } | null }
-interface Bucket { start: string; first: number; follow: number; replies: number; meetings: number }
+interface Bucket { start: string; end: string; first: number; follow: number; replies: number; meetings: number }
+interface Step { label: string; n: number }
 interface Reason { key: string; label: string; sent: number; human: number; positive: number; meetings: number; humanRate: number; positiveRate: number; meetingRate: number }
 interface StepRow { label: string; sent: number; replies: number; rate: number }
 interface Split { sent: number; replies: number; rate: number }
@@ -49,40 +50,84 @@ function Locked({ title, text, plan }: { title: string; text: string; plan: stri
 const unitFor = (max: number, cap: number) => { const raw = Math.max(1, Math.ceil(max / cap)); return [1, 2, 5, 10, 20, 25, 50, 100, 250, 500].find((u) => u >= raw) ?? raw; };
 const dotsFor = (n: number, unit: number) => (n <= 0 ? 0 : Math.max(1, Math.round(n / unit)));
 
+const short = (iso: string, unit: 'day' | 'stretch') => new Date(iso).toLocaleDateString('en-GB', unit === 'day' ? { weekday: 'short', day: 'numeric', timeZone: 'UTC' } : { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const span = (b: Bucket) => { const e = new Date(new Date(b.end).getTime() - 86_400_000).toISOString(); return b.start.slice(0, 10) === e.slice(0, 10) ? dd(b.start) : `${dd(b.start)} to ${dd(e)}`; };
+const ENOUGH = 10; // emails in a stretch before its reply rate is worth reading
+
 /**
- * Every email as a dot, day by day: dark amber for first emails, light amber for follow-ups.
- * Replies sit on top of the day they arrived; meetings are marked under it. No bars, no axis to read.
+ * Reply rate over the period as one line, with the counts behind each point in rows underneath.
+ * The question it answers: are more of my emails getting replies, and how much did I send to get them?
  */
-function Timeline({ buckets, unit }: { buckets: Bucket[]; unit: 'day' | 'week' }) {
-  const max = Math.max(1, ...buckets.map((b) => b.first + b.follow));
-  const per = unitFor(max, 14);
-  const big = buckets.length <= 14;
-  const every = Math.ceil(buckets.length / 6);
-  const total = (k: keyof Omit<Bucket, 'start'>) => buckets.reduce((a, b) => a + b[k], 0);
+function Trend({ buckets, unit }: { buckets: Bucket[]; unit: 'day' | 'stretch' }) {
+  const pts = buckets.map((b) => { const sent = b.first + b.follow; return { b, sent, rate: sent ? (b.replies / sent) * 100 : null, ok: sent >= ENOUGH }; });
+  const solid = pts.filter((x) => x.ok && x.rate !== null);
+  const top = Math.max(5, ...pts.map((x) => x.rate ?? 0)) * 1.25;
+  const best = solid.length >= 2 ? solid.reduce((a, b) => (b.rate! > a.rate! ? b : a)) : null;
+  const first = solid[0], last = solid[solid.length - 1];
+  const n = buckets.length;
+  const x = (i: number) => ((i + 0.5) / n) * 100;
+  const y = (r: number) => 100 - (r / top) * 100;
+  const line = pts.map((q, i) => (q.rate === null ? null : `${x(i)},${y(q.rate)}`)).filter(Boolean).join(' ');
+  const cols = { gridTemplateColumns: `var(--an-lab) repeat(${n}, minmax(0,1fr))` };
+  const total = (k: 'first' | 'follow' | 'replies' | 'meetings') => buckets.reduce((a, b) => a + b[k], 0);
   return (
-    <div className="col g8">
-      <div className={`an-dots${big ? ' big' : ''}`} role="img"
-        aria-label={`Per ${unit}: ${total('first')} first emails, ${total('follow')} follow-ups, ${total('replies')} human replies and ${total('meetings')} meetings`}>
-        {buckets.map((b) => (
-          <div key={b.start} className="an-day" title={`${unit === 'week' ? 'Week of ' : ''}${dd(b.start)}: ${b.first} first emails, ${b.follow} follow-ups, ${b.replies} replies, ${b.meetings} meetings`}>
-            <span className="an-em">
-              <span className="an-rep">{b.replies > 4 && <em>+{b.replies - 4}</em>}{Array.from({ length: Math.min(b.replies, 4) }, (_, i) => <i key={i} />)}</span>
-              {Array.from({ length: dotsFor(b.follow, per) }, (_, i) => <i key={`f${i}`} className="fu" />)}
-              {Array.from({ length: dotsFor(b.first, per) }, (_, i) => <i key={`n${i}`} />)}
+    <div className="col g12">
+      <p className="an-say">
+        {best ? <>Best stretch: <b>{span(best.b)}</b>, {pctS(best.rate)} of {best.sent} emails got a human reply.</> : 'Reply rates show once a stretch has at least 10 emails.'}
+        {first && last && first !== last && Math.abs(last.rate! - first.rate!) >= 1 ? <> Reply rate went from {pctS(first.rate)} to <b>{pctS(last.rate)}</b>.</> : null}
+      </p>
+      <div className="an-tg" style={cols} role="img" aria-label={`Reply rate by ${unit === 'day' ? 'day' : 'stretch'}: ${pts.map((q) => `${span(q.b)} ${q.rate === null ? 'no emails' : pctS(q.rate)}`).join('; ')}`}>
+        <span className="an-tl">Reply rate</span>
+        <div className="an-plot2" style={{ gridColumn: `2 / span ${n}` }}>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden><polyline points={line} fill="none" stroke="#374151" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" /></svg>
+          {pts.map((q, i) => q.rate === null ? null : (
+            <span key={q.b.start} className={`an-pt${q === best ? ' best' : ''}${q.ok ? '' : ' thin'}`} style={{ left: `${x(i)}%`, top: `${y(q.rate)}%` }}
+              title={`${span(q.b)}: ${q.b.replies} human replies from ${q.sent} emails${q.ok ? '' : ' (too few emails to judge)'}`}>
+              <i /><em>{pctS(q.rate, 0)}</em>
             </span>
-            <span className="an-mt">{b.meetings > 0 && <i>{b.meetings > 1 ? b.meetings : ''}</i>}</span>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-      <div className="an-dots an-axis xs mut" aria-hidden>{buckets.map((b, i) => <span key={b.start} className="an-day">{i % every === 0 ? dd(b.start) : ''}</span>)}</div>
-      <div className="row wrap g16 xs mut an-legend">
-        <span className="row g6"><i className="an-k" style={{ background: C.first }} />First email</span>
-        <span className="row g6"><i className="an-k" style={{ background: C.follow }} />Follow-up</span>
-        <span className="row g6"><i className="an-k ring" />Human reply</span>
-        <span className="row g6"><i className="an-k diamond" />Meeting booked</span>
-        <span className="ml">{per === 1 ? 'Each dot is one email' : `Each dot is about ${per} emails`}</span>
+      <div className="an-tg an-trows an-num" style={cols}>
+        <span className="an-tl" />{pts.map((q) => <span key={q.b.start} className="an-th">{short(q.b.start, unit)}</span>)}
+        <span className="an-tl">Emails</span>{pts.map((q) => <span key={q.b.start} title={`${q.b.first} first emails, ${q.b.follow} follow-ups`}>{q.sent}</span>)}
+        <span className="an-tl">Replies</span>{pts.map((q) => <span key={q.b.start}>{q.b.replies || <i className="z">0</i>}</span>)}
+        <span className="an-tl">Meetings</span>{pts.map((q) => <span key={q.b.start} className={q.b.meetings ? 'b' : ''}>{q.b.meetings || <i className="z">0</i>}</span>)}
       </div>
+      <span className="xs mut">{total('first')} first emails and {total('follow')} follow-ups in this period. A light point had under 10 emails, so read it loosely.</span>
     </div>
+  );
+}
+
+const FLOW_WORDS = ['', '', 'delivered', 'got a human reply', 'were interested', 'booked a meeting'];
+const FLOW_LOST = ['', '', 'bounced', 'no reply yet', 'not interested or later', 'not booked yet'];
+
+/** Each stage as a number you can read, and between stages what share went on, how many stopped, and the change from the period before. */
+function Flow({ F, prev, worst }: { F: Step[]; prev: Step[] | null; worst: number | null }) {
+  return (
+    <ol className="an-flow2">
+      {F.map((s, i) => {
+        const from = i >= 2 ? F[i - 1]!.n : null;
+        const rate = from ? (s.n / from) * 100 : null;
+        const pf = prev && i >= 2 ? prev[i - 1]!.n : 0;
+        const prate = prev && pf ? (prev[i]!.n / pf) * 100 : null;
+        const diff = rate !== null && prate !== null ? rate - prate : null;
+        return (
+          <li key={s.label} className={worst === i ? 'hot' : ''}>
+            {i >= 2 && (
+              <div className="an-link2">
+                <span className="an-rail" aria-hidden />
+                <span className="sm">{rate === null ? 'None to measure yet' : <><b>{Math.round(rate)}%</b> {FLOW_WORDS[i]}{from! - s.n > 0 ? <span className="mut"> · {from! - s.n} {FLOW_LOST[i]}</span> : null}</>}
+                  {diff !== null && Math.abs(diff) >= 1 && <span className="an-pts" style={{ color: diff > 0 ? 'var(--ok)' : 'var(--bad)' }}> <Ico k={diff > 0 ? 'up' : 'dn'} s={11} />{Math.abs(Math.round(diff))} pts</span>}
+                </span>
+              </div>
+            )}
+            {i === 1 && <div className="an-link2 plain"><span className="an-rail" aria-hidden /><span className="xs mut">Of these, approved and emailed in this period</span></div>}
+            <div className="an-stage"><strong className="an-num">{fmt(s.n)}</strong><span>{s.label}</span></div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -94,7 +139,7 @@ function DotStrip({ sent, hit, per }: { sent: number; hit: number; per: number }
 
 export function AnalyticsView(p: {
   level: Level; range: Range; label: string; from: string; to: string; mailboxes: { id: string; email: string }[] | null; mb: string | null;
-  kpi: Kpi; trend: { unit: 'day' | 'week'; buckets: Bucket[] }; funnel: { label: string; n: number }[];
+  kpi: Kpi; trend: { unit: 'day' | 'stretch'; buckets: Bucket[] }; funnel: Step[]; funnelPrev: Step[] | null;
   reasons: { rows: Reason[]; callout: { key: string; label: string; lift: number } | null } | null; reasonTeaser: number | null; tuned: { boosted: string[]; muted: string[] };
   steps: { perStep: StepRow[]; fresh: Split | null; standard: Split | null } | null; assists: { tasks: number; done: number; with: number; withRate: number; without: number; withoutRate: number } | null;
   health: Health[]; refunds: number; quota: { used: number; month: number; monthly: number; monthlyTotal: number; packs: number; swaps: number; swapCap: number }; pending: number;
@@ -111,7 +156,6 @@ export function AnalyticsView(p: {
   };
   const empty = k.sent === 0 && p.funnel[0]!.n === 0;
   const F = p.funnel;
-  const fTop = Math.max(1, F[0]!.n, F[1]!.n);
   // The step that loses the most companies (from Delivered on, where the cohort is the same): the one worth working on.
   const drops = F.map((s, i) => (i >= 3 && F[i - 1]!.n ? { i, keep: s.n / F[i - 1]!.n } : null)).filter((x): x is { i: number; keep: number } => !!x);
   const worst = drops.length && F[2]!.n >= 10 ? drops.reduce((a, b) => (b.keep < a.keep ? b : a)) : null;
@@ -171,9 +215,9 @@ export function AnalyticsView(p: {
               <button className="btn s ml" onClick={() => setTable(!table)} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button>
             </div>
             {table ? (
-              <div className="an-scroll"><table className="tbl tight sm an-num"><thead><tr><th>{p.trend.unit === 'day' ? 'Day' : 'Week of'}</th><th>First emails</th><th>Follow-ups</th><th>Human replies</th><th>Meetings</th></tr></thead>
-                <tbody>{p.trend.buckets.map((b) => <tr key={b.start}><td>{dd(b.start)}</td><td>{b.first}</td><td>{b.follow}</td><td>{b.replies}</td><td>{b.meetings}</td></tr>)}</tbody></table></div>
-            ) : <Timeline buckets={p.trend.buckets} unit={p.trend.unit} />}
+              <div className="an-scroll"><table className="tbl tight sm an-num"><thead><tr><th>{p.trend.unit === 'day' ? 'Day' : 'Dates'}</th><th>First emails</th><th>Follow-ups</th><th>Human replies</th><th>Meetings</th></tr></thead>
+                <tbody>{p.trend.buckets.map((b) => <tr key={b.start}><td>{span(b)}</td><td>{b.first}</td><td>{b.follow}</td><td>{b.replies}</td><td>{b.meetings}</td></tr>)}</tbody></table></div>
+            ) : <Trend buckets={p.trend.buckets} unit={p.trend.unit} />}
           </section>
 
           <section className="card pad col g12 an-side" aria-label="From signal to meeting">
@@ -181,29 +225,7 @@ export function AnalyticsView(p: {
             {worst
               ? <p className="an-note">Most companies drop between <b>{F[worst.i - 1]!.label.toLowerCase()}</b> and <b>{F[worst.i]!.label.toLowerCase()}</b>: {Math.round(worst.keep * 100)}% make it through.</p>
               : <p className="xs mut" style={{ margin: 0 }}>Released to you in this period, then the companies whose emails started in it.</p>}
-            <ol className="an-flow">
-              {F.map((s, i) => {
-                const w = (n: number) => Math.max(n ? 4 : 0, (n / fTop) * 100);
-                const prevW = i ? w(F[i - 1]!.n) : 0, curW = w(s.n);
-                const hot = worst?.i === i;
-                return (
-                  <li key={s.label} className={hot ? 'hot' : ''}>
-                    {i > 0 && (
-                      <div className="an-fr" aria-hidden>
-                        <span />
-                        <div className="an-neck"><i style={{ clipPath: `polygon(${50 - prevW / 2}% 0, ${50 + prevW / 2}% 0, ${50 + curW / 2}% 100%, ${50 - curW / 2}% 100%)` }} /></div>
-                        <span className="an-conv">{i >= 2 ? (F[i - 1]!.n ? `${Math.round((s.n / F[i - 1]!.n) * 100)}%` : '–') : ''}</span>
-                      </div>
-                    )}
-                    <div className="an-fr">
-                      <span className="sm">{s.label}</span>
-                      <div className="an-band"><i style={{ width: `${curW}%` }} /></div>
-                      <strong className="an-n">{fmt(s.n)}</strong>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+            <Flow F={F} prev={p.funnelPrev} worst={worst?.i ?? null} />
           </section>
         </div>
 
