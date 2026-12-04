@@ -123,8 +123,12 @@ export function AnalyticsView(p: {
   return (
     <>
       <TopBar title="Analytics" sub={p.label} right={
-        <div className="row wrap g8">
-          <div className="seg" role="group" aria-label="Date range">
+        <div className="row wrap g8 an-ctl">
+          <label className="sr" htmlFor="arng">Date range</label>
+          <select id="arng" className="inp an-only-m" value={custom ? 'custom' : p.range} onChange={(e) => { const r = e.target.value as Range; if (r === 'custom') setCustom(true); else { setCustom(false); go({ p: r, from: null, to: null }); } }}>
+            {([['7', '7 days'], ['30', '30 days'], ['mtd', 'This month'], ['qtd', 'Quarter'], ['custom', 'Custom']] as [Range, string][]).map(([r, l]) => <option key={r} value={r}>{l}</option>)}
+          </select>
+          <div className="seg an-only-d" role="group" aria-label="Date range">
             {([['7', '7 days'], ['30', '30 days'], ['mtd', 'This month'], ['qtd', 'Quarter'], ['custom', 'Custom']] as [Range, string][]).map(([r, l]) => (
               <button key={r} aria-pressed={r === 'custom' ? custom : p.range === r && !custom} className={(r === 'custom' ? custom : p.range === r && !custom) ? 'on' : ''} onClick={() => { if (r === 'custom') setCustom(true); else { setCustom(false); go({ p: r, from: null, to: null }); } }}>{l}</button>
             ))}
@@ -208,7 +212,7 @@ export function AnalyticsView(p: {
             <div className="row wrap g12 pad" style={{ paddingBottom: 12 }}><h2 className="an-h">By buying reason</h2><span className="xs mut">Companies whose emails started in this period</span></div>
             {p.reasons.callout && <div className="an-callout"><Ico k="spark" s={16} /><span className="f1"><b>{p.reasons.callout.label}</b> got human replies {p.reasons.callout.lift.toFixed(1)}× as often as your other reasons.</span>
               {!p.tuned.boosted.includes(p.reasons.callout.key) && <button className="btn s p" onClick={() => run(() => tuneReason(p.reasons!.callout!.key, 'boost'))}>Find more of these</button>}</div>}
-            {p.reasons.rows.length ? <div className="an-scroll"><table className="tbl sm an-num an-reasons">
+            {p.reasons.rows.length ? <div className="an-scroll an-only-d"><table className="tbl sm an-num an-reasons">
               <thead><tr><th>Reason</th><th>Companies</th><th>Human reply</th><th>Interested</th><th>Meetings</th><th>To meeting</th><th><span className="sr">Tune</span></th></tr></thead>
               <tbody>{p.reasons.rows.map((r) => {
                 const boosted = p.tuned.boosted.includes(r.key), muted = p.tuned.muted.includes(r.key);
@@ -223,7 +227,21 @@ export function AnalyticsView(p: {
                       : <><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'boost'))}>Boost</button><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'mute'))}>Mute</button></>)}</td>
                   </tr>
                 );
-              })}</tbody></table></div> : <p className="sm mut pad" style={{ margin: 0 }}>Fills in once companies found for different reasons have been emailed.</p>}
+              })}</tbody></table></div> : null}
+            {p.reasons.rows.length ? <ul className="an-mlist">{p.reasons.rows.map((r) => {
+              const boosted = p.tuned.boosted.includes(r.key), muted = p.tuned.muted.includes(r.key);
+              return (
+                <li key={r.key} className={muted ? 'off' : ''}>
+                  <div className="row g8"><span className="b f1">{r.label}</span><strong className="an-num">{pctS(r.humanRate, 0)}</strong></div>
+                  <span className="an-inline wide"><i style={{ width: `${(r.humanRate / ratesMax) * 100}%` }} /></span>
+                  <div className="row g8 xs mut"><span className="f1">{r.sent} companies{r.sent < 5 ? ' · early' : ''} · {pctS(r.positiveRate, 0)} interested · {r.meetings} {r.meetings === 1 ? 'meeting' : 'meetings'}</span>
+                    {boosted && <span className="chip lav">Boosted</span>}{muted && <span className="chip gray">Off</span>}
+                    {r.key !== 'manual' && (boosted || muted
+                      ? <button className="an-link" onClick={() => run(() => tuneReason(r.key, 'reset'))}>Undo</button>
+                      : <><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'boost'))}>Boost</button><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'mute'))}>Mute</button></>)}</div>
+                </li>
+              );
+            })}</ul> : <p className="sm mut pad" style={{ margin: 0 }}>Fills in once companies found for different reasons have been emailed.</p>}
           </section>
         ) : p.reasonTeaser !== null
           ? <Locked title="By buying reason" text={`See which of your reasons turn into replies and meetings, and boost or mute each in one click.`} plan="Pro" />
@@ -248,7 +266,7 @@ export function AnalyticsView(p: {
                     <div><span className="an-kv sm2">{fresh.sent ? pctS(fresh.rate) : '–'}</span><span className="xs mut">With fresh news · {fresh.replies}/{fresh.sent}</span></div>
                     <div><span className="an-kv sm2 mut">{std.sent ? pctS(std.rate) : '–'}</span><span className="xs mut">Standard · {std.replies}/{std.sent}</span></div>
                   </div>
-                  <span className="xs mut" style={{ flexBasis: '100%' }}>{freshLift ? `Fresh-news follow-ups got ${freshLift.toFixed(1)}× the reply rate.` : 'Under 10 of each so far, so treat any difference as early.'}</span>
+                  <span className="xs mut an-full">{freshLift ? `Fresh-news follow-ups got ${freshLift.toFixed(1)}× the reply rate.` : 'Under 10 of each so far, so treat any difference as early.'}</span>
                 </div>
               ) : <span className="xs mut">Fresh-news follow-ups against standard ones are part of Pro and Scale.</span>}
             </section>
@@ -268,7 +286,21 @@ export function AnalyticsView(p: {
         <div className="an-row">
           <section className="card col an-wide" aria-label="Mailbox health">
             <div className="row pad" style={{ paddingBottom: 12 }}><h2 className="an-h">Mailbox health</h2><Link className="btn s ml" href="/app/outreach">Manage mailboxes</Link></div>
-            {p.health.length ? <div className="an-scroll"><table className="tbl tight sm an-num">
+            {p.health.length ? <><ul className="an-mlist">{p.health.map((m) => {
+              const miss = m.dns ? (['spf', 'dkim', 'dmarc'] as const).filter((x) => !m.dns![x]).map((x) => x.toUpperCase()) : [];
+              return (
+                <li key={m.id}>
+                  <div className="row g8"><span className="b ell f1">{m.email}</span><span className={`chip ${m.status === 'Active' ? 'mint' : m.status === 'Paused' ? 'gray' : 'pea'}`}>{m.status}</span></div>
+                  <div className="an-mgrid an-num">
+                    <div><span>Today</span><b>{m.used}/{m.cap}{m.cap < m.ramp ? ' held' : ''}</b></div>
+                    <div><span>Warm-up</span><b>{m.ramp >= m.max ? 'Done' : `Day ${Math.min(m.day, 21)}/21`}</b></div>
+                    <div><span>Bounced</span><b style={{ color: m.bounce !== null && m.bounce > 3 && m.sent7 >= 20 ? 'var(--bad)' : undefined }}>{pctS(m.bounce)}</b></div>
+                    <div><span>Replied</span><b>{pctS(m.reply)}</b></div>
+                  </div>
+                  <span className="xs mut">Replies checked {ago(m.polled)} · {pctS(m.optout)} opted out{miss.length ? <> · <span style={{ color: 'var(--warn)' }}>{miss.join(', ')} missing</span></> : ''}</span>
+                </li>
+              );
+            })}</ul><div className="an-scroll an-only-d"><table className="tbl tight sm an-num">
               <thead><tr><th>Mailbox</th><th>Warm-up</th><th>Today</th><th title="Last 7 days. Pauses itself above 5%.">Bounced</th><th title="Last 30 days">Opted out</th><th title="Last 30 days, human replies">Replied</th><th>Status</th></tr></thead>
               <tbody>{p.health.map((m) => {
                 const miss = m.dns ? (['spf', 'dkim', 'dmarc'] as const).filter((x) => !m.dns![x]).map((x) => x.toUpperCase()) : [];
@@ -283,7 +315,7 @@ export function AnalyticsView(p: {
                     <td><span className={`chip ${m.status === 'Active' ? 'mint' : m.status === 'Paused' ? 'gray' : 'pea'}`}>{m.status}</span></td>
                   </tr>
                 );
-              })}</tbody></table></div> : <div className="empty" style={{ margin: 16 }}>No mailbox yet. <Link href="/app/outreach" style={{ textDecoration: 'underline' }}>Connect one</Link>.</div>}
+              })}</tbody></table></div></> : <div className="empty" style={{ margin: 16 }}>No mailbox yet. <Link href="/app/outreach" style={{ textDecoration: 'underline' }}>Connect one</Link>.</div>}
             <p className="xs mut pad" style={{ margin: 0, paddingTop: 10 }}>A mailbox pauses itself if more than 5% of the last week’s emails bounce. {p.refunds ? `${p.refunds} lookup credit${p.refunds === 1 ? ' was' : 's were'} returned in this period for addresses that bounced.` : 'Credits for addresses that bounce are returned automatically.'}</p>
           </section>
           <section className="card pad col g16 an-side" aria-label="This month’s allowance">
@@ -303,7 +335,11 @@ export function AnalyticsView(p: {
         {p.level === 'team' ? (
           <section className="card col" aria-label="By sender">
             <div className="row wrap g12 pad" style={{ paddingBottom: 12 }}><h2 className="an-h">By sender</h2><span className="xs mut">One mailbox per teammate or client compares them side by side</span><span className="chip gray ml">{p.pending} waiting for approval</span></div>
-            <div className="an-scroll"><table className="tbl sm an-num">
+            <ul className="an-mlist">{p.health.map((m) => (
+              <li key={m.id}><div className="row g8"><span className="b ell f1">{m.email}</span><strong className="an-num">{m.team ? pctS(m.team.humanRate, 0) : '–'}</strong></div>
+                <span className="xs mut">{m.team?.companies ?? 0} companies · {m.team?.sent ?? 0} emails · {m.team?.positive ?? 0} interested · {m.team?.meetings ?? 0} meetings</span></li>
+            ))}</ul>
+            <div className="an-scroll an-only-d"><table className="tbl sm an-num">
               <thead><tr><th>Sender</th><th>Companies</th><th>Emails</th><th>Human reply</th><th>Interested</th><th>Meetings</th></tr></thead>
               <tbody>{p.health.map((m) => <tr key={m.id}><td className="b">{m.email}</td><td>{m.team?.companies ?? 0}</td><td>{m.team?.sent ?? 0}</td><td>{m.team ? pctS(m.team.humanRate, 0) : '–'}</td><td>{m.team?.positive ?? 0}</td><td>{m.team?.meetings ?? 0}</td></tr>)}</tbody>
             </table></div>
