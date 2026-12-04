@@ -1,11 +1,16 @@
 /**
- * One-way CRM sync clients: Frithly → HubSpot or Pipedrive. Find-or-create by domain/name and email,
+ * One-way CRM sync clients: Frithly → the user's CRM. HubSpot and Pipedrive live here; crm-token.ts has the other
+ * pasted-key CRMs, crm-oauth.ts the sign-in ones. Find-or-create by domain/name and email,
  * so nothing is duplicated; nothing in the CRM is ever deleted or overwritten except a deal's stage.
  *
  *   HubSpot: a private app token (scopes: crm.objects.companies/contacts/deals read+write, crm.schemas.deals.read).
  *   Pipedrive: the personal API token from Settings → Personal preferences → API.
  */
-export type CrmProvider = 'hubspot' | 'pipedrive';
+import { unpackCrmSecret, type CrmProvider } from '@frithly/core';
+import { attio, capsule, close, copper, freshsales, insightly, keap } from './crm-token';
+import { dynamics, salesforce, zoho } from './crm-oauth';
+
+export type { CrmProvider };
 export type DealStage = 'replied' | 'meeting' | 'won' | 'lost';
 
 export interface Crm {
@@ -23,7 +28,7 @@ export class CrmError extends Error {
   get auth() { return this.status === 401 || this.status === 403; }
 }
 
-async function call<T>(url: string, init: RequestInit & { label: string }): Promise<T> {
+export async function call<T>(url: string, init: RequestInit & { label: string }): Promise<T> {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
   if (!r.ok) {
     const body = await r.text().catch(() => '');
@@ -32,7 +37,7 @@ async function call<T>(url: string, init: RequestInit & { label: string }): Prom
   return (r.status === 204 ? undefined : await r.json()) as T;
 }
 
-const split = (name: string) => { const p = name.trim().split(/\s+/); return { first: p[0] ?? '', last: p.slice(1).join(' ') }; };
+export const split = (name: string) => { const p = name.trim().split(/\s+/); return { first: p[0] ?? '', last: p.slice(1).join(' ') }; };
 
 /* ---------- HubSpot ---------- */
 
@@ -131,4 +136,24 @@ export function pipedrive(token: string, base = process.env.PIPEDRIVE_API_URL ??
   };
 }
 
-export const crmClient = (provider: CrmProvider, token: string): Crm => (provider === 'hubspot' ? hubspot(token) : pipedrive(token));
+/**
+ * The client for a stored secret. OAuth CRMs refresh their access token on first use; when the CRM hands back a
+ * new refresh token, onSecret gets the new secret so the caller can save it.
+ */
+export function crmClient(provider: CrmProvider, secret: string, onSecret?: (s: string) => Promise<void>): Crm {
+  const f = unpackCrmSecret(secret);
+  switch (provider) {
+    case 'hubspot': return hubspot(f.token);
+    case 'pipedrive': return pipedrive(f.token);
+    case 'freshsales': return freshsales(f.domain, f.token);
+    case 'close': return close(f.token);
+    case 'copper': return copper(f.email, f.token);
+    case 'attio': return attio(f.token);
+    case 'capsule': return capsule(f.token);
+    case 'insightly': return insightly(f.url, f.token);
+    case 'keap': return keap(f.token);
+    case 'salesforce': return salesforce(f, onSecret);
+    case 'zoho': return zoho(f, onSecret);
+    case 'dynamics': return dynamics(f, onSecret);
+  }
+}

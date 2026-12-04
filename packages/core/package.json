@@ -11,7 +11,8 @@
     "./plans": "./src/plans.ts",
     "./compliance": "./src/compliance.ts",
     "./scoring": "./src/scoring.ts",
-    "./sequences": "./src/sequences.ts"
+    "./sequences": "./src/sequences.ts",
+    "./crm": "./src/crm.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

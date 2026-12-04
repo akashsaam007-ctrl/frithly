@@ -89,7 +89,8 @@ export const workspaces = pgTable('workspaces', {
   createdAt: created(),
 });
 
-export interface WorkspaceCrm { provider: 'hubspot' | 'pipedrive'; tokenEnc: string; account: string; connectedAt: string; lastSyncAt?: string; lastError?: string; paused?: boolean }
+/** provider: a CrmProvider from @frithly/core. */
+export interface WorkspaceCrm { provider: string; tokenEnc: string; account: string; connectedAt: string; lastSyncAt?: string; lastError?: string | null; paused?: boolean }
 
 export interface WorkspaceBrand { logo?: string; logoUrl?: string; country?: string }
 

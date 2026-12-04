@@ -7,3 +7,4 @@ export * from './sequences';
 export * from './compliance';
 export * from './scoring';
 export * from './buyer';
+export * from './crm';

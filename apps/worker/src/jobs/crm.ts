@@ -3,17 +3,30 @@
  * Company, person and deal are created once (crm_links remembers them); after that only the deal stage
  * moves and new emails in the thread are added as notes. Nothing in the CRM is deleted.
  */
-import { and, companies, contacts, crmLinks, db, enrollments, eq, inArray, isNotNull, messages, opportunities, workspaces } from '@frithly/db';
-import { decrypt } from '@frithly/core';
-import { CrmError, crmClient, type Crm, type DealStage } from '@frithly/engine';
+import { and, sql, companies, contacts, crmLinks, db, enrollments, eq, inArray, isNotNull, messages, opportunities, workspaces } from '@frithly/db';
+import { decrypt, encrypt } from '@frithly/core';
+import { CrmError, crmClient, type Crm, type CrmProvider, type DealStage } from '@frithly/engine';
 import { log } from '../lib';
+
+/** Merge into the stored CRM settings, so a token saved mid-sync isn't overwritten with the old one. */
+const patchCrm = (wsId: string, patch: Record<string, unknown>) =>
+  db.update(workspaces).set({ crm: sql`${workspaces.crm} || ${JSON.stringify(patch)}::jsonb` }).where(eq(workspaces.id, wsId));
 
 const ENGAGED: DealStage[] = ['replied', 'meeting', 'won', 'lost'];
 const PER_RUN = 50;
 
-export async function syncCrmAll(client: (provider: 'hubspot' | 'pipedrive', token: string) => Crm = crmClient) {
+export async function syncCrmAll(client: typeof crmClient = crmClient) {
   const wss = await db.select().from(workspaces).where(isNotNull(workspaces.crm));
-  for (const ws of wss) if (ws.crm && !ws.crm.paused) await syncWorkspace(ws, client(ws.crm.provider, decrypt(ws.crm.tokenEnc)));
+  for (const ws of wss) {
+    const c = ws.crm;
+    if (!c || c.paused) continue;
+    // Sign-in CRMs may hand back a new refresh token; keep it, or the next sync can't sign in.
+    const save = async (secret: string) => {
+      const [now] = await db.select({ crm: workspaces.crm }).from(workspaces).where(eq(workspaces.id, ws.id));
+      if (now.crm) await db.update(workspaces).set({ crm: { ...now.crm, tokenEnc: encrypt(secret) } }).where(eq(workspaces.id, ws.id));
+    };
+    await syncWorkspace(ws, client(c.provider as CrmProvider, decrypt(c.tokenEnc), save));
+  }
 }
 
 export async function syncWorkspace(ws: typeof workspaces.$inferSelect, crm: Crm) {
@@ -59,7 +72,7 @@ export async function syncWorkspace(ws: typeof workspaces.$inferSelect, crm: Crm
       lastError = (e as Error).message.slice(0, 300);
       // A refused token won't fix itself: pause and show the user, instead of failing every few minutes.
       if (e instanceof CrmError && e.auth) {
-        await db.update(workspaces).set({ crm: { ...ws.crm!, paused: true, lastError: 'Your CRM refused the access token. Reconnect it on the Integrations page.' } }).where(eq(workspaces.id, ws.id));
+        await patchCrm(ws.id, { paused: true, lastError: 'Your CRM refused the access token. Reconnect it on the Integrations page.' });
         log('crm', 'token refused, paused', { workspace: ws.id });
         return;
       }
@@ -67,6 +80,6 @@ export async function syncWorkspace(ws: typeof workspaces.$inferSelect, crm: Crm
     }
   }
   if (synced || lastError || ws.crm?.lastError) {
-    await db.update(workspaces).set({ crm: { ...ws.crm!, lastSyncAt: new Date().toISOString(), lastError } }).where(eq(workspaces.id, ws.id));
+    await patchCrm(ws.id, { lastSyncAt: new Date().toISOString(), lastError: lastError ?? null });
   }
 }
