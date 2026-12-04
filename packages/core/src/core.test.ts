@@ -172,3 +172,15 @@ describe('Germany and Austria', () => {
     expect(coldEmailBlocked(null, 'acme.com')).toBe(false);
   });
 });
+
+import { ERASE_REQUEST, SOURCE_REQUEST } from './compliance';
+describe('privacy requests in replies', () => {
+  it('spots deletion requests, not plain opt-outs', () => {
+    for (const t of ['Please delete my data.', 'Under GDPR I request you erase my personal data', 'Remove all of my details from your system', 'I invoke my right to be forgotten']) expect(ERASE_REQUEST.test(t)).toBe(true);
+    for (const t of ['Remove me from your list', 'Unsubscribe', 'Please delete this thread, wrong person']) expect(ERASE_REQUEST.test(t)).toBe(false);
+  });
+  it('spots "where did you get my email"', () => {
+    for (const t of ['Where did you get my email?', 'How did you get my address?', 'Who gave you my contact details?']) expect(SOURCE_REQUEST.test(t)).toBe(true);
+    for (const t of ['Where do you see this going?', 'Did you get my last email?']) expect(SOURCE_REQUEST.test(t)).toBe(false);
+  });
+});

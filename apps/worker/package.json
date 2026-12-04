@@ -10,7 +10,8 @@
     "test": "vitest run --passWithNoTests",
     "scan-now": "tsx src/cli/scan-now.ts",
     "discover-now": "tsx src/cli/discover-now.ts",
-    "find-email": "tsx src/cli/find-email.ts"
+    "find-email": "tsx src/cli/find-email.ts",
+    "erase": "tsx src/cli/erase.ts"
   },
   "dependencies": {
     "@frithly/core": "workspace:*",

@@ -1,14 +1,7 @@
 import { contacts, db, eq, enrollments, opportunities, workspaces } from '@/lib/db';
+import { sourceText } from '@frithly/core';
 import { unsubscribe } from './action';
 
-/** Where the recipient's details came from, in plain words. Required for EU/UK recipients (GDPR art. 14). */
-function sourceText(src: string | null | undefined) {
-  const s = (src ?? '').toLowerCase();
-  if (s === 'smtp' || s === 'pattern') return 'Your work email follows your company’s email format and was checked with your company’s own mail server. No email was sent to check it.';
-  if (s === 'prospeo' || s === 'icypeas' || s === 'leadmagic' || s === 'findymail') return `Your work email came from ${s[0].toUpperCase()}${s.slice(1)}, a business contact data provider.`;
-  if (s === 'manual' || s === 'import' || s === 'csv') return 'Your work email was added by the sender.';
-  return 'Your work email comes from public business sources.';
-}
 
 export default async function Unsub({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ done?: string }> }) {
   const { token } = await params;

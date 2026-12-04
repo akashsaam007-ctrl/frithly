@@ -116,6 +116,8 @@ Reply as JSON: {"subject":"","body":""}`;
 
 /** Classify a reply when the quick rules could not. */
 export async function classifyReply(body: string): Promise<ReplyClass> {
+  // No AI key: still a reply, just unlabelled. Throwing here would stop the whole mailbox's replies being read.
+  if (!process.env.ANTHROPIC_API_KEY) return 'other';
   const m = await claude().messages.create({
     model: FAST,
     max_tokens: 20,

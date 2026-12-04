@@ -60,3 +60,17 @@ export function quickClassify(subject: string, text: string): ReplyClass {
 export const STOP_AND_DNC: ReplyClass[] = ['not_interested', 'optout', 'bounce'];
 /** Opt-outs are also added to the global list, shared across all workspaces. */
 export const GLOBAL_SUPPRESS: ReplyClass[] = ['optout'];
+
+/** Where a recipient's work email came from, in plain words (unsubscribe page and "where did you get my email?" answers). */
+export function sourceText(src: string | null | undefined) {
+  const s = (src ?? '').toLowerCase();
+  if (s === 'smtp' || s === 'pattern') return 'Your work email follows your company’s email format and was checked with your company’s own mail server. No email was sent to check it.';
+  if (['prospeo', 'icypeas', 'leadmagic', 'findymail'].includes(s)) return `Your work email came from ${s[0].toUpperCase()}${s.slice(1)}, a business contact data provider.`;
+  if (['manual', 'import', 'csv'].includes(s)) return 'Your work email was added by the sender.';
+  return 'Your work email comes from public business sources.';
+}
+
+/** "Delete my data" (GDPR erasure). Checked before opt-out: erasure asks for more than "stop emailing". */
+export const ERASE_REQUEST = /\b((delete|remove|erase|wipe) (all )?(of )?(my|our) (personal )?(data|details|info(rmation)?|records?)|right to (be forgotten|erasure)|(gdpr|data) (erasure|deletion) request)\b/i;
+/** "Where did you get my email?" */
+export const SOURCE_REQUEST = /\b(where (did|do) you (get|find|obtain|source)|how did you (get|find|obtain) (my|this|our)|who gave you (my|this|our)|where('s| is| was) (my|this) (email|address|data|contact) from)\b/i;

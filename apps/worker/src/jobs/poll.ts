@@ -1,8 +1,8 @@
 import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
-import { GLOBAL_SUPPRESS, STOP_AND_DNC, addDays, quickClassify, type ReplyClass } from '@frithly/core';
+import { ERASE_REQUEST, GLOBAL_SUPPRESS, SOURCE_REQUEST, STOP_AND_DNC, addDays, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
 import { classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
-import { log, suppress } from '../lib';
+import { erasePerson, log, suppress } from '../lib';
 
 /** Auto-replies saying the person no longer works there. */
 export const LEFT = /\b(no longer (with|at|employed|works? (at|for|here))|(has|have) (now )?left (the|our) (company|organi[sz]ation|business|firm|team)|is no longer (with|at|part of|employed))\b/i;
@@ -65,6 +65,14 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
 
     const [e] = await db.select().from(enrollments).where(eq(enrollments.id, enrollmentId));
     if (!e) continue;
+    // "Delete my data": erase them everywhere, keep them off every list for good, tell the user.
+    if (ERASE_REQUEST.test(fresh)) {
+      await erasePerson(target);
+      await db.update(opportunities).set({ status: 'lost' }).where(eq(opportunities.id, e.opportunityId));
+      await db.insert(tasks).values({ workspaceId: mb.workspaceId, opportunityId: e.opportunityId, type: 'custom', title: 'A recipient asked to delete their data: done', note: 'Their details were deleted from Frithly and they won’t be contacted again by anyone using Frithly. No reply is needed; if you want to confirm, a short “Done, you won’t hear from us again” is enough.' });
+      log('poll', 'erasure request handled', { mailbox: mb.email });
+      continue;
+    }
     // "Dana has left the company" auto-replies: the mailbox still exists, but the person is gone.
     if (LEFT.test(fresh)) {
       await db.update(contacts).set({ emailStatus: 'invalid', emailConfidence: 'low' }).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target)));
@@ -99,6 +107,11 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
     }
     if (cls === 'later') {
       await db.insert(tasks).values({ workspaceId: mb.workspaceId, opportunityId: e.opportunityId, type: 'custom', title: `Check back with ${m.from}`, note: fresh.slice(0, 300), dueAt: addDays(new Date(), 30) });
+    }
+    // "Where did you get my email?": the footer promises an answer, so hand the user one ready to send.
+    if (SOURCE_REQUEST.test(fresh)) {
+      const [ct] = await db.select({ source: contacts.source, name: contacts.name }).from(contacts).where(and(eq(contacts.workspaceId, mb.workspaceId), eq(contacts.email, target)));
+      await db.insert(tasks).values({ workspaceId: mb.workspaceId, opportunityId: e.opportunityId, type: 'custom', title: `${ct?.name ?? target} asked where you found their details`, note: `Suggested reply: “Fair question. I found your name and role on your company’s website. ${sourceText(ct?.source)} If you’d rather I deleted your details, just say so.”` });
     }
     log('poll', 'reply', { mailbox: mb.email, cls });
   }

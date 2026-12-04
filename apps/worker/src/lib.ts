@@ -1,4 +1,4 @@
-import { and, db, eq, isNull, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
+import { and, contacts, db, enrollments, eq, inArray, isNull, messages, opportunities, or, sql, suppressions, usage, monthKey, workspaces } from '@frithly/db';
 import { DEFAULT_WINDOW, type Window } from '@frithly/core';
 
 export const log = (scope: string, msg: string, extra?: unknown) =>
@@ -41,3 +41,38 @@ export function windowOf(ws: typeof workspaces.$inferSelect): Window {
 
 /** Today's date (YYYY-MM-DD) in the given time zone. */
 export const todayIn = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
+
+/**
+ * Erase a person everywhere in Frithly (a "delete my data" reply, or a request to privacy@).
+ * Their contact records go; a global do-not-contact entry stays, because it's the only way to keep the promise.
+ */
+export async function erasePerson(email: string, reason = 'erasure request') {
+  const e = email.toLowerCase();
+  const found = await db.select({ id: contacts.id }).from(contacts).where(sql`lower(${contacts.email}) = ${e}`);
+  const ids = found.map((c) => c.id);
+  if (ids.length) {
+    // Stop their sequences first: deleting the contact clears the link we find them by.
+    const opps = await db.select({ id: opportunities.id }).from(opportunities).where(inArray(opportunities.contactId, ids));
+    if (opps.length) await db.update(enrollments).set({ status: 'stopped', stoppedReason: 'erasure request', nextRunAt: null }).where(inArray(enrollments.opportunityId, opps.map((o) => o.id)));
+    await db.delete(contacts).where(inArray(contacts.id, ids));
+  }
+  // Message history keeps the thread, minus their address and their words.
+  await db.update(messages).set({ fromAddr: '[erased]', body: '' }).where(sql`lower(${messages.fromAddr}) = ${e}`);
+  await db.update(messages).set({ toAddr: '[erased]' }).where(sql`lower(${messages.toAddr}) = ${e}`);
+  await db.insert(suppressions).values({ workspaceId: null, email: e, reason }).onConflictDoNothing();
+  log('privacy', 'person erased', { contacts: ids.length });
+  return ids.length;
+}
+
+/**
+ * Data retention: contacts found a year ago who never replied and never became a conversation are deleted.
+ * People who engaged stay, because the customer has a live relationship with them.
+ */
+export async function pruneUnengaged(days = 365) {
+  const before = new Date(Date.now() - days * 86_400_000);
+  const gone = await db.delete(contacts).where(sql`${contacts.createdAt} < ${before.toISOString()}
+    and not exists (select 1 from ${messages} m where m.direction = 'in' and ${contacts.email} is not null and lower(m.from_addr) = lower(${contacts.email}))
+    and not exists (select 1 from ${opportunities} o where o.contact_id = ${contacts.id} and o.status in ('replied','meeting','won'))`).returning({ id: contacts.id });
+  if (gone.length) log('privacy', 'old unengaged contacts deleted', { n: gone.length });
+  return gone.length;
+}

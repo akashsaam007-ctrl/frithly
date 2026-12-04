@@ -155,4 +155,62 @@ d('outreach flow', () => {
     expect(after.status).toBe('paused');
     expect(after.lastError).toMatch(/2 of 20 emails bounced/);
   });
+
+  /** A workspace with one contact mid-sequence, for reply tests. */
+  async function thread(tag: string, email: string) {
+    const { db, users, workspaces, mailboxes, messages, enrollments, opportunities, companies, contacts, sequences } = await import('@frithly/db');
+    const { encrypt } = await import('@frithly/core');
+    const [u] = await db.insert(users).values({ email: `${tag}@owner.test` }).returning();
+    const [ws] = await db.insert(workspaces).values({ name: tag, ownerId: u.id, plan: 'pro' }).returning();
+    const [mb] = await db.insert(mailboxes).values({ workspaceId: ws.id, email: `${tag}@sender.test`, fromName: 'S', provider: 'smtp', secretEnc: encrypt('pw'), config: {} as never }).returning();
+    const [co] = await db.insert(companies).values({ workspaceId: ws.id, domain: 'q.test', name: 'Q' }).returning();
+    const [ct] = await db.insert(contacts).values({ workspaceId: ws.id, companyId: co.id, name: 'Zoe Quinn', email, emailStatus: 'valid', source: 'smtp' }).returning();
+    const [op] = await db.insert(opportunities).values({ workspaceId: ws.id, companyId: co.id, contactId: ct.id, status: 'sequencing' }).returning();
+    const [sq] = await db.insert(sequences).values({ workspaceId: ws.id, name: 's', steps: [] }).returning();
+    const [en] = await db.insert(enrollments).values({ workspaceId: ws.id, opportunityId: op.id, sequenceId: sq.id, status: 'active', unsubToken: `tok-${tag}` }).returning();
+    await db.insert(messages).values({ workspaceId: ws.id, enrollmentId: en.id, mailboxId: mb.id, direction: 'out', messageId: `<out-${tag}@s>`, fromAddr: mb.email, toAddr: email, subject: 'hello', body: 'b', at: new Date() });
+    return { ws, mb, en, op };
+  }
+  const reply = (from: string, text: string, tag: string) => ({ messageId: `<r-${tag}@q>`, inReplyTo: `<out-${tag}@s>`, references: [], from, to: 'x', subject: 'Re: hello', text, at: new Date() });
+
+  it('a "delete my data" reply erases the person in every workspace and blocks them for good', async () => {
+    const { db, contacts, enrollments, suppressions, messages, tasks, eq } = await import('@frithly/db');
+    const a = await thread('era', 'zoe@q.test');
+    const b = await thread('erb', 'Zoe@q.test');
+    const { handleIncoming } = await import('./jobs/poll');
+    await handleIncoming(a.mb, [reply('zoe@q.test', 'Please delete my data and do not contact me.', 'era')]);
+    expect((await db.select().from(contacts)).filter((c) => c.email?.toLowerCase() === 'zoe@q.test')).toHaveLength(0);
+    expect((await db.select().from(enrollments).where(eq(enrollments.id, b.en.id)))[0].status).toBe('stopped');
+    expect((await db.select().from(suppressions)).some((s) => s.email === 'zoe@q.test' && s.workspaceId === null)).toBe(true);
+    expect((await db.select().from(messages)).filter((m) => m.toAddr.toLowerCase() === 'zoe@q.test' || m.fromAddr.toLowerCase() === 'zoe@q.test')).toHaveLength(0);
+    expect((await db.select().from(tasks).where(eq(tasks.workspaceId, a.ws.id)))[0].title).toMatch(/delete their data/);
+  });
+
+  it('"where did you get my email?" gives the user a ready answer', async () => {
+    const { db, tasks, eq } = await import('@frithly/db');
+    const t = await thread('src', 'max@q.test');
+    const { handleIncoming } = await import('./jobs/poll');
+    await handleIncoming(t.mb, [reply('max@q.test', 'Who is this? Where did you get my email?', 'src')]);
+    const [task] = await db.select().from(tasks).where(eq(tasks.workspaceId, t.ws.id));
+    expect(task.title).toMatch(/asked where you found their details/);
+    expect(task.note).toMatch(/checked with your company’s own mail server/);
+  });
+
+  it('deletes contacts nobody engaged with after a year, keeps the ones who replied', async () => {
+    const { db, contacts, eq } = await import('@frithly/db');
+    const old = new Date(Date.now() - 400 * 86_400_000);
+    const t = await thread('ret', 'kept@q.test');
+    const { handleIncoming } = await import('./jobs/poll');
+    await handleIncoming(t.mb, [reply('kept@q.test', 'Sounds interesting, tell me more', 'ret')]);
+    await db.update(contacts).set({ createdAt: old }).where(eq(contacts.workspaceId, t.ws.id));
+    const [co] = await db.select({ id: contacts.companyId }).from(contacts).where(eq(contacts.workspaceId, t.ws.id));
+    await db.insert(contacts).values([
+      { workspaceId: t.ws.id, companyId: co.id, name: 'Old Quiet', email: 'quiet@q.test', createdAt: old },
+      { workspaceId: t.ws.id, companyId: co.id, name: 'New Quiet', email: 'fresh@q.test' },
+    ]);
+    const { pruneUnengaged } = await import('./lib');
+    await pruneUnengaged();
+    const names = (await db.select().from(contacts).where(eq(contacts.workspaceId, t.ws.id))).map((c) => c.name).sort();
+    expect(names).toEqual(['New Quiet', 'Zoe Quinn']);
+  });
 });
