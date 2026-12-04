@@ -63,7 +63,7 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
     if (r.err) { setErr(r.err); return; }
     setSt(4);
     const t = setInterval(() => setPct((p) => Math.min(100, p + 18)), 260);
-    setTimeout(() => { clearInterval(t); router.push(thenMailbox ? '/app/outreach?mailbox=1' : '/app?welcome=1'); router.refresh(); }, 1600);
+    setTimeout(() => { clearInterval(t); router.push(thenMailbox ? '/app/outreach?mailbox=1' : r.plan ? `/app/billing?pick=${r.plan}` : '/app?welcome=1'); router.refresh(); }, 1600);
   };
   useEffect(() => { if (st === 1 && !f.titles) set('titles', 'Founder, CEO, Head of Sales'); }, [st]); // eslint-disable-line react-hooks/exhaustive-deps
 

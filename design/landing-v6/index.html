@@ -326,6 +326,21 @@ footer .brand{color:var(--dark-ink);font-size:16px}
   .qa details p{padding-right:0}
   footer .wrap{flex-direction:column;align-items:flex-start}
 }
+
+/* live search + start dialog */
+.tag--live{color:var(--ink);border-style:solid;border-color:var(--line)}.tag--live::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#16A34A;margin-right:6px;vertical-align:1px}
+.lock{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:14.5px}.lock svg{width:16px;height:16px;flex:none}
+.skel{height:12px;border-radius:6px;background:linear-gradient(90deg,#EEEEEA,#F6F6F4,#EEEEEA);background-size:200% 100%;animation:sk 1.2s linear infinite;margin:8px 0}
+@keyframes sk{to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.note{font-size:13px;color:var(--muted);margin:0 0 10px}
+dialog.start{position:fixed;inset:0;margin:auto;height:fit-content;border:0;border-radius:18px;padding:0;max-width:420px;width:calc(100% - 32px);box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+dialog.start::backdrop{background:rgba(17,24,39,.45)}
+.start__in{padding:24px;display:flex;flex-direction:column;gap:12px}
+.start__in h3{margin:0;font-size:20px;letter-spacing:-.01em}.start__in p{margin:0;color:var(--muted);font-size:14.5px}
+.opt{display:flex;flex-direction:column;gap:2px;text-align:left;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fff;color:var(--ink);text-decoration:none;font:inherit;cursor:pointer;width:100%}
+.opt:hover{border-color:var(--amber,#D97706)}.opt b{font-size:15.5px}.opt span{color:var(--muted);font-size:13.5px}
+.opt--main{border-color:var(--amber,#D97706);background:#FDF3E3}
+.start__later{align-self:center;background:none;border:0;color:var(--muted);font:inherit;font-size:14px;cursor:pointer;padding:6px}
 </style>
 </head>
 <body>
@@ -650,6 +665,15 @@ footer .brand{color:var(--dark-ink);font-size:16px}
   </div>
 </footer>
 
+<dialog class="start" id="start" aria-labelledby="start-h">
+  <div class="start__in">
+    <h3 id="start-h">How do you want to start?</h3>
+    <p id="start-p">The companies you just found will be waiting in your workspace.</p>
+    <a class="opt opt--main" id="start-trial" href="/login"><b>Try it free</b><span>14 days, no card. Cancel by doing nothing.</span></a>
+    <button class="opt" id="start-plan" type="button"><b>Pick a plan</b><span>If you already know you want it.</span></button>
+    <button class="start__later" id="start-later" type="button">Maybe later</button>
+  </div>
+</dialog>
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -682,12 +706,55 @@ footer .brand{color:var(--dark-ink);font-size:16px}
   body.innerHTML = render(EX.logistics);
   document.querySelectorAll('[data-ex]').forEach((b) => b.addEventListener('click', () => { $('buyer').value = EX[b.dataset.ex].buyer; show(b.dataset.ex); }));
 
-  // a typed buyer is carried into sign-up
+  // Live search: the top company only, no contacts. "See all" asks how they want to start.
+  const lockIco = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>';
+  const ago = (iso) => { const d = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 864e5)); return d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
+  let lastBuyer = '';
+  const renderLive = (r, total) => `
+    <div class="card__head"><div><strong>${esc(r.name)}</strong><span>${esc(r.domain)}</span></div><span class="tag tag--live">Live</span></div>
+    <div class="card__sec"><span class="k">Why now · ${esc(r.signal)}</span><p class="q">“${esc(r.title)}”</p><span class="src">${esc(r.source || 'News')} · ${ago(r.at)}</span></div>
+    <div class="card__sec"><span class="k">Decision maker</span><p class="lock">${lockIco}Name, role and a checked email appear after you sign up.</p></div>
+    <div class="card__sec card__foot"><p class="small">${total > 1 ? `1 of ${total} companies found for this buyer` : 'Found for this buyer'}</p>
+      <div class="card__acts"><button class="btn btn--sm" type="button" data-start>${total > 1 ? `See all ${total}` : 'See the details'}</button></div></div>`;
+  const renderLoading = () => `
+    <div class="card__head"><div><strong>Looking at this week’s news</strong><span>for companies that match your buyer</span></div><span class="tag">Searching</span></div>
+    <div class="card__sec"><div class="skel" style="width:40%"></div><div class="skel"></div><div class="skel" style="width:80%"></div></div>
+    <div class="card__sec"><div class="skel" style="width:55%"></div></div>`;
+  const openStart = () => {
+    const q = lastBuyer ? '?buyer=' + encodeURIComponent(lastBuyer) : '';
+    $('start-trial').href = '/login' + q;
+    $('start-p').textContent = lastBuyer ? 'The companies you just found will be waiting in your workspace.' : 'Your list starts filling the moment you describe your buyer.';
+    const d = $('start'); if (d.showModal) d.showModal(); else location.href = $('start-trial').href;
+  };
+  $('start-later').addEventListener('click', () => $('start').close());
+  $('start').addEventListener('click', (e) => { if (e.target === $('start')) $('start').close(); });
+  $('start-plan').addEventListener('click', () => {
+    $('start').close();
+    // Keep the buyer on the plan buttons, so it still carries into the workspace.
+    document.querySelectorAll('#pricing a[href^="/login?plan="]').forEach((a) => { const u = new URL(a.href, location.href); if (lastBuyer) u.searchParams.set('buyer', lastBuyer); a.href = u.pathname + u.search; });
+    $('pricing').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+  });
+  body.addEventListener('click', (e) => { if (e.target.closest('[data-start]')) openStart(); });
+
+  const search = async (t) => {
+    lastBuyer = t;
+    document.querySelectorAll('[data-ex]').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+    body.innerHTML = renderLoading();
+    let r = null;
+    try {
+      const res = await fetch('/api/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buyer: t }) });
+      r = res.ok ? await res.json() : null;
+    } catch (e) { r = null; }
+    if (r && r.top) { body.innerHTML = renderLive(r.top, r.total); return; }
+    // Nothing live right now (or the search limit was reached): show the example, labelled, and still let them start.
+    body.innerHTML = `<div class="card__sec"><p class="note">${r && r.limited ? 'Live search is busy right now.' : 'No fresh news for that buyer this week.'} Here’s an example of what a find looks like. Frithly keeps watching once you start.</p></div>` + render(EX.logistics).replace('href="/login">Approve', 'href="#" data-start>Approve');
+  };
   const go = (input) => (ev) => {
     ev.preventDefault();
     const t = input.value.trim();
     if (!t) { input.focus(); return; }
-    location.href = '/login?buyer=' + encodeURIComponent(t);
+    if (input.id === 'buyer2') { $('buyer').value = t; $('ask').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' }); }
+    search(t);
   };
   $('ask').addEventListener('submit', go($('buyer')));
   $('ask2').addEventListener('submit', go($('buyer2')));

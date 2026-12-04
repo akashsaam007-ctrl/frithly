@@ -4,7 +4,7 @@ import { requireWorkspace } from '@/lib/auth';
 import { creditsLeft, planKey, resetDay } from '@/lib/ctx';
 import { BillingView } from './view';
 
-export default async function Billing({ searchParams }: { searchParams: Promise<{ done?: string }> }) {
+export default async function Billing({ searchParams }: { searchParams: Promise<{ done?: string; pick?: string }> }) {
   const { ws } = await requireWorkspace();
   const sp = await searchParams;
   const lim = planLimits(planKey(ws), ws.addons);
@@ -15,5 +15,5 @@ export default async function Billing({ searchParams }: { searchParams: Promise<
   ]);
   return <BillingView plan={ws.plan} trialEnds={ws.trialEndsAt?.toISOString() ?? null} renews={ws.periodEndsAt?.toISOString() ?? null} hasSub={!!ws.stripeSubscriptionId} hasCustomer={!!ws.stripeCustomerId}
     used={u?.opportunities ?? 0} limit={lim.month} credits={cr.left} creditsTotal={cr.total} resets={resetDay()} addons={ws.addons}
-    history={hist.map((h) => ({ at: h.at.toISOString(), what: h.reason.replace(/\s*\[contact:[^\]]+\]/, ''), n: h.delta }))} done={!!sp.done} />;
+    history={hist.map((h) => ({ at: h.at.toISOString(), what: h.reason.replace(/\s*\[contact:[^\]]+\]/, ''), n: h.delta }))} done={!!sp.done} pick={['starter', 'pro', 'agency'].includes(sp.pick ?? '') && (ws.plan === 'trial' || ws.plan === 'expired') ? (sp.pick as 'starter' | 'pro' | 'agency') : null} />;
 }

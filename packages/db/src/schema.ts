@@ -246,6 +246,18 @@ export const jobPostings = pgTable('job_postings', {
   closedAt: timestamp('closed_at', { withTimezone: true }),
 }, (t) => [uniqueIndex('job_company_ext').on(t.companyId, t.extId)]);
 
+/** Landing-page searches: cached per described buyer for a day, carried into the workspace at sign-up. */
+export const previews = pgTable('previews', {
+  id: id(),
+  /** The parsed buyer (industries, sizes, countries, roles), so the same description reuses one search. */
+  key: text('key').notNull(),
+  buyer: text('buyer').notNull(),
+  results: jsonb('results').$type<{ name: string; domain: string; signal: string; title: string; url: string; source: string; at: string }[]>().notNull(),
+  /** Hashed visitor IP, only to limit fresh searches per visitor. */
+  ipHash: text('ip_hash'),
+  createdAt: created(),
+}, (t) => [index('preview_key').on(t.key, t.createdAt)]);
+
 /** What the integrations job already did, so nothing posts twice. key: "opp:<id>:<status>" or "cal:<event id>". */
 export const eventLog = pgTable('event_log', {
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),

@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server';
  * Teaser mode (on unless TEASER_MODE=0): the public only sees the teaser at /.
  * You can still open the real app: visit /?preview=<TEASER_PREVIEW_KEY> once and a cookie lets you through.
  */
-const OPEN = [/^\/$/, /^\/box$/, /^\/api\/waitlist$/, /^\/privacy$/, /^\/terms$/, /^\/u\//, /^\/api\/stripe\/webhook$/, /^\/api\/health$/];
+const OPEN = [/^\/$/, /^\/box$/, /^\/api\/waitlist$/, /^\/api\/preview$/, /^\/privacy$/, /^\/terms$/, /^\/u\//, /^\/api\/stripe\/webhook$/, /^\/api\/health$/];
 
 export function proxy(req: NextRequest) {
   if (process.env.TEASER_MODE === '0') return NextResponse.next();

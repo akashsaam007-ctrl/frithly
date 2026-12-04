@@ -253,3 +253,34 @@ export async function ycCandidates(icp: IcpBrief, limit = 50): Promise<{ domain:
   }).sort((a, b) => Number(!!b.isHiring) - Number(!!a.isHiring));
   return out.slice(0, limit).map((c) => ({ domain: normDomain(c.website!), name: c.name, why: `YC directory: ${c.one_liner ?? c.industry ?? ''}`.trim(), size: c.team_size, country: c.all_locations?.split(';')[0] })).filter((c) => c.domain);
 }
+
+/* ---------- Landing-page preview: a few real companies in the news for a described buyer ---------- */
+
+export interface PreviewCompany { name: string; domain: string; signal: string; title: string; url: string; source: string; at: string }
+
+/** Trigger searches most likely to name a company, best first. */
+const PREVIEW_TRIGGERS = ['Funding round', 'New facility or expansion', 'System change', 'New sales leader', 'New operations leader', 'Acquisition'];
+
+/**
+ * Up to `max` companies in the last 3 weeks' news for this buyer, each with its domain and the headline.
+ * No AI and no contacts: names come from headline subjects, domains from the name lookup.
+ * shortcut: headline subjects only, so some news never yields a name; upgrade to companiesInHeadlines if previews come back thin.
+ */
+export async function previewSearch(icp: IcpBrief, max = 8, searches = 3): Promise<PreviewCompany[]> {
+  const triggers = defaultTriggers(icp).sort((a, b) => PREVIEW_TRIGGERS.indexOf(a.label) - PREVIEW_TRIGGERS.indexOf(b.label)).filter((t) => PREVIEW_TRIGGERS.includes(t.label));
+  const seen = new Set<string>();
+  const out: PreviewCompany[] = [];
+  for (const t of triggers.slice(0, searches)) {
+    for (const h of await searchNews(t.query, 21).catch(() => [] as Headline[])) {
+      if (out.length >= max) break;
+      const name = headlineSubject(h.title);
+      const key = name ? normName(name) : '';
+      if (!name || !key || seen.has(key)) continue;
+      seen.add(key);
+      const r = await resolveDomain(name, icp.countries).catch(() => null);
+      if (r) out.push({ name: r.name || name, domain: r.domain, signal: t.label, title: h.title, url: h.url, source: h.source, at: h.at.toISOString() });
+    }
+    if (out.length >= max) break;
+  }
+  return out;
+}

@@ -12,7 +12,7 @@ const PERKS: Record<'starter' | 'pro' | 'agency', string[]> = {
   pro: ['Approval or autopilot', 'Lookalikes and monthly re-tuning', 'Hot companies checked twice a day', 'Reply rate by buying reason'],
   agency: ['Everything in Pro', 'Team reporting', 'Built for several clients'],
 };
-export function BillingView(p: { plan: string; trialEnds: string | null; renews: string | null; hasSub: boolean; hasCustomer: boolean; used: number; limit: number; credits: number; creditsTotal: number; resets: string; addons: Record<string, number>; history: { at: string; what: string; n: number }[]; done: boolean }) {
+export function BillingView(p: { plan: string; trialEnds: string | null; renews: string | null; hasSub: boolean; hasCustomer: boolean; used: number; limit: number; credits: number; creditsTotal: number; resets: string; addons: Record<string, number>; history: { at: string; what: string; n: number }[]; done: boolean; pick?: 'starter' | 'pro' | 'agency' | null }) {
   const { run, toast } = useShell();
   useEffect(() => { if (p.done) toast('Thanks. Your plan updates within a minute.'); }, [p.done, toast]);
   const sub = p.plan === 'trial' ? `Free trial · ${p.trialEnds ? `ends ${new Date(p.trialEnds).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}` : p.plan === 'expired' ? 'Trial ended · choose a plan to keep sending' : `${PLANS[p.plan as 'starter'].name} plan${p.renews ? ` · renews ${new Date(p.renews).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`;
@@ -20,6 +20,15 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
     <>
       <TopBar title="Billing" sub={`${sub} · usage resets ${p.resets}`} right={p.hasCustomer ? <form action={billingPortal}><button className="btn">Invoices and payment method</button></form> : undefined} />
       <div className="content">
+        {p.pick && (
+          <section className="card pad row wrap g12" style={{ borderColor: 'var(--acc)', background: 'var(--accs)' }}>
+            <div className="col f1" style={{ minWidth: 220 }}>
+              <strong>You picked {PLANS[p.pick].name}</strong>
+              <span className="sm mut">Start it whenever you like. Your free trial keeps running until then, so there’s no rush.</span>
+            </div>
+            <div className="row g8"><button className="btn p" onClick={() => checkout(p.pick!)}>Continue to payment</button><a className="btn" href="/app">Look around first</a></div>
+          </section>
+        )}
         <section className="card pad row wrap g20">
           <div className="col f1" style={{ minWidth: 220 }}><span className="sm mut">Your month so far</span><p style={{ margin: '4px 0 0' }}>You opened <strong>{fmt(p.used)} of {fmt(p.limit)}</strong> companies and have <strong>{fmt(p.credits)} of {fmt(p.creditsTotal)}</strong> lookup credits left.</p></div>
           <div className="col f1" style={{ minWidth: 220 }}><div className="bar"><i style={{ width: `${Math.min(100, (p.used / Math.max(1, p.limit)) * 100)}%` }} /></div><div className="bar"><i style={{ width: `${((p.creditsTotal - p.credits) / Math.max(1, p.creditsTotal)) * 100}%`, background: '#F0B866' }} /></div></div>

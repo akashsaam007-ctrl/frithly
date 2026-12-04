@@ -18,7 +18,7 @@ export async function releaseAll(enqueueEnrich: (oppId: string) => Promise<unkno
     const hour = Number(new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
     if (hour < 6) continue; // lists land in the morning
 
-    const [already] = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.releasedOn, today))).limit(1);
+    const [already] = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.workspaceId, ws.id), eq(opportunities.releasedOn, today), or(isNull(opportunities.promotedBy), ne(opportunities.promotedBy, 'landing')))).limit(1);
     if (already) continue;
 
     if (ws.plan === 'trial' && ws.trialEndsAt && ws.trialEndsAt < new Date()) {
@@ -32,7 +32,8 @@ export async function releaseAll(enqueueEnrich: (oppId: string) => Promise<unkno
       const day = Math.floor((Date.now() - ws.createdAt.getTime()) / 86_400_000);
       // Drops due so far vs drops already made, so a missed day (no signals yet) catches up later.
       const due = TRIAL_RELEASE_DAYS.filter((d) => d <= day).length;
-      const done = await db.selectDistinct({ d: opportunities.releasedOn }).from(opportunities).where(and(eq(opportunities.workspaceId, ws.id), isNotNull(opportunities.releasedOn)));
+      // Landing-page finds are released at sign-up and don't count as a drop.
+      const done = await db.selectDistinct({ d: opportunities.releasedOn }).from(opportunities).where(and(eq(opportunities.workspaceId, ws.id), isNotNull(opportunities.releasedOn), or(isNull(opportunities.promotedBy), ne(opportunities.promotedBy, 'landing'))));
       if (done.length >= due) continue;
       n = Math.ceil(PLANS.trial.month / TRIAL_RELEASE_DAYS.length);
     }

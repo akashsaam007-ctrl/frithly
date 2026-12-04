@@ -1,6 +1,7 @@
 'use server';
 import { companies, db, eq, members, sequences, users, workspaces } from '@/lib/db';
-import { PLANS, SEQ_PRESETS, SUBTYPES, type Subtype } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, SUBTYPES, type PlanKey, type Subtype } from '@frithly/core';
+import { carryPreview, pickedPlan } from '@/lib/preview';
 import { BUYER_INDUSTRIES, BUYER_REGIONS, BUYER_SIZES, cleanPicks, parseBuyer, type IcpSuggestion } from '@frithly/core';
 import { inferIcp, readBrand, scanSite, summarizeSite } from '@frithly/engine';
 import { requireUser } from '@/lib/auth';
@@ -102,7 +103,7 @@ export interface OnboardInput {
 }
 const list = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
 
-export async function finishOnboarding(f: OnboardInput): Promise<{ err?: string }> {
+export async function finishOnboarding(f: OnboardInput): Promise<{ err?: string; plan?: string | null; found?: number }> {
   const { user, ws } = await requireUser();
   if (!f.sells.trim()) return { err: 'Tell us what you sell.' };
   if (!f.address.trim()) return { err: 'Add your business postal address. Anti-spam law needs it in every email.' };
@@ -131,5 +132,7 @@ export async function finishOnboarding(f: OnboardInput): Promise<{ err?: string 
   // Start filling the list from the ICP right away instead of waiting for tonight's run.
   await enqueue('discover-workspace', { wsId }, wsId).catch(() => null);
   await db.update(workspaces).set({ onboardedAt: new Date() }).where(eq(workspaces.id, wsId));
-  return {};
+  const [now] = await db.select({ plan: workspaces.plan }).from(workspaces).where(eq(workspaces.id, wsId));
+  const found = await carryPreview(wsId, now.plan as PlanKey, sending.tz).catch(() => 0);
+  return { plan: await pickedPlan(), found };
 }

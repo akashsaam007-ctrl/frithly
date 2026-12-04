@@ -8,7 +8,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const to = (p: string) => NextResponse.redirect(new URL(p, process.env.APP_URL));
   const jar = await cookies();
-  let saved: { state?: string; buyer?: string } = {};
+  let saved: { state?: string; buyer?: string; plan?: string } = {};
   try { saved = JSON.parse(jar.get('fr_glogin')?.value ?? '{}'); } catch { /* treated as expired below */ }
   jar.delete('fr_glogin');
   const code = url.searchParams.get('code');
@@ -22,5 +22,6 @@ export async function GET(req: Request) {
   }
   // The buyer typed on the landing page pre-fills onboarding (read once there).
   if (saved.buyer) jar.set('frithly_buyer', saved.buyer, { maxAge: 86_400, httpOnly: true, sameSite: 'lax', path: '/' });
+  if (saved.plan && ['starter', 'pro', 'scale'].includes(saved.plan)) jar.set('frithly_plan', saved.plan, { maxAge: 86_400, httpOnly: true, sameSite: 'lax', path: '/' });
   return to('/app');
 }
