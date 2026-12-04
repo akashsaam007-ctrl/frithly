@@ -184,3 +184,18 @@ describe('privacy requests in replies', () => {
     for (const t of ['Where do you see this going?', 'Did you get my last email?']) expect(SOURCE_REQUEST.test(t)).toBe(false);
   });
 });
+
+import { parseBuyer } from './buyer';
+describe('parseBuyer', () => {
+  it('reads the landing page examples', () => {
+    expect(parseBuyer('US logistics firms, 20 to 100 staff, hiring ops leads')).toEqual({ industries: ['Logistics'], sizes: ['11-50', '51-200'], countries: ['United States'], roles: 'ops leads' });
+    expect(parseBuyer('US B2B SaaS, 50 to 300 staff, hiring finance or RevOps leads')).toEqual({ industries: ['SaaS', 'Fintech'], sizes: ['11-50', '51-200', '201-1000'], countries: ['United States'], roles: 'finance, RevOps leads' });
+    expect(parseBuyer('B2B marketing agencies, 10 to 80 staff, UK and US').countries).toEqual(['United States', 'United Kingdom']);
+  });
+  it('reads open-ended sizes and leaves unknowns empty', () => {
+    expect(parseBuyer('fintechs with 1,000+ employees').sizes).toEqual(['1000+']);
+    expect(parseBuyer('clinics under 10 people').sizes).toEqual(['1-10']);
+    expect(parseBuyer('companies that need help')).toEqual({ industries: [], sizes: [], countries: [], roles: '' });
+    expect(parseBuyer('Series A, raised 10 to 20 million').sizes).toEqual([]); // a range not about staff
+  });
+});

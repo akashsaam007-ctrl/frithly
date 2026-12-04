@@ -16,7 +16,7 @@ const MOMENTS: [string, string, string][] = [
   ['EXPANSION', 'Funding and new regions', 'Fresh rounds and new country sites.'],
 ];
 
-export function Onboarding({ initial, microsoft }: { initial: OnboardInput; microsoft: boolean }) {
+export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInput; microsoft: boolean; buyer?: string }) {
   const router = useRouter();
   const [st, setSt] = useState(0);
   const [f, setF] = useState<OnboardInput>({ ...initial, tz: initial.tz || Intl.DateTimeFormat().resolvedOptions().timeZone });
@@ -65,6 +65,7 @@ export function Onboarding({ initial, microsoft }: { initial: OnboardInput; micr
       {st === 1 && <>
         <h1 style={{ fontSize: 28 }}>Who do you sell to?</h1>
         <p className="mut" style={{ margin: 0 }}>Pick everything that fits. You can change this later in Settings.</p>
+        {buyer && <p className="xs mut" style={{ margin: 0 }}>Filled in from what you typed: “{buyer}”. Check the picks below.</p>}
         <div className="col g8"><span className="xs b mut">Industries</span><div className="row wrap g8">{IND.map((x) => <button key={x} className={`opt ${f.industries.includes(x) ? 'on' : ''}`} onClick={() => tog('industries', x)}>{x}</button>)}</div></div>
         <div className="col g8"><span className="xs b mut">Company size</span><div className="row wrap g8">{SIZE.map((x) => <button key={x} className={`opt ${f.sizes.includes(x) ? 'on' : ''}`} onClick={() => tog('sizes', x)}>{x} people</button>)}</div></div>
         <div className="col g8"><span className="xs b mut">Where</span><div className="row wrap g8">{GEO.map((x) => <button key={x} className={`opt ${f.countries.includes(x) ? 'on' : ''}`} onClick={() => tog('countries', x)}>{x}</button>)}</div></div>
