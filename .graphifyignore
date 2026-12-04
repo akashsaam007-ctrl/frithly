@@ -1,0 +1,7 @@
+.claude/
+design/
+graphify-out/
+node_modules/
+**/node_modules/
+apps/web/public/
+*.md
