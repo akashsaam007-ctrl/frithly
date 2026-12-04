@@ -14,3 +14,9 @@ coverage
 design/landing/assets/
 design/landing/shots/
 design/landing/.taste-skill/
+
+# impeccable runtime
+.impeccable/review/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/config.local.json
