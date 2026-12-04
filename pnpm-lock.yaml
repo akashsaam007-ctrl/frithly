@@ -154,6 +154,9 @@ importers:
       imapflow:
         specifier: ^1.2.0
         version: 1.7.8
+      libphonenumber-js:
+        specifier: ^1.13.18
+        version: 1.13.18
       mailparser:
         specifier: ^3.7.0
         version: 3.15.0
@@ -1371,6 +1374,9 @@ packages:
   libmime@5.6.5:
     resolution: {integrity: sha512-2mbKYlwUP2mWys7kUE0MBHNdOndOe++8TIdmGXtt/hMYWSgbjHkSIXyC4jCpVSc/sAox3GSxWn1dSmyiQimLNA==}
     engines: {node: '>=20.0.0'}
+
+  libphonenumber-js@1.13.18:
+    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
 
   libqp@2.1.1:
     resolution: {integrity: sha512-0Wd+GPz1O134cP62YU2GTOPNA7Qgl09XwCqM5zpBv87ERCXdfDtyKXvV7c9U22yWJh44QZqBocFnXN11K96qow==}
@@ -2742,6 +2748,8 @@ snapshots:
       iconv-lite: 0.7.3
       libbase64: 1.4.1
       libqp: 3.0.2
+
+  libphonenumber-js@1.13.18: {}
 
   libqp@2.1.1: {}
 

@@ -20,3 +20,13 @@ describe('normalizePhone', () => {
     expect(normalizePhone('')).toBeNull();
   });
 });
+
+describe('normalizePhone, countries outside the old list', () => {
+  it('checks any country by its real number ranges', () => {
+    expect(normalizePhone('+234 803 123 4567')?.cc).toBe('234'); // Nigeria
+    expect(normalizePhone('0812-3456-789', 'Indonesia')?.e164).toBe('+628123456789');
+    expect(normalizePhone('+254 712 345678')?.cc).toBe('254'); // Kenya
+    expect(normalizePhone('+999 12345678')).toBeNull(); // no such code
+    expect(normalizePhone('+1 011 555 0100')).toBeNull(); // US area codes can't start with 0
+  });
+});
