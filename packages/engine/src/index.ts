@@ -21,3 +21,4 @@ export * from './discovery';
 export * from './integrations';
 export * from './senddomain';
 export * from './calendar';
+export * from './phone';

@@ -26,6 +26,19 @@ interface Shell {
 const C = createContext<Shell | null>(null);
 export const useShell = () => useContext(C)!;
 
+/** Low: not enough for a phone (10), or under a tenth of the month's lookups. */
+export const lowOnLookups = (m: { credits: number; creditsTotal: number }) => m.credits < 10 || m.credits < m.creditsTotal * 0.1;
+
+/**
+ * A button that spends lookups. With too few left it doesn't offer the action at all: it says so and links to a top-up.
+ * The server still holds the lookups before starting, so two clicks at once can't go below zero.
+ */
+export function LookupBtn({ cost, label, onClick, className = 'btn s' }: { cost: number; label: string; onClick: () => void; className?: string }) {
+  const { ctx } = useShell();
+  if (ctx.meter.credits < cost) return <Link className="chip pea" href="/app/billing" title={`This needs ${cost} ${cost === 1 ? 'lookup' : 'lookups'}; you have ${ctx.meter.credits}.`}>Low on lookups · Top up</Link>;
+  return <button className={className} onClick={onClick} title="Only charged if something is found">{label}</button>;
+}
+
 export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.ReactNode }) {
   const router = useRouter();
   const path = usePathname();
@@ -85,7 +98,8 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
               <div className="row"><strong style={{ color: 'var(--ink)' }}>{fmt(m.used)} of {fmt(m.limit)}</strong><span className="ml">companies</span></div>
               <div className="bar"><i style={{ width: `${Math.min(100, (m.used / Math.max(1, m.limit)) * 100)}%` }} /></div>
               <div className="row"><strong style={{ color: 'var(--ink)' }}>{fmt(m.credits)} of {fmt(m.creditsTotal)}</strong><span className="ml">lookups left</span></div>
-              <div className="bar"><i style={{ width: `${Math.min(100, (m.credits / Math.max(1, m.creditsTotal)) * 100)}%`, background: '#F0B866' }} /></div>
+              <div className="bar"><i style={{ width: `${Math.min(100, (m.credits / Math.max(1, m.creditsTotal)) * 100)}%`, background: lowOnLookups(m) ? 'var(--bad)' : '#F0B866' }} /></div>
+              {lowOnLookups(m) && <span className="b" style={{ display: 'block', color: 'var(--bad)' }}>Low on lookups · Top up</span>}
               <span>Resets {m.resets}</span>
             </Link>
             <div className="row" style={{ padding: '4px 6px' }}>

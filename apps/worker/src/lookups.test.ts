@@ -24,42 +24,57 @@ d('lookups', () => {
     ws = w.id; co = c.id;
   });
   afterAll(async () => { const { client } = await import('@frithly/db'); await client().end(); vi.unstubAllGlobals(); });
+  const hold = async (n: number) => { const { db, credits } = await import('@frithly/db'); const [h] = await db.insert(credits).values({ workspaceId: ws, delta: -n, reason: 'Looking up: test' }).returning(); return h.id; };
   const spent = async () => { const { db, credits, eq } = await import('@frithly/db'); return (await db.select().from(credits).where(eq(credits.workspaceId, ws))).reduce((a, r) => a + r.delta, 0); };
 
   it('a verified email costs 1; nothing found costs nothing', async () => {
     const { db, contacts } = await import('@frithly/db');
     const { findContactEmail } = await import('./jobs/release');
     const [a] = await db.insert(contacts).values({ workspaceId: ws, companyId: co, name: 'Ann Lee' }).returning();
-    await findContactEmail(a.id, false, true);
+    await findContactEmail(a.id, false, await hold(1));
     expect(await spent()).toBe(-1);
     emailResult = { email: null as never, status: 'none', confidence: null as never, source: null as never };
     const [b] = await db.insert(contacts).values({ workspaceId: ws, companyId: co, name: 'Bo Kim' }).returning();
-    await findContactEmail(b.id, false, true);
-    expect(await spent()).toBe(-1);
+    await findContactEmail(b.id, false, await hold(1));
+    expect(await spent()).toBe(-1); // the hold was removed
   });
 
   it('a phone costs 10 when found, is free for the same person again, and costs nothing when not found', async () => {
     const { db, contacts, companies, eq } = await import('@frithly/db');
     const { findContactPhone } = await import('./jobs/release');
     const [a] = await db.select().from(contacts).where(eq(contacts.name, 'Ann Lee'));
-    await findContactPhone(a.id);
-    expect((await db.select().from(contacts).where(eq(contacts.id, a.id)))[0]).toMatchObject({ phone: '+14155550100', phoneSource: 'leadmagic' });
+    await findContactPhone(a.id, await hold(10));
+    expect((await db.select().from(contacts).where(eq(contacts.id, a.id)))[0]).toMatchObject({ phone: '+1 4155550100', phoneSource: 'leadmagic' });
     expect(await spent()).toBe(-11);
     // The same person under another company row in this workspace: copied, no new search, no charge.
     const [c2] = await db.insert(companies).values({ workspaceId: ws, domain: 'acme2.test', name: 'Acme Labs' }).returning();
     const [dup] = await db.insert(contacts).values({ workspaceId: ws, companyId: c2.id, name: 'Ann Lee', email: 'ann@acme.test', emailStatus: 'valid' }).returning();
     const before = calls.length;
-    await findContactPhone(dup.id);
+    await findContactPhone(dup.id, await hold(10));
     expect(calls.length).toBe(before);
-    expect((await db.select().from(contacts).where(eq(contacts.id, dup.id)))[0].phone).toBe('+14155550100');
+    expect((await db.select().from(contacts).where(eq(contacts.id, dup.id)))[0].phone).toBe('+1 4155550100');
     expect(await spent()).toBe(-11);
     // Not found: marked checked, nothing charged.
     mobile = null;
     const [c] = await db.insert(contacts).values({ workspaceId: ws, companyId: co, name: 'Cy Day', email: 'cy@acme.test', emailStatus: 'valid' }).returning();
-    await findContactPhone(c.id);
+    await findContactPhone(c.id, await hold(10));
     const row = (await db.select().from(contacts).where(eq(contacts.id, c.id)))[0];
     expect(row.phone).toBeNull();
     expect(row.phoneCheckedAt).toBeTruthy();
     expect(await spent()).toBe(-11);
+    // A number with no country code and nothing to read it by is not kept or charged.
+    mobile = '4155550100';
+    const { db: db2, companies: cos } = await import('@frithly/db');
+    const [c3] = await db2.insert(cos).values({ workspaceId: ws, domain: 'nowhere.test', name: 'Nowhere' }).returning();
+    const [x] = await db.insert(contacts).values({ workspaceId: ws, companyId: c3.id, name: 'Xi Yu', email: 'xi@nowhere.test', emailStatus: 'valid' }).returning();
+    await findContactPhone(x.id, await hold(10));
+    expect((await db.select().from(contacts).where(eq(contacts.id, x.id)))[0].phone).toBeNull();
+    expect(await spent()).toBe(-11);
+    // ...but with the company's country it is.
+    await db2.update(cos).set({ country: 'United States' }).where(eq(cos.id, c3.id));
+    await db.update(contacts).set({ phoneCheckedAt: null }).where(eq(contacts.id, x.id));
+    await findContactPhone(x.id, await hold(10));
+    expect((await db.select().from(contacts).where(eq(contacts.id, x.id)))[0].phone).toBe('+1 4155550100');
+    expect(await spent()).toBe(-21);
   });
 });

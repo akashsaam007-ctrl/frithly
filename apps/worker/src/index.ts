@@ -60,9 +60,9 @@ const sendingOff = process.env.SENDING_DISABLED === '1';
 if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
 await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await autoApprove(); await enrollApproved(); await runDue(); }));
 await boss.work(Q.pollTick, one(() => pollAll()));
-await boss.work<{ contactId: string; makeMain?: boolean; pay?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean; pay?: boolean }) => findContactEmail(d.contactId, d.makeMain, d.pay)));
-await boss.work<{ contactId: string }>(Q.findPhone, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string }) => findContactPhone(d.contactId)));
-await boss.work<{ companyId: string; pay?: boolean }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string; pay?: boolean }) => lookupCompany(d.companyId, scanCompany, d.pay)));
+await boss.work<{ contactId: string; makeMain?: boolean; hold?: string }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean; hold?: string }) => findContactEmail(d.contactId, d.makeMain, d.hold)));
+await boss.work<{ contactId: string; hold?: string }>(Q.findPhone, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; hold?: string }) => findContactPhone(d.contactId, d.hold)));
+await boss.work<{ companyId: string; hold?: string }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string; hold?: string }) => lookupCompany(d.companyId, scanCompany, d.hold)));
 
 /* The self-filling list: daily discovery per workspace, then a fit check per new company. */
 await boss.work(Q.discoverTick, one(() => discoverAll((wsId) => boss.send(Q.discover, { wsId }, { singletonKey: wsId, retryLimit: 1 }))));

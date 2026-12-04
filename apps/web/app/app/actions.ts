@@ -33,13 +33,18 @@ const checkBase = (ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>>>) =
   emailStatus: r.ct?.emailStatus ?? 'none', signature: ws.sending?.signature, postalAddress: ws.sending?.postalAddress, optOutLine: ws.sending?.optOutLine,
 });
 /**
- * Lookups are charged by the worker only when a result comes back (LOOKUP_COST); here we only check there's room.
- * shortcut: several lookups started at once can each pass this check and overdraw by a few; add a hold if it matters.
+ * Reserve lookups before a lookup starts, one workspace at a time, so requests made together can never take the
+ * balance below zero. The worker keeps the hold (renamed) when it finds something and removes it when it doesn't.
  */
-async function canAfford(ws: WS, n: number) {
-  return (await creditsLeft(ws)).left >= n;
+async function hold(ws: WS, n: number, what: string): Promise<string | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lookups:${ws.id}`}))`);
+    if ((await creditsLeft(ws, tx)).left < n) return null;
+    const [h] = await tx.insert(credits).values({ workspaceId: ws.id, delta: -n, reason: `Looking up: ${what}` }).returning({ id: credits.id });
+    return h!.id;
+  });
 }
-const NO_LOOKUPS = 'Not enough lookups left. Top up with 1,000 lookups in Billing, or wait for the monthly reset.';
+const lowOn = (n: number) => `Low on lookups: this needs ${n}. Top up with 1,000 lookups in Billing, or wait for the monthly reset.`;
 async function upsertDraft(oppId: string, step: number, subject: string, body: string, approved = false) {
   await db.insert(drafts).values({ opportunityId: oppId, stepIndex: step, subject, body, approvedAt: approved ? new Date() : null })
     .onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject, body, ...(approved ? { approvedAt: new Date() } : {}) } });
@@ -177,8 +182,9 @@ export async function useContact(oppId: string, contactId: string): R {
     if (w?.subject) await upsertDraft(oppId, 0, w.subject, w.body);
     return { msg: `Now writing to ${ct.name}.` };
   }
-  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
-  await enqueue('find-email', { contactId: ct.id, makeMain: true, pay: true }, `${ct.id}:main`).catch(() => null);
+  const h = await hold(ws, LOOKUP_COST.email, `email for ${ct.name}`);
+  if (!h) return { err: lowOn(LOOKUP_COST.email) };
+  await enqueue('find-email', { contactId: ct.id, makeMain: true, hold: h }, `${ct.id}:main`).catch(() => null);
   return { msg: `Finding ${ct.name}’s email. 1 lookup if a verified email is found, nothing if not. The draft updates in a minute.` };
 }
 
@@ -187,8 +193,9 @@ export async function findEmail(contactId: string): R {
   const [ct] = await db.select({ ct: contacts, c: companies.name }).from(contacts).innerJoin(companies, eq(companies.id, contacts.companyId)).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
   if (!ct) return {};
   if (ct.ct.emailStatus === 'valid') return { msg: `${ct.ct.name}’s email is already verified.` };
-  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
-  await enqueue('find-email', { contactId, pay: true }, contactId).catch(() => null);
+  const h = await hold(ws, LOOKUP_COST.email, `email for ${ct.ct.name}`);
+  if (!h) return { err: lowOn(LOOKUP_COST.email) };
+  await enqueue('find-email', { contactId, hold: h }, contactId).catch(() => null);
   return { msg: `Looking up ${ct.ct.name}’s email. 1 lookup if a verified email is found, nothing if not.` };
 }
 
@@ -200,8 +207,9 @@ export async function findPhone(contactId: string): R {
   if (ct.phone) return { msg: `${ct.name}’s phone is already here.` };
   if (ct.phoneCheckedAt) return { err: `We already looked: no number found for ${ct.name}. Nothing was charged.` };
   if (!ct.email && !ct.linkedinUrl) return { err: `Find ${ct.name}’s email or LinkedIn first; the phone search needs one of them.` };
-  if (!(await canAfford(ws, LOOKUP_COST.phone))) return { err: NO_LOOKUPS };
-  await enqueue('find-phone', { contactId }, `${contactId}:phone`).catch(() => null);
+  const h = await hold(ws, LOOKUP_COST.phone, `phone for ${ct.name}`);
+  if (!h) return { err: lowOn(LOOKUP_COST.phone) };
+  await enqueue('find-phone', { contactId, hold: h }, `${contactId}:phone`).catch(() => null);
   return { msg: `Looking for ${ct.name}’s phone. 10 lookups if one is found, nothing if not.` };
 }
 
@@ -330,20 +338,22 @@ export async function lookupCompany(raw: string): R {
   const { ws } = await requireWorkspace();
   const domain = normDomain(raw);
   if (!domain) return { err: 'That doesn’t look like a company website.' };
-  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
+  const h = await hold(ws, LOOKUP_COST.email, domain);
+  if (!h) return { err: lowOn(LOOKUP_COST.email) };
   await importCompanies(ws.id, domain, 'manual');
   const [c] = await db.select().from(companies).where(and(eq(companies.workspaceId, ws.id), eq(companies.domain, domain)));
   await db.insert(lookups).values({ workspaceId: ws.id, companyId: c.id });
-  await enqueue('lookup-company', { companyId: c.id, pay: true }, `${c.id}:lookup`).catch(() => null);
+  await enqueue('lookup-company', { companyId: c.id, hold: h }, `${c.id}:lookup`).catch(() => null);
   return { msg: `Looking up ${domain}. 1 lookup if we find a verified email, nothing if not. It shows here in a minute or two.` };
 }
 export async function bulkLookup(list: string[]): R {
   const { ws } = await requireWorkspace();
   const ds = [...new Set(list.map(normDomain).filter(Boolean) as string[])];
   const { left } = await creditsLeft(ws);
-  if (left < ds.length * LOOKUP_COST.email) return { err: `That can use up to ${ds.length} lookups; you have ${left}.` };
-  for (const d of ds) await lookupCompany(d);
-  return { msg: `Looking up ${ds.length} companies. 1 lookup for each verified email found, nothing for the rest.` };
+  if (left < ds.length * LOOKUP_COST.email) return { err: lowOn(ds.length * LOOKUP_COST.email) };
+  let started = 0;
+  for (const d of ds) { if ((await lookupCompany(d)).err) break; started++; }
+  return { msg: `Looking up ${started} ${started === 1 ? 'company' : 'companies'}. 1 lookup for each verified email found, nothing for the rest.` };
 }
 export async function addToWatchlist(text: string): R {
   const { ws } = await requireWorkspace();

@@ -23,7 +23,8 @@ export function EnrichView({ credits, resets, rows }: { credits: number; resets:
         <div className="card pad col g12">
           <h2 style={{ fontSize: 17 }}>Look up a company</h2>
           <p className="sm mut" style={{ margin: 0 }}>We check its signals, find the right person and a verified email, and write a first draft. 1 lookup if we find a verified email, nothing if we don’t. A bounce gives the lookup back.</p>
-          <form className="row wrap g8" onSubmit={(e) => { e.preventDefault(); run(() => lookupCompany(d)); setD(''); }}><label className="sr" htmlFor="ld">Company website</label><input id="ld" className="inp f1" placeholder="company.com" value={d} onChange={(e) => setD(e.target.value)} required style={{ minWidth: 220 }} /><button className="btn p">Look up · 1 lookup</button></form>
+          <form className="row wrap g8" onSubmit={(e) => { e.preventDefault(); run(() => lookupCompany(d)); setD(''); }}><label className="sr" htmlFor="ld">Company website</label><input id="ld" className="inp f1" placeholder="company.com" value={d} onChange={(e) => setD(e.target.value)} required style={{ minWidth: 220 }} /><button className="btn p" disabled={credits < 1}>Look up · 1 lookup</button></form>
+          {credits < 1 && <p className="sm b" style={{ margin: 0, color: 'var(--bad)' }}>Low on lookups. <a href="/app/billing" style={{ textDecoration: 'underline' }}>Top up with 1,000 lookups</a> or wait for the reset on {resets}.</p>}
         </div>
         <div className="card pad col g12">
           <h2 style={{ fontSize: 17 }}>Look up a list</h2>

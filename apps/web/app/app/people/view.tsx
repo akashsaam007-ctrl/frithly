@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { TopBar, useShell } from '@/components/shell';
+import { LookupBtn, TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
 import { EmailOk } from '@/components/ui';
 import { findEmail, findPhone } from '../actions';
@@ -26,8 +26,8 @@ export function PeopleView({ people }: { people: P[] }) {
                   <td className="sm">{p.role}</td>
                   <td className="sm"><a href={`/app/companies?open=${p.companyId}`} style={{ color: 'var(--acct)' }}>{p.company}</a></td>
                   <td className="sm">{p.email ? <span className="col">{p.email}<EmailOk status={p.status} confidence={p.confidence} /></span> : <span className="mut">Not looked up</span>}</td>
-                  <td className="sm">{p.phone ? <a className="b" href={`tel:${p.phone}`}>{p.phone}</a> : p.phoneChecked ? <span className="mut">None found</span> : (p.email || p.linkedin) ? <button className="btn s" onClick={() => run(() => findPhone(p.id))} title="Only charged if a number is found">Find phone · 10 lookups</button> : <span className="mut">Find the email first</span>}</td>
-                  <td style={{ textAlign: 'right' }}>{p.email ? <button className="btn s" onClick={() => { navigator.clipboard?.writeText(p.email!); toast(`Copied ${p.email}`); }}>Copy</button> : <button className="btn s" onClick={() => run(() => findEmail(p.id))}>Find email · 1 lookup</button>}</td>
+                  <td className="sm">{p.phone ? <a className="b" href={`tel:${p.phone}`}>{p.phone}</a> : p.phoneChecked ? <span className="mut">None found</span> : (p.email || p.linkedin) ? <LookupBtn cost={10} label="Find phone · 10 lookups" onClick={() => run(() => findPhone(p.id))} /> : <span className="mut">Find the email first</span>}</td>
+                  <td style={{ textAlign: 'right' }}>{p.email ? <button className="btn s" onClick={() => { navigator.clipboard?.writeText(p.email!); toast(`Copied ${p.email}`); }}>Copy</button> : <LookupBtn cost={1} label="Find email · 1 lookup" onClick={() => run(() => findEmail(p.id))} />}</td>
                 </tr>
               ))}
               {!list.length && <tr><td colSpan={6} className="mut">{people.length ? 'No one matches.' : 'People appear here as we find them on company team pages.'}</td></tr>}

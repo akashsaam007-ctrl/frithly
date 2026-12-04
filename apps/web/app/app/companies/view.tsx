@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import type { Account } from '@/lib/accounts';
 import { Drawer } from '@/components/drawer';
-import { TopBar, useShell } from '@/components/shell';
+import { LookupBtn, TopBar, useShell } from '@/components/shell';
 import { Ico } from '@/components/icons';
 import { Av, CHIP, STATUS, ago } from '@/components/ui';
 import { lookupCompany } from '../actions';
@@ -51,7 +51,7 @@ export function CompaniesView({ accounts, watching, open }: { accounts: Account[
                     <td className="hide-sm sm">{[w.industry, w.country].filter(Boolean).join(' · ') || '—'}</td>
                     <td className="hide-sm sm mut">{w.scanned ? `Checked ${ago(w.scanned)}` : '—'}</td>
                     <td>{w.fit ? <span className={`chip ${FIT[w.fit]?.[1] ?? 'gray'}`} title={w.fitReasons ?? undefined}>{FIT[w.fit]?.[0] ?? w.fit}</span> : <span className="fit">–</span>}</td>
-                    <td><div className="row g6"><span className="chip gray">{w.fit === 'no' ? 'Not watched' : TIER[w.tier] ?? 'Watching'}</span><button className="btn s" onClick={() => run(() => lookupCompany(w.domain))}>Look up now · 1 lookup</button></div></td>
+                    <td><div className="row g6"><span className="chip gray">{w.fit === 'no' ? 'Not watched' : TIER[w.tier] ?? 'Watching'}</span><LookupBtn cost={1} label="Look up now · 1 lookup" onClick={() => run(() => lookupCompany(w.domain))} /></div></td>
                   </tr>
                 ))}
                 {!accs.length && !wl.length && <tr><td colSpan={6} className="mut">No companies match.</td></tr>}

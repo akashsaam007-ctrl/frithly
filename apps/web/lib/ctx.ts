@@ -16,10 +16,10 @@ export const resetDay = () => { const d = new Date(); return new Date(Date.UTC(d
  * Lookup credits left: the plan's monthly credits (used first, reset each month) plus credit packs (never expire).
  * Each month, whatever spending went past the monthly credits came out of packs.
  */
-export async function creditsLeft(ws: WS) {
+export async function creditsLeft(ws: WS, q: Pick<typeof db, 'select'> = db) {
   const lim = planLimits(planKey(ws), ws.addons);
   const trial = planKey(ws) === 'trial';
-  const rows = await db.select({
+  const rows = await q.select({
     month: sql<string>`to_char(${credits.at}, 'YYYY-MM')`,
     spent: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} <> 'pack'),0)::int`,
     packs: sql<number>`coalesce(sum(${credits.delta}) filter (where ${credits.reason} = 'pack'),0)::int`,

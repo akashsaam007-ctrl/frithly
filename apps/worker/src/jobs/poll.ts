@@ -1,4 +1,4 @@
-import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
+import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, lt, mailboxes, messages, opportunities, tasks } from '@frithly/db';
 import { ERASE_REQUEST, GLOBAL_SUPPRESS, SOURCE_REQUEST, STOP_AND_DNC, addDays, addWorkdays, oooReturnDate, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
 import { checkSendingDomain, classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
@@ -8,6 +8,8 @@ import { erasePerson, log, suppress } from '../lib';
 export const LEFT = /\b(no longer (with|at|employed|works? (at|for|here))|(has|have) (now )?left (the|our) (company|organi[sz]ation|business|firm|team)|is no longer (with|at|part of|employed))\b/i;
 
 export async function pollAll() {
+  // A lookup hold whose job never finished (crash, lost job) is given back after two hours.
+  await db.delete(credits).where(and(like(credits.reason, 'Looking up:%'), lt(credits.at, new Date(Date.now() - 2 * 3_600_000)))).catch(() => undefined);
   // Paused mailboxes stop sending, not listening: replies to emails already sent must still arrive.
   const list = await db.select().from(mailboxes).where(inArray(mailboxes.status, ['active', 'paused']));
   for (const mb of list) {

@@ -144,7 +144,7 @@ export function providerOrder(env = process.env.FINDER_PROVIDERS): Provider[] {
 
 /* ---------- Phones (on request only) ---------- */
 
-export type PhoneResult = { phone: string; source: string } | { phone: null; source: string } | null;
+export type PhoneResult = { raw: string | null; source: string } | null;
 
 /**
  * A person's direct or mobile number from LeadMagic's Mobile Finder, by work email and/or LinkedIn URL.
@@ -162,11 +162,8 @@ export async function findPhone(q: { workEmail?: string | null; linkedin?: strin
     });
     if (!r.ok) return null;
     const d = (await r.json()) as { mobile_number?: string | number | null };
-    const raw = d.mobile_number == null ? '' : String(d.mobile_number);
-    const digits = raw.replace(/[^\d+]/g, '');
-    // A real number has at least 8 digits; anything shorter is noise.
-    if (digits.replace(/\D/g, '').length < 8) return { phone: null, source: 'leadmagic' };
-    return { phone: digits.startsWith('+') ? digits : `+${digits}`, source: 'leadmagic' };
+    // Raw as sent; the caller checks the country code (normalizePhone) before keeping or charging for it.
+    return { raw: d.mobile_number == null || d.mobile_number === '' ? null : String(d.mobile_number), source: 'leadmagic' };
   } catch {
     return null;
   }

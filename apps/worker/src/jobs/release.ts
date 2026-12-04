@@ -1,6 +1,6 @@
 import { and, companies, contacts, credits, db, desc, drafts, eq, inArray, isNotNull, isNull, ne, or, monthKey, opportunities, signals, usage, users, workspaces } from '@frithly/db';
-import { LOOKUP_COST, PLANS, TRIAL_RELEASE_DAYS, lifeOf, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
-import { discoverHiring, findPeople, findPhone, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
+import { PLANS, TRIAL_RELEASE_DAYS, lifeOf, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
+import { discoverHiring, findPeople, findPhone, normalizePhone, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
 import { findEmailFor } from '../email';
 import { bumpUsage, log, todayIn } from '../lib';
 import { rescorePool } from './scan';
@@ -155,18 +155,25 @@ async function topUp(ws: typeof workspaces.$inferSelect, need: number) {
   }
 }
 
-/** Lookups are charged only for a result (LOOKUP_COST). The [contact:id] / [phone:id] tag lets a bounce refund find it. */
-const charge = (workspaceId: string, n: number, reason: string) => db.insert(credits).values({ workspaceId, delta: -n, reason });
+/**
+ * Lookups are paid only for a result. The app reserved them (a hold row) before the job; with a result the hold
+ * becomes the charge (the [contact:id] / [phone:id] tag lets a bounce refund find it), without one it's removed.
+ */
+async function settle(hold: string | undefined, reason: string | null) {
+  if (!hold) return;
+  if (reason) await db.update(credits).set({ reason }).where(eq(credits.id, hold));
+  else await db.delete(credits).where(eq(credits.id, hold));
+}
 
 /** Find (or re-check) one contact's email. With makeMain, they become the person this company is written to. With pay, a verified email costs 1 lookup. */
-export async function findContactEmail(contactId: string, makeMain = false, pay = false) {
+export async function findContactEmail(contactId: string, makeMain = false, hold?: string) {
   const [ct] = await db.select().from(contacts).where(eq(contacts.id, contactId));
-  if (!ct) return;
+  if (!ct) return settle(hold, null);
   const [co] = await db.select().from(companies).where(eq(companies.id, ct.companyId));
-  if (!co) return;
+  if (!co) return settle(hold, null);
   const found = await findEmailFor(ct.name, co);
   await db.update(contacts).set({ email: found.email, emailStatus: found.status, emailConfidence: found.confidence, source: found.source }).where(eq(contacts.id, ct.id));
-  if (pay && found.status === 'valid' && found.email) await charge(ct.workspaceId, LOOKUP_COST.email, `Email for ${ct.name} at ${co.name} [contact:${ct.id}]`);
+  await settle(hold, found.status === 'valid' && found.email ? `Email for ${ct.name} at ${co.name} [contact:${ct.id}]` : null);
   if (makeMain) {
     const [opp] = await db.select().from(opportunities).where(and(eq(opportunities.workspaceId, ct.workspaceId), eq(opportunities.companyId, ct.companyId)));
     if (opp && ['new', 'saved'].includes(opp.status)) {
@@ -179,40 +186,42 @@ export async function findContactEmail(contactId: string, makeMain = false, pay 
 }
 
 /** Find & enrich: scan a company the user typed in, then find the person and write a draft — outside the daily list. */
-export async function lookupCompany(companyId: string, scan: (id: string) => Promise<unknown>, pay = false) {
+export async function lookupCompany(companyId: string, scan: (id: string) => Promise<unknown>, hold?: string) {
   await scan(companyId);
   const [co] = await db.select().from(companies).where(eq(companies.id, companyId));
-  if (!co) return;
+  if (!co) return settle(hold, null);
   let [opp] = await db.select().from(opportunities).where(and(eq(opportunities.workspaceId, co.workspaceId), eq(opportunities.companyId, co.id)));
   if (!opp) [opp] = await db.insert(opportunities).values({ workspaceId: co.workspaceId, companyId: co.id, promotedBy: 'manual' }).returning();
   else if (!opp.promotedBy) await db.update(opportunities).set({ promotedBy: 'manual' }).where(eq(opportunities.id, opp.id));
   const before = opp.contactId ? (await db.select({ e: contacts.email, s: contacts.emailStatus }).from(contacts).where(eq(contacts.id, opp.contactId)))[0] : undefined;
   await enrichOpportunity(opp.id);
-  if (!pay) return;
+  if (!hold) return;
   // 1 lookup, only when this lookup found a verified email it didn't have before.
   const [after] = await db.select({ ct: contacts }).from(opportunities).innerJoin(contacts, eq(contacts.id, opportunities.contactId)).where(eq(opportunities.id, opp.id));
-  if (after?.ct.emailStatus === 'valid' && after.ct.email && !(before?.s === 'valid' && before.e === after.ct.email))
-    await charge(co.workspaceId, LOOKUP_COST.email, `Lookup: ${co.domain} [contact:${after.ct.id}]`);
+  const fresh = after?.ct.emailStatus === 'valid' && after.ct.email && !(before?.s === 'valid' && before.e === after.ct.email);
+  await settle(hold, fresh ? `Lookup: ${co.domain} [contact:${after!.ct.id}]` : null);
 }
 
 /**
  * Find one person's phone, on request only. Already found in this workspace (this contact, or the same person under
  * another company row): free. Found now: 10 lookups. Not found: nothing charged, and marked checked so it isn't re-run.
  */
-export async function findContactPhone(contactId: string) {
+export async function findContactPhone(contactId: string, hold?: string) {
   const [ct] = await db.select().from(contacts).where(eq(contacts.id, contactId));
-  if (!ct || ct.phone) return;
+  if (!ct || ct.phone) return settle(hold, null);
   const same = [ct.email && eq(contacts.email, ct.email), ct.linkedinUrl && eq(contacts.linkedinUrl, ct.linkedinUrl)].filter(Boolean) as ReturnType<typeof eq>[];
   const [known] = same.length ? await db.select({ phone: contacts.phone, src: contacts.phoneSource }).from(contacts)
     .where(and(eq(contacts.workspaceId, ct.workspaceId), isNotNull(contacts.phone), or(...same))).limit(1) : [];
   if (known?.phone) {
     await db.update(contacts).set({ phone: known.phone, phoneSource: known.src, phoneCheckedAt: new Date() }).where(eq(contacts.id, ct.id));
-    return;
+    return settle(hold, null);
   }
   const r = await findPhone({ workEmail: ct.emailStatus === 'valid' ? ct.email : null, linkedin: ct.linkedinUrl });
-  if (!r) { log('enrich', 'phone lookup unavailable', { contact: ct.id }); return; } // not asked: no charge, can be tried again
-  await db.update(contacts).set({ phone: r.phone, phoneSource: r.source, phoneCheckedAt: new Date() }).where(eq(contacts.id, ct.id));
-  const [co] = await db.select({ name: companies.name }).from(companies).where(eq(companies.id, ct.companyId));
-  if (r.phone) await charge(ct.workspaceId, LOOKUP_COST.phone, `Phone for ${ct.name} at ${co?.name ?? 'company'} [phone:${ct.id}]`);
-  log('enrich', 'phone lookup', { contact: ct.id, found: !!r.phone });
+  if (!r) { log('enrich', 'phone lookup unavailable', { contact: ct.id }); return settle(hold, null); } // not asked: no charge, can be tried again
+  const [co] = await db.select({ name: companies.name, country: companies.country }).from(companies).where(eq(companies.id, ct.companyId));
+  // Kept and charged only with a country code we can place (given, or the company's country for a national number).
+  const p = normalizePhone(r.raw, co?.country);
+  await db.update(contacts).set({ phone: p?.display ?? null, phoneSource: r.source, phoneCheckedAt: new Date() }).where(eq(contacts.id, ct.id));
+  await settle(hold, p ? `Phone for ${ct.name} at ${co?.name ?? 'company'} [phone:${ct.id}]` : null);
+  log('enrich', 'phone lookup', { contact: ct.id, found: !!p, rawWithoutCode: !!r.raw && !p });
 }

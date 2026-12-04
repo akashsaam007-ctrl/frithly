@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { checkEmail, type CheckResult } from '@frithly/core/checks';
 import type { Account } from '@/lib/accounts';
 import { approve, approveFollowup, findEmail, findPhone, restore, rewriteDraft, saveDraft, skip, useContact } from '@/app/app/actions';
-import { useShell } from './shell';
+import { LookupBtn, useShell } from './shell';
 import { Ico } from './icons';
 import { Av, CHIP, STATUS, tcls, when } from './ui';
 
@@ -104,10 +104,10 @@ export function Drawer({ a, onDone }: { a: Account; onDone?: () => void }) {
             return (
               <div key={p.id} className="card pad row">
                 <span className={`av ${main ? 'lav' : 'gray'}`} style={{ width: 36, height: 36, borderRadius: '50%' }}>{p.name[0]}</span>
-                <div className="col f1" style={{ minWidth: 0 }}><strong>{p.name}</strong><span className="sm mut ell">{p.role}{p.email ? ` · ${p.email}` : ''}</span><span className="row g8">{p.linkedin && <a className="xs" href={p.linkedin} target="_blank" rel="noreferrer" style={{ color: 'var(--li)' }}>LinkedIn</a>}{p.phone ? <a className="xs b" href={`tel:${p.phone}`}>{p.phone}</a> : p.phoneChecked ? <span className="xs mut">No phone found</span> : (p.email || p.linkedin) && <button className="lnk xs" onClick={() => run(() => findPhone(p.id))}>Find phone · 10 lookups</button>}</span></div>
+                <div className="col f1" style={{ minWidth: 0 }}><strong>{p.name}</strong><span className="sm mut ell">{p.role}{p.email ? ` · ${p.email}` : ''}</span><span className="row g8">{p.linkedin && <a className="xs" href={p.linkedin} target="_blank" rel="noreferrer" style={{ color: 'var(--li)' }}>LinkedIn</a>}{p.phone ? <a className="xs b" href={`tel:${p.phone}`}>{p.phone}</a> : p.phoneChecked ? <span className="xs mut">No phone found</span> : (p.email || p.linkedin) && <LookupBtn className="lnk xs" cost={10} label="Find phone · 10 lookups" onClick={() => run(() => findPhone(p.id))} />}</span></div>
                 {main ? <span className="chip mint">Main contact</span> : isNew ? (
                   <button className="btn s" onClick={() => run(() => useContact(a.id, p.id))}>Use instead{p.emailStatus === 'valid' ? '' : ' · 1 lookup'}</button>
-                ) : !p.email && <button className="btn s" onClick={() => run(() => findEmail(p.id))}>Find email · 1 lookup</button>}
+                ) : !p.email && <LookupBtn cost={1} label="Find email · 1 lookup" onClick={() => run(() => findEmail(p.id))} />}
               </div>
             );
           }) : <div className="empty">No people found yet.</div>
