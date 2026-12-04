@@ -27,3 +27,13 @@ it('a revoked Google sign-in fails clearly', async () => {
   const mb = { id: 'm', email: 'ava@acme.test', fromName: null, provider: 'google' as const, config: {}, secretEnc: encrypt('r'), imapCursor: null, lastPolledAt: null };
   await expect(sendMail(mb, { to: 'x@y.test', subject: 'hi', text: 'x' })).rejects.toThrow(/revoked/);
 });
+
+it('Frithly sign-in with Google accepts only an email Google has verified', async () => {
+  const { googleLoginEmail } = await import('./integrations');
+  const answer = (verified: boolean) => vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(String(url).includes('token') ? { access_token: 'a' } : { email: 'Ava@Acme.test', email_verified: verified, name: 'Ava Stone' }), { status: 200 }));
+  answer(true);
+  expect(await googleLoginEmail('code', 'https://x/cb')).toEqual({ email: 'ava@acme.test', name: 'Ava Stone' });
+  answer(false);
+  await expect(googleLoginEmail('code', 'https://x/cb')).rejects.toThrow(/not verified/);
+});

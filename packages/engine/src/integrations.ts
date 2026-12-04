@@ -48,6 +48,23 @@ export async function calendlyMeetings(token: string, user: string, max = 50): P
   return out;
 }
 
+/* ---------- Sign in to Frithly with Google (name and email only) ---------- */
+
+export function googleLoginUrl(state: string, redirectUri: string) {
+  return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID ?? '', redirect_uri: redirectUri, response_type: 'code', scope: 'openid email profile', prompt: 'select_account', state })}`;
+}
+
+/** The verified email of the Google account that just signed in. Throws if Google hasn't verified it. */
+export async function googleLoginEmail(code: string, redirectUri: string) {
+  const t = await googleToken({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  const r = await fetch(process.env.GOOGLE_USERINFO_URL ?? 'https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${t.access_token}` }, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) throw new Error(`Google userinfo ${r.status}`);
+  const u = (await r.json()) as { email?: string; email_verified?: boolean; name?: string };
+  // An unverified address could belong to someone else: never sign in with it.
+  if (!u.email || u.email_verified !== true) throw new Error('Google account email is not verified');
+  return { email: u.email.toLowerCase(), name: u.name ?? null };
+}
+
 /* ---------- Google Calendar ---------- */
 
 const GOOGLE_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';

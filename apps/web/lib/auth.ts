@@ -45,13 +45,20 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ o
     return { ok: false, error: 'That code is not right. Check the latest email.' };
   }
   await db.update(otpCodes).set({ usedAt: new Date() }).where(eq(otpCodes.id, row.id));
+  return { ok: true, isNew: await startSession(email) };
+}
+
+/** Sign in a proven email address (a code, or Google): creates the user the first time. Returns true if new. */
+export async function startSession(rawEmail: string, name?: string | null): Promise<boolean> {
+  const email = normEmail(rawEmail);
   let [u] = await db.select().from(users).where(eq(users.email, email));
   const isNew = !u;
-  if (!u) [u] = await db.insert(users).values({ email }).returning();
+  if (!u) [u] = await db.insert(users).values({ email, name: name?.slice(0, 120) || null }).returning();
+  else if (!u.name && name) await db.update(users).set({ name: name.slice(0, 120) }).where(eq(users.id, u.id));
   const t = token(32);
   await db.insert(sessions).values({ id: sha256(t), userId: u.id, expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000) });
   (await cookies()).set(COOKIE, t, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86_400 });
-  return { ok: true, isNew };
+  return isNew;
 }
 
 export async function signOut() {
