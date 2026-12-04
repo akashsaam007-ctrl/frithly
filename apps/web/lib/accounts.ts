@@ -14,7 +14,7 @@ export interface Account {
   persona: string | null; hypothesis: string | null; angle: string | null; whyNow: string | null; releasedOn: string | null;
   company: { id: string; name: string; domain: string; industry: string | null; size: string | null; country: string | null };
   contact: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null } | null;
-  contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null }[];
+  contacts: { id: string; name: string; role: string | null; email: string | null; emailStatus: string; emailConfidence?: string | null; linkedin: string | null; phone: string | null; phoneChecked: boolean }[];
   signals: { id: string; subtype: string; label: string; category: string; evidence: string; url: string | null; eventDate: string; points: number; weight: number; verified: boolean | null; counted: boolean; daysLeft: number; age: number; life: number }[];
   main: { label: string; category: string; evidence: string } | null;
   filter: string; timing: Timing;
@@ -79,7 +79,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       ...ms.map((m) => ({ t: m.direction === 'out' ? `Sent: ${m.subject}` : `Reply from ${m.fromAddr}${m.classification ? ` · ${m.classification.replace('_', ' ')}` : ''}`, w: m.at.toISOString() })),
       ...(o.actedAt && ['skipped', 'nofit'].includes(o.status) ? [{ t: o.status === 'nofit' ? 'Marked not a fit' : 'Skipped', w: o.actedAt.toISOString() }] : []),
     ].sort((a, b) => b.w.localeCompare(a.w));
-    const mapCt = (x: (typeof cts)[number]) => ({ id: x.id, name: x.name, role: x.role, email: x.email, emailStatus: x.emailStatus, emailConfidence: x.emailConfidence, linkedin: x.linkedinUrl });
+    const mapCt = (x: (typeof cts)[number]) => ({ id: x.id, name: x.name, role: x.role, email: x.email, emailStatus: x.emailStatus, emailConfidence: x.emailConfidence, linkedin: x.linkedinUrl, phone: x.phone, phoneChecked: !!x.phoneCheckedAt });
     return {
       id: o.id, status: o.status, score: o.score, promotedBy: o.promotedBy, combo: o.combo, persona: o.persona, hypothesis: o.hypothesis, angle: o.angle, whyNow: o.whyNow, releasedOn: o.releasedOn,
       company: { id: c.id, name: c.name, domain: c.domain, industry: c.industry, size: c.size, country: c.country },

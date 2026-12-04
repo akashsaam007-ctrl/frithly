@@ -85,7 +85,6 @@ export const ADDON_PRICE = {
   opportunities: () => process.env.STRIPE_PRICE_ADDON_OPPORTUNITIES ?? '',
   mailbox: () => process.env.STRIPE_PRICE_ADDON_MAILBOX ?? '',
   seat: () => process.env.STRIPE_PRICE_ADDON_SEAT ?? '',
-  phones: () => process.env.STRIPE_PRICE_ADDON_PHONES ?? '',
   linkedinAuto: () => process.env.STRIPE_PRICE_ADDON_LINKEDIN ?? '',
 };
 

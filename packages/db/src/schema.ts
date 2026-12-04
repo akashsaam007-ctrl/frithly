@@ -197,6 +197,9 @@ export const contacts = pgTable('contacts', {
   emailConfidence: text('email_confidence').$type<'high' | 'medium' | 'low'>(),
   linkedinUrl: text('linkedin_url'),
   phone: text('phone'),
+  /** Set when a phone lookup ran (found or not), so it isn't run or charged twice. */
+  phoneCheckedAt: timestamp('phone_checked_at', { withTimezone: true }),
+  phoneSource: text('phone_source'),
   source: text('source'),
   createdAt: created(),
 }, (t) => [index('contact_company').on(t.companyId)]);

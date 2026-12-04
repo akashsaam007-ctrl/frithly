@@ -60,14 +60,14 @@ export function BillingView(p: { plan: string; trialEnds: string | null; renews:
             </div>
           ))}
         </div>
-        <section className="card pad row wrap g12" aria-label="Credit pack">
-          <div className="col f1" style={{ minWidth: 220 }}><strong>{CREDIT_PACK.name}</strong><span className="sm mut">{money(CREDIT_PACK.usd)}, one time. For when this month’s lookup credits run out. Added as soon as payment goes through and used until the month resets.</span></div>
-          <form action={buyCredits}><button className="btn s" disabled={!p.hasSub} title={p.hasSub ? '' : 'Choose a plan first'}>Buy credits</button></form>
+        <section className="card pad row wrap g12" aria-label="Lookup top-up">
+          <div className="col f1" style={{ minWidth: 220 }}><strong>{CREDIT_PACK.name}</strong><span className="sm mut">{money(CREDIT_PACK.usd)}, one time, never expire. Up to 1,000 email lookups or 100 phone reveals. Your monthly lookups are used first; the pack carries over every month.</span></div>
+          <form action={buyCredits}><button className="btn s" disabled={!p.hasSub} title={p.hasSub ? '' : 'Choose a plan first'}>Buy 1,000 lookups</button></form>
         </section>
-        <h2 style={{ fontSize: 17 }}>Credit history</h2>
-        <div className="tw"><table className="tbl"><thead><tr><th>When</th><th>What</th><th style={{ textAlign: 'right' }}>Credits</th></tr></thead><tbody>
+        <h2 style={{ fontSize: 17 }}>Lookup history</h2>
+        <div className="tw"><table className="tbl"><thead><tr><th>When</th><th>What</th><th style={{ textAlign: 'right' }}>Lookups</th></tr></thead><tbody>
           {p.history.map((u, i) => <tr key={i}><td className="sm mut">{when(u.at)}</td><td className="sm">{u.what}</td><td style={{ textAlign: 'right' }} className="b"><span style={{ color: u.n > 0 ? 'var(--ok)' : 'var(--ink)' }}>{u.n > 0 ? '+' : '−'}{Math.abs(u.n)}</span></td></tr>)}
-          {!p.history.length && <tr><td colSpan={3} className="sm mut">No credits used yet. Lookups and email finds show here.</td></tr>}
+          {!p.history.length && <tr><td colSpan={3} className="sm mut">No lookups used yet. You’re only charged when a verified email (1) or phone (10) is found.</td></tr>}
         </tbody></table></div>
       </div>
     </>

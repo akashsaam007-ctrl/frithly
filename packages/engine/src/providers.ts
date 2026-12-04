@@ -141,3 +141,33 @@ export function providerOrder(env = process.env.FINDER_PROVIDERS): Provider[] {
   const names = (env ?? 'icypeas,leadmagic,prospeo').split(',').map((s) => s.trim().toLowerCase()).filter((n) => ALL[n]);
   return names.map((n) => ALL[n]).filter((p) => p.enabled() && !providerPaused(p.name));
 }
+
+/* ---------- Phones (on request only) ---------- */
+
+export type PhoneResult = { phone: string; source: string } | { phone: null; source: string } | null;
+
+/**
+ * A person's direct or mobile number from LeadMagic's Mobile Finder, by work email and/or LinkedIn URL.
+ * LeadMagic only charges when it finds one. Null means we couldn't ask (no key, refused, out of credits): try later.
+ */
+export async function findPhone(q: { workEmail?: string | null; linkedin?: string | null }): Promise<PhoneResult> {
+  if (!process.env.LEADMAGIC_API_KEY || (!q.workEmail && !q.linkedin)) return null;
+  const base = process.env.LEADMAGIC_API_URL ?? 'https://api.leadmagic.io/v1';
+  try {
+    const r = await fetch(`${base}/people/mobile-finder`, {
+      method: 'POST',
+      headers: { 'X-API-Key': process.env.LEADMAGIC_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...(q.linkedin ? { profile_url: q.linkedin } : {}), ...(q.workEmail ? { work_email: q.workEmail } : {}) }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) return null;
+    const d = (await r.json()) as { mobile_number?: string | number | null };
+    const raw = d.mobile_number == null ? '' : String(d.mobile_number);
+    const digits = raw.replace(/[^\d+]/g, '');
+    // A real number has at least 8 digits; anything shorter is noise.
+    if (digits.replace(/\D/g, '').length < 8) return { phone: null, source: 'leadmagic' };
+    return { phone: digits.startsWith('+') ? digits : `+${digits}`, source: 'leadmagic' };
+  } catch {
+    return null;
+  }
+}

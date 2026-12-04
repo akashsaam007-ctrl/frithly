@@ -1,6 +1,6 @@
 import { PgBoss } from 'pg-boss';
 import { dueCompanies, scanCompany } from './jobs/scan';
-import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from './jobs/release';
+import { enrichOpportunity, findContactEmail, findContactPhone, lookupCompany, releaseAll } from './jobs/release';
 import { syncCrmAll } from './jobs/crm';
 import { calendarPush, integrationsAll } from './jobs/integrations';
 import { autoApprove, enrollApproved, runDue } from './jobs/send';
@@ -29,6 +29,7 @@ const Q = {
   sendTick: 'send-tick',
   pollTick: 'poll-tick',
   findEmail: 'find-email',
+  findPhone: 'find-phone',
   lookup: 'lookup-company',
   discoverTick: 'discover-tick',
   discover: 'discover-workspace',
@@ -59,8 +60,9 @@ const sendingOff = process.env.SENDING_DISABLED === '1';
 if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
 await boss.work(Q.sendTick, one(async () => { if (sendingOff) return; await autoApprove(); await enrollApproved(); await runDue(); }));
 await boss.work(Q.pollTick, one(() => pollAll()));
-await boss.work<{ contactId: string; makeMain?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean }) => findContactEmail(d.contactId, d.makeMain)));
-await boss.work<{ companyId: string }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => lookupCompany(d.companyId, scanCompany)));
+await boss.work<{ contactId: string; makeMain?: boolean; pay?: boolean }>(Q.findEmail, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string; makeMain?: boolean; pay?: boolean }) => findContactEmail(d.contactId, d.makeMain, d.pay)));
+await boss.work<{ contactId: string }>(Q.findPhone, { batchSize: 1, localConcurrency: 2 }, one((d: { contactId: string }) => findContactPhone(d.contactId)));
+await boss.work<{ companyId: string; pay?: boolean }>(Q.lookup, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string; pay?: boolean }) => lookupCompany(d.companyId, scanCompany, d.pay)));
 
 /* The self-filling list: daily discovery per workspace, then a fit check per new company. */
 await boss.work(Q.discoverTick, one(() => discoverAll((wsId) => boss.send(Q.discover, { wsId }, { singletonKey: wsId, retryLimit: 1 }))));

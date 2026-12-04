@@ -83,7 +83,7 @@ export function InboxView({ replies, signature, bookingLink, calendar }: { repli
                 </div>
                 {slots && calendar?.write && <div className="row wrap g6 sm"><span className="mut">When they pick one, send the invite:</span>{slots.map((s) => <button key={s.iso} className="btn s" onClick={async () => { const res = await run(() => sendInvite(r.id, s.iso)); if (!res.err) setSlots(null); }}>Invite for {s.label}</button>)}</div>}
               </div>
-            ) : <div className="sm mut" style={{ padding: '14px 24px', borderTop: '1px solid var(--line)' }}>{r.cls === 'bounce' ? 'The address bounced. The contact is marked unreachable and a paid lookup credit is returned.' : r.cls === 'optout' ? 'They asked not to be contacted. They’re on the do-not-contact list for every Frithly user.' : 'No reply needed. Follow-ups are paused for five days.'}</div>}
+            ) : <div className="sm mut" style={{ padding: '14px 24px', borderTop: '1px solid var(--line)' }}>{r.cls === 'bounce' ? 'The address bounced. The contact is marked unreachable and a paid lookup is given back.' : r.cls === 'optout' ? 'They asked not to be contacted. They’re on the do-not-contact list for every Frithly user.' : 'No reply needed. Follow-ups are paused for five days.'}</div>}
           </section>
         ) : <div className="empty f1" style={{ margin: 20 }}>Pick a reply to read it.</div>}
         {r && (

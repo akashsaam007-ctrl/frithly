@@ -51,14 +51,19 @@ export const FIRST_MONTH_OFF_USD: Partial<Record<PlanKey, number>> = { starter: 
 /** Recurring add-ons, per month. */
 export const ADDONS = {
   opportunities: { name: '+250 companies a month', usd: 49, max: 4 },
-  phones: { name: 'Phone numbers (100 a month)', usd: 49, max: 5 },
   mailbox: { name: 'Extra mailbox', usd: 8, max: 7 },
   seat: { name: 'Extra team seat', usd: 12, max: 10 },
   linkedinAuto: { name: 'LinkedIn automation', usd: 29, max: 1 },
 } as const;
 
-/** One-off top-up for people who use up their monthly lookup credits. Credits from a pack do not expire with the month. */
-export const CREDIT_PACK = { name: '1,000 lookup credits', credits: 1000, usd: 29 } as const;
+/** The one top-up: 1,000 lookups, one time, never expire (up to 100 phone reveals or 1,000 emails). No phone add-on, no second meter. */
+export const CREDIT_PACK = { name: '1,000 lookups', credits: 1000, usd: 49 } as const;
+
+/**
+ * What a lookup costs. Companies on the daily list (and their main email) cost nothing: they're in the monthly
+ * company allowance. Charged only for a result: no verified email or phone found, nothing taken; a bounce is refunded.
+ */
+export const LOOKUP_COST = { email: 1, phone: 10 } as const;
 
 /** Not-a-fit swaps allowed this month (or for the whole trial). */
 export function nofitSwapCap(plan: PlanKey, addons: Partial<Record<keyof typeof ADDONS, number>> = {}) {

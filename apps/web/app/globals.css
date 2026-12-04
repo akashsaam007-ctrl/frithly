@@ -394,3 +394,4 @@ footer.lp-f{padding:32px 0;border-top:1px solid var(--line);color:var(--mut);fon
 .cl-mt.compact .cl-mtime{white-space:nowrap}
 .cl-mt.compact .cl-mwho>*{display:block;max-width:100%}
 @media (max-width:980px){.cl-split.wk .cl-brief{top:auto;left:0;width:auto;max-height:82vh;border-radius:16px 16px 0 0;transform:translateY(105%)}}
+.lnk{border:0;background:none;padding:0;color:var(--acct);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}

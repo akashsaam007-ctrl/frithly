@@ -6,7 +6,7 @@ import {
   crmLinks, exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
   type WorkspaceIntegrations,
 } from '@/lib/db';
-import { mailHostFromMx, stepKindOf, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { LOOKUP_COST, mailHostFromMx, stepKindOf, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { CrmError, calcomMe, calendlyMe, checkSendingDomain, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
@@ -32,12 +32,14 @@ const checkBase = (ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>>>) =
   companyName: r.c.name, domain: r.c.domain, contactRole: r.ct?.role ?? null, signalLabel: r.s?.label ?? null,
   emailStatus: r.ct?.emailStatus ?? 'none', signature: ws.sending?.signature, postalAddress: ws.sending?.postalAddress, optOutLine: ws.sending?.optOutLine,
 });
-async function spend(ws: WS, n: number, reason: string) {
-  const { left } = await creditsLeft(ws);
-  if (left < n) return false;
-  await db.insert(credits).values({ workspaceId: ws.id, delta: -n, reason });
-  return true;
+/**
+ * Lookups are charged by the worker only when a result comes back (LOOKUP_COST); here we only check there's room.
+ * shortcut: several lookups started at once can each pass this check and overdraw by a few; add a hold if it matters.
+ */
+async function canAfford(ws: WS, n: number) {
+  return (await creditsLeft(ws)).left >= n;
 }
+const NO_LOOKUPS = 'Not enough lookups left. Top up with 1,000 lookups in Billing, or wait for the monthly reset.';
 async function upsertDraft(oppId: string, step: number, subject: string, body: string, approved = false) {
   await db.insert(drafts).values({ opportunityId: oppId, stepIndex: step, subject, body, approvedAt: approved ? new Date() : null })
     .onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject, body, ...(approved ? { approvedAt: new Date() } : {}) } });
@@ -175,18 +177,32 @@ export async function useContact(oppId: string, contactId: string): R {
     if (w?.subject) await upsertDraft(oppId, 0, w.subject, w.body);
     return { msg: `Now writing to ${ct.name}.` };
   }
-  if (!(await spend(ws, 1, `Email for ${ct.name} at ${r.c.name} [contact:${ct.id}]`))) return { err: 'Not enough lookup credits this month.' };
-  await enqueue('find-email', { contactId: ct.id, makeMain: true }, `${ct.id}:main`).catch(() => null);
-  return { msg: `Finding ${ct.name}’s email. 1 credit used. The draft updates in a minute.` };
+  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
+  await enqueue('find-email', { contactId: ct.id, makeMain: true, pay: true }, `${ct.id}:main`).catch(() => null);
+  return { msg: `Finding ${ct.name}’s email. 1 lookup if a verified email is found, nothing if not. The draft updates in a minute.` };
 }
 
 export async function findEmail(contactId: string): R {
   const { ws } = await requireWorkspace();
   const [ct] = await db.select({ ct: contacts, c: companies.name }).from(contacts).innerJoin(companies, eq(companies.id, contacts.companyId)).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
   if (!ct) return {};
-  if (!(await spend(ws, 1, `Email for ${ct.ct.name} at ${ct.c} [contact:${ct.ct.id}]`))) return { err: 'Not enough lookup credits this month.' };
-  await enqueue('find-email', { contactId }, contactId).catch(() => null);
-  return { msg: `Looking up ${ct.ct.name}’s email. 1 credit used.` };
+  if (ct.ct.emailStatus === 'valid') return { msg: `${ct.ct.name}’s email is already verified.` };
+  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
+  await enqueue('find-email', { contactId, pay: true }, contactId).catch(() => null);
+  return { msg: `Looking up ${ct.ct.name}’s email. 1 lookup if a verified email is found, nothing if not.` };
+}
+
+/** On request only: one person's phone. 10 lookups if found; free if not found, or if anyone in the workspace already revealed it. */
+export async function findPhone(contactId: string): R {
+  const { ws } = await requireWorkspace();
+  const [ct] = await db.select().from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
+  if (!ct) return {};
+  if (ct.phone) return { msg: `${ct.name}’s phone is already here.` };
+  if (ct.phoneCheckedAt) return { err: `We already looked: no number found for ${ct.name}. Nothing was charged.` };
+  if (!ct.email && !ct.linkedinUrl) return { err: `Find ${ct.name}’s email or LinkedIn first; the phone search needs one of them.` };
+  if (!(await canAfford(ws, LOOKUP_COST.phone))) return { err: NO_LOOKUPS };
+  await enqueue('find-phone', { contactId }, `${contactId}:phone`).catch(() => null);
+  return { msg: `Looking for ${ct.name}’s phone. 10 lookups if one is found, nothing if not.` };
 }
 
 /* ---------- Inbox ---------- */
@@ -314,20 +330,20 @@ export async function lookupCompany(raw: string): R {
   const { ws } = await requireWorkspace();
   const domain = normDomain(raw);
   if (!domain) return { err: 'That doesn’t look like a company website.' };
-  if (!(await spend(ws, 2, `Lookup: ${domain}`))) return { err: 'Not enough lookup credits this month.' };
+  if (!(await canAfford(ws, LOOKUP_COST.email))) return { err: NO_LOOKUPS };
   await importCompanies(ws.id, domain, 'manual');
   const [c] = await db.select().from(companies).where(and(eq(companies.workspaceId, ws.id), eq(companies.domain, domain)));
   await db.insert(lookups).values({ workspaceId: ws.id, companyId: c.id });
-  await enqueue('lookup-company', { companyId: c.id }, `${c.id}:lookup`).catch(() => null);
-  return { msg: `Looking up ${domain}. 2 credits used. It shows here in a minute or two.` };
+  await enqueue('lookup-company', { companyId: c.id, pay: true }, `${c.id}:lookup`).catch(() => null);
+  return { msg: `Looking up ${domain}. 1 lookup if we find a verified email, nothing if not. It shows here in a minute or two.` };
 }
 export async function bulkLookup(list: string[]): R {
   const { ws } = await requireWorkspace();
   const ds = [...new Set(list.map(normDomain).filter(Boolean) as string[])];
   const { left } = await creditsLeft(ws);
-  if (left < ds.length * 2) return { err: `That needs ${ds.length * 2} credits; you have ${left}.` };
+  if (left < ds.length * LOOKUP_COST.email) return { err: `That can use up to ${ds.length} lookups; you have ${left}.` };
   for (const d of ds) await lookupCompany(d);
-  return { msg: `${ds.length} companies looked up. ${ds.length * 2} credits used.` };
+  return { msg: `Looking up ${ds.length} companies. 1 lookup for each verified email found, nothing for the rest.` };
 }
 export async function addToWatchlist(text: string): R {
   const { ws } = await requireWorkspace();
@@ -541,8 +557,8 @@ export async function billingPortal(): Promise<void> {
 }
 export async function addAddon(key: keyof typeof ADDON_PRICE): R {
   const { ws } = await requireWorkspace();
-  // shortcut: phones and LinkedIn automation aren't built yet, so they can't be bought; remove when they ship.
-  if (key === 'phones' || key === 'linkedinAuto') return { err: 'This add-on isn’t available yet.' };
+  // shortcut: LinkedIn automation isn't built yet, so it can't be bought; remove when it ships.
+  if (key === 'linkedinAuto') return { err: 'This add-on isn’t available yet.' };
   const price = ADDON_PRICE[key]?.();
   if (!ws.stripeSubscriptionId) return { err: 'Choose a plan first.' };
   if (!price) return { err: 'This add-on isn’t set up in Stripe yet.' };

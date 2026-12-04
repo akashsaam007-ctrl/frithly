@@ -11,19 +11,19 @@ export function EnrichView({ credits, resets, rows }: { credits: number; resets:
   const checkCost = () => {
     const list = [...new Set(bulk.split(/\s+/).map((s) => s.trim()).filter((s) => /\./.test(s)))];
     if (!list.length) return;
-    setModal(<Modal title={`Look up ${list.length} companies?`} foot={<><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn p" disabled={credits < list.length * 2} onClick={() => { setModal(null); run(() => bulkLookup(list)); setBulk(''); }}>Look up {list.length}</button></>}>
-      <p style={{ margin: 0 }}>This uses <strong>{list.length * 2} credits</strong>. You’ll have <strong>{fmt(credits - list.length * 2)}</strong> left.</p>
+    setModal(<Modal title={`Look up ${list.length} companies?`} foot={<><button className="btn" onClick={() => setModal(null)}>Cancel</button><button className="btn p" disabled={credits < list.length} onClick={() => { setModal(null); run(() => bulkLookup(list)); setBulk(''); }}>Look up {list.length}</button></>}>
+      <p style={{ margin: 0 }}>Up to <strong>{list.length} lookups</strong>: 1 for each verified email we find, nothing for the rest. You have <strong>{fmt(credits)}</strong>.</p>
       <p className="xs mut" style={{ margin: 0 }}>{list.slice(0, 8).join(', ')}{list.length > 8 ? '…' : ''}</p>
     </Modal>);
   };
   return (
     <>
-      <TopBar title="Find & enrich" sub={`Look up companies you found yourself · ${fmt(credits)} credits left · resets ${resets}`} />
+      <TopBar title="Find & enrich" sub={`Look up companies you found yourself · ${fmt(credits)} lookups left · resets ${resets}`} />
       <div className="content" style={{ maxWidth: 980 }}>
         <div className="card pad col g12">
           <h2 style={{ fontSize: 17 }}>Look up a company</h2>
-          <p className="sm mut" style={{ margin: 0 }}>We check its signals, find the right person and a verified email, and write a first draft. Costs 2 credits: 1 for the company, 1 for the email. Bounced emails refund their credit.</p>
-          <form className="row wrap g8" onSubmit={(e) => { e.preventDefault(); run(() => lookupCompany(d)); setD(''); }}><label className="sr" htmlFor="ld">Company website</label><input id="ld" className="inp f1" placeholder="company.com" value={d} onChange={(e) => setD(e.target.value)} required style={{ minWidth: 220 }} /><button className="btn p">Look up · 2 credits</button></form>
+          <p className="sm mut" style={{ margin: 0 }}>We check its signals, find the right person and a verified email, and write a first draft. 1 lookup if we find a verified email, nothing if we don’t. A bounce gives the lookup back.</p>
+          <form className="row wrap g8" onSubmit={(e) => { e.preventDefault(); run(() => lookupCompany(d)); setD(''); }}><label className="sr" htmlFor="ld">Company website</label><input id="ld" className="inp f1" placeholder="company.com" value={d} onChange={(e) => setD(e.target.value)} required style={{ minWidth: 220 }} /><button className="btn p">Look up · 1 lookup</button></form>
         </div>
         <div className="card pad col g12">
           <h2 style={{ fontSize: 17 }}>Look up a list</h2>
