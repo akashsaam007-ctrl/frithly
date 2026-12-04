@@ -301,3 +301,20 @@ Reply as JSON: ["Company name", ...]`,
   });
   return (json<string[]>(text(m)) ?? []).filter((x) => typeof x === 'string' && x.trim().length > 1).slice(0, n);
 }
+
+/**
+ * Who a business sells to, from its own words (website text, an ICP doc, a sales deck, a typed sentence).
+ * Returns raw picks; core's cleanPicks keeps only the options onboarding offers.
+ */
+export async function inferIcp(source: string, options: { industries: string[]; sizes: string[]; regions: string[] }) {
+  const m = await claude().messages.create({
+    model: FAST,
+    max_tokens: 400,
+    messages: [{ role: 'user', content: `This text is a business's own material. Work out who it SELLS TO (its customers), not what the business itself is.
+Reply with JSON only, no prose: {"sells": one plain line of what it sells and to whom, "industries": [from ${JSON.stringify(options.industries)}], "sizes": [from ${JSON.stringify(options.sizes)}] (customer company headcount), "countries": [from ${JSON.stringify(options.regions)}], "titles": comma-separated job titles of the people who buy, "roles": comma-separated roles that, when a customer hires for them, show they need this}.
+Leave a field empty if the text doesn't say. Text:
+${source.slice(0, 12000)}` }],
+  });
+  const t = text(m);
+  try { return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)) as Record<string, unknown>; } catch { return {}; }
+}

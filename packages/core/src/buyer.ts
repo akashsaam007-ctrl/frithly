@@ -56,3 +56,19 @@ export function parseBuyer(text: string): BuyerPicks {
     roles: roles.replace(/\s+(?:and|or)\s+/gi, ', '),
   };
 }
+
+export interface IcpSuggestion extends BuyerPicks { titles: string; sells: string }
+
+/** Keep only answers onboarding can show: known options, short plain strings. Anything else is dropped. */
+export function cleanPicks(raw: Record<string, unknown>): IcpSuggestion {
+  const list = (v: unknown, allowed: string[]) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => allowed.includes(x as string)))] : []);
+  const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
+  return {
+    industries: list(raw.industries, BUYER_INDUSTRIES),
+    sizes: list(raw.sizes, BUYER_SIZES),
+    countries: list(raw.countries, BUYER_REGIONS),
+    titles: str(raw.titles, 200),
+    roles: str(raw.roles, 200),
+    sells: str(raw.sells, 200),
+  };
+}

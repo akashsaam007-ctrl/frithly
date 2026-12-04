@@ -1,7 +1,8 @@
 'use server';
 import { companies, db, eq, members, sequences, users, workspaces } from '@/lib/db';
 import { PLANS, SEQ_PRESETS, SUBTYPES, type Subtype } from '@frithly/core';
-import { readBrand, scanSite, summarizeSite } from '@frithly/engine';
+import { BUYER_INDUSTRIES, BUYER_REGIONS, BUYER_SIZES, cleanPicks, parseBuyer, type IcpSuggestion } from '@frithly/core';
+import { inferIcp, readBrand, scanSite, summarizeSite } from '@frithly/engine';
 import { requireUser } from '@/lib/auth';
 import { importCompanies, normDomain } from '@/lib/companies';
 import { enqueue } from '@/lib/queue';
@@ -15,6 +16,63 @@ export async function readSite(raw: string): Promise<{ name?: string; sells?: st
   if (!s?.ok) return {};
   const sells = process.env.ANTHROPIC_API_KEY ? await summarizeSite(d, s.text).catch(() => '') : '';
   return { name: s.name, sells };
+}
+
+type Suggested = { err?: string } & Partial<IcpSuggestion> & { site?: string; name?: string };
+
+/** Who they sell to, from any of their own words. The AI reads it when there's a key; the plain reader fills any gap. */
+async function suggest(source: string, plainFallback: boolean): Promise<IcpSuggestion> {
+  const plain = plainFallback ? parseBuyer(source) : { industries: [], sizes: [], countries: [], roles: '' };
+  const ai = process.env.ANTHROPIC_API_KEY
+    ? cleanPicks(await inferIcp(source, { industries: BUYER_INDUSTRIES, sizes: BUYER_SIZES, regions: BUYER_REGIONS }).catch(() => ({})))
+    : cleanPicks({});
+  return {
+    industries: ai.industries.length ? ai.industries : plain.industries,
+    sizes: ai.sizes.length ? ai.sizes : plain.sizes,
+    countries: ai.countries.length ? ai.countries : plain.countries,
+    roles: ai.roles || plain.roles,
+    titles: ai.titles,
+    sells: ai.sells,
+  };
+}
+
+/** Welcome option 1: read their website. Site text describes the seller, so without AI we don't guess the buyer from it. */
+export async function icpFromSite(raw: string): Promise<Suggested> {
+  await requireUser();
+  const d = normDomain(raw);
+  if (!d) return { err: 'Enter your website, like acme.com.' };
+  const s = await scanSite(d).catch(() => null);
+  if (!s?.ok) return { err: 'We couldn’t read that website. Check the address, or describe your buyers in words instead.', site: d };
+  return { ...(await suggest(s.text, false)), site: d, name: s.name };
+}
+
+/** Welcome option 2: their buyer in plain words. */
+export async function icpFromText(raw: string): Promise<Suggested> {
+  await requireUser();
+  const t = raw.trim().slice(0, 2000);
+  if (t.length < 8) return { err: 'Tell us a little more, like “US logistics firms, 20 to 100 staff, hiring ops leads”.' };
+  return suggest(t, true);
+}
+
+const MAX_PDF = 10 * 1024 * 1024;
+
+/** Welcome option 3: an ICP document, persona sheet or sales deck as a PDF. */
+export async function icpFromPdf(fd: FormData): Promise<Suggested> {
+  await requireUser();
+  const f = fd.get('file');
+  if (!(f instanceof File) || !f.size) return { err: 'Choose a PDF first.' };
+  if (f.size > MAX_PDF) return { err: 'That PDF is over 10 MB. Try a shorter version.' };
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  // Check the file itself, not just its name: every PDF starts with %PDF.
+  if (String.fromCharCode(...bytes.slice(0, 4)) !== '%PDF') return { err: 'That file isn’t a PDF.' };
+  try {
+    const { extractText, getDocumentProxy } = await import('unpdf');
+    const { text } = await extractText(await getDocumentProxy(bytes), { mergePages: true });
+    if (!text.trim()) return { err: 'We couldn’t find any text in this PDF. It may be scanned pages; try describing your buyers in words.' };
+    return suggest(text, true);
+  } catch {
+    return { err: 'We couldn’t read this PDF. Try another file, or describe your buyers in words.' };
+  }
 }
 
 /** The customer's postal address and logo from their own site, offered for them to confirm. */

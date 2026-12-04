@@ -199,3 +199,11 @@ describe('parseBuyer', () => {
     expect(parseBuyer('Series A, raised 10 to 20 million').sizes).toEqual([]); // a range not about staff
   });
 });
+
+import { cleanPicks } from './buyer';
+describe('cleanPicks', () => {
+  it('keeps only offered options and short strings', () => {
+    const r = cleanPicks({ industries: ['Logistics', 'Space mining', 'Logistics'], sizes: ['11-50', 'huge'], countries: 'India', titles: '  Head of Ops,\n COO ', roles: 7, sells: 'x'.repeat(500) });
+    expect(r).toEqual({ industries: ['Logistics'], sizes: ['11-50'], countries: [], titles: 'Head of Ops, COO', roles: '', sells: 'x'.repeat(200) });
+  });
+});

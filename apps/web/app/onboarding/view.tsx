@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { LogoMark, Ico } from '@/components/icons';
-import { finishOnboarding, readBrandForSignup, readSite, type OnboardInput } from './actions';
+import { finishOnboarding, icpFromPdf, icpFromSite, icpFromText, readBrandForSignup, readSite, type OnboardInput } from './actions';
 
 const IND = ['SaaS', 'Fintech', 'Developer tools', 'Security', 'Logistics', 'Healthtech', 'Retail', 'Manufacturing', 'Agencies', 'Data'];
 const SIZE = ['1-10', '11-50', '51-200', '201-1000', '1000+'];
@@ -16,9 +16,15 @@ const MOMENTS: [string, string, string][] = [
   ['EXPANSION', 'Funding and new regions', 'Fresh rounds and new country sites.'],
 ];
 
+type Sug = Awaited<ReturnType<typeof icpFromText>>;
+
 export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInput; microsoft: boolean; buyer?: string }) {
   const router = useRouter();
-  const [st, setSt] = useState(0);
+  const [st, setSt] = useState(-1); // -1: welcome, pick how to describe the buyer
+  const [way, setWay] = useState<'site' | 'text' | 'pdf' | null>(buyer ? 'text' : null);
+  const [words, setWords] = useState(buyer ?? '');
+  const [pdf, setPdf] = useState<File | null>(null);
+  const [from, setFrom] = useState(buyer ? 'what you typed' : '');
   const [f, setF] = useState<OnboardInput>({ ...initial, tz: initial.tz || Intl.DateTimeFormat().resolvedOptions().timeZone });
   const [err, setErr] = useState('');
   const [reading, setReading] = useState(false);
@@ -35,6 +41,21 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
   const [pct, setPct] = useState(10);
   const set = <K extends keyof OnboardInput>(k: K, v: OnboardInput[K]) => setF((x) => ({ ...x, [k]: v }));
   const tog = (k: 'industries' | 'sizes' | 'countries' | 'watch', v: string) => set(k, f[k].includes(v) ? f[k].filter((x) => x !== v) : [...f[k], v]);
+  /** Apply a suggestion: fill only what it found, keep anything already set, then go to the business step. */
+  const use = async (label: string, run: () => Promise<Sug>) => {
+    setErr(''); setReading(true);
+    const r = await run().catch((): Sug => ({ err: 'Something went wrong. Try again, or pick another way.' }));
+    setReading(false);
+    if (r.err && !r.site) { setErr(r.err); return; }
+    setF((x) => ({
+      ...x,
+      industries: r.industries?.length ? r.industries : x.industries, sizes: r.sizes?.length ? r.sizes : x.sizes, countries: r.countries?.length ? r.countries : x.countries,
+      titles: r.titles || x.titles, roles: r.roles || x.roles, sells: x.sells || r.sells || '', site: r.site || x.site, company: x.company || r.name || '',
+    }));
+    if (r.site) readBrand(r.site);
+    const filled = !!(r.industries?.length || r.sizes?.length || r.countries?.length || r.titles || r.roles);
+    setFrom(filled ? label : ''); setSt(0);
+  };
   const dots = <div className="row g6">{[0, 1, 2, 3].map((i) => <span key={i} style={{ height: 5, flex: 1, borderRadius: 3, background: i <= st ? 'var(--acc)' : '#EEEBF5' }} />)}</div>;
   const finish = async (thenMailbox: boolean) => {
     setErr('');
@@ -49,8 +70,32 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
   return (
     <div className="ob"><div className="obc fin">
       <div className="logo" style={{ padding: 0 }}><LogoMark />Frithly</div>
-      {st < 4 && dots}
+      {st >= 0 && st < 4 && dots}
       {err && <div className="err">{err}</div>}
+      {st === -1 && <>
+        <h1 style={{ fontSize: 28 }}>Welcome. Who should we find for you?</h1>
+        <p className="mut" style={{ margin: 0 }}>Pick the quickest way to tell us who you sell to. You’ll check everything on the next screens.</p>
+        <div className="col g8">
+          {([['site', 'Use my website', 'We read your site and work out who your customers are.'], ['text', 'Describe them in plain words', 'Like “US logistics firms, 20 to 100 staff, hiring ops leads”.'], ['pdf', 'Upload a PDF', 'An ICP document, persona sheet or sales deck, up to 10 MB.']] as const).map(([k, t, d]) => (
+            <button key={k} className={`opt ${way === k ? 'on' : ''}`} aria-pressed={way === k} onClick={() => { setWay(k); setErr(''); }} style={{ textAlign: 'left', fontWeight: 400, display: 'block' }}>
+              <span className="b">{t}</span><br /><span className="xs mut">{d}</span>
+            </button>
+          ))}
+        </div>
+        {way === 'site' && <form className="col g12" onSubmit={(e) => { e.preventDefault(); use('your website', () => icpFromSite(f.site)); }}>
+          <label className="lb">Your website<input className="inp" value={f.site} onChange={(e) => set('site', e.target.value)} required placeholder="yourcompany.com" autoFocus /></label>
+          <button className="btn p" disabled={reading} style={{ alignSelf: 'flex-start' }}>{reading ? 'Reading your site…' : 'Read my site'}</button>
+        </form>}
+        {way === 'text' && <form className="col g12" onSubmit={(e) => { e.preventDefault(); use('what you typed', () => icpFromText(words)); }}>
+          <label className="lb">Who you sell to<textarea className="inp" rows={3} value={words} onChange={(e) => setWords(e.target.value)} required placeholder="US logistics firms, 20 to 100 staff, hiring ops leads" autoFocus /></label>
+          <button className="btn p" disabled={reading} style={{ alignSelf: 'flex-start' }}>{reading ? 'Reading…' : 'Use this'}</button>
+        </form>}
+        {way === 'pdf' && <form className="col g12" onSubmit={(e) => { e.preventDefault(); if (!pdf) return; const fd = new FormData(); fd.set('file', pdf); use('your PDF', () => icpFromPdf(fd)); }}>
+          <label className="lb">Your PDF<input className="inp" type="file" accept="application/pdf,.pdf" required onChange={(e) => setPdf(e.target.files?.[0] ?? null)} /></label>
+          <button className="btn p" disabled={reading || !pdf} style={{ alignSelf: 'flex-start' }}>{reading ? 'Reading the PDF…' : 'Read the PDF'}</button>
+        </form>}
+        <button className="btn gh" style={{ alignSelf: 'flex-start' }} onClick={() => { setFrom(''); setSt(0); }}>Skip, I’ll pick them myself</button>
+      </>}
       {st === 0 && <>
         <h1 style={{ fontSize: 28 }}>Let’s find your first companies</h1>
         <p className="mut" style={{ margin: 0 }}>Tell us where you work. We’ll read your site to understand what you sell.</p>
@@ -65,7 +110,7 @@ export function Onboarding({ initial, microsoft, buyer }: { initial: OnboardInpu
       {st === 1 && <>
         <h1 style={{ fontSize: 28 }}>Who do you sell to?</h1>
         <p className="mut" style={{ margin: 0 }}>Pick everything that fits. You can change this later in Settings.</p>
-        {buyer && <p className="xs mut" style={{ margin: 0 }}>Filled in from what you typed: “{buyer}”. Check the picks below.</p>}
+        {from && <p className="xs mut" style={{ margin: 0 }}>Filled in from {from}{from === 'what you typed' && words ? `: “${words}”` : ''}. Check the picks below.</p>}
         <div className="col g8"><span className="xs b mut">Industries</span><div className="row wrap g8">{IND.map((x) => <button key={x} className={`opt ${f.industries.includes(x) ? 'on' : ''}`} onClick={() => tog('industries', x)}>{x}</button>)}</div></div>
         <div className="col g8"><span className="xs b mut">Company size</span><div className="row wrap g8">{SIZE.map((x) => <button key={x} className={`opt ${f.sizes.includes(x) ? 'on' : ''}`} onClick={() => tog('sizes', x)}>{x} people</button>)}</div></div>
         <div className="col g8"><span className="xs b mut">Where</span><div className="row wrap g8">{GEO.map((x) => <button key={x} className={`opt ${f.countries.includes(x) ? 'on' : ''}`} onClick={() => tog('countries', x)}>{x}</button>)}</div></div>
