@@ -44,7 +44,7 @@ function Landing() {
           ['1. Tell us who you sell to', 'Your offer, one proof point, and the roles and companies you want.'],
           ['2. We spot the moment', 'Hiring, funding, new tools and website changes, checked every day.'],
           ['3. We find the person', 'The right contact and an email address we check with their mail server.'],
-          ['4. You approve, we send', 'Each email passes an 11-point check. Follow-ups stop the moment they reply.'],
+          ['4. You approve, we send', 'Each email passes every check before it sends. Follow-ups stop the moment they reply.'],
         ].map(([t, d]) => (
           <div className="card" key={t}><h3>{t}</h3><p className="mut" style={{ marginTop: 6 }}>{d}</p></div>
         ))}

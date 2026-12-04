@@ -35,7 +35,7 @@ export function Drawer({ a, onDone }: { a: Account; onDone?: () => void }) {
   const autosave = (s: string, b: string) => { clearTimeout(saveT.current); saveT.current = setTimeout(() => { if (a.draft) saveDraft(a.id, 0, s, b); }, 800); };
   const [fs, setFs] = useState(a.pending?.subject ?? ''); const [fb, setFb] = useState(a.pending?.body ?? '');
   useEffect(() => { setFs(a.pending?.subject ?? ''); setFb(a.pending?.body ?? ''); }, [a.id, a.pending?.body, a.pending?.subject]);
-  const fck = useMemo(() => checkEmail({ ...a.base, emailStatus: a.base.emailStatus as never, subject: fs || 'same thread reply', body: fb }), [a.base, fs, fb]);
+  const fck = useMemo(() => checkEmail({ ...a.base, emailStatus: a.base.emailStatus as never, subject: fs || 'same thread reply', body: fb, stepKind: a.pending?.kind }), [a.base, fs, fb, a.pending?.kind]);
   const isNew = ['new', 'saved'].includes(a.status);
   const li = a.seq.some((s) => s.channel !== 'email');
   const ok = d.ck.filter((x) => x.pass).length;

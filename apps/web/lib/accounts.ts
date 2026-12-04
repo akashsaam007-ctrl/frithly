@@ -2,7 +2,7 @@ import 'server-only';
 import {
   and, companies, contacts, db, deals, desc, drafts, enrollments, eq, gte, inArray, messages, opportunities, sequences, signals, type SQL,
 } from '@/lib/db';
-import { SUBTYPES, decay, footer, inEuUk, type Subtype } from '@frithly/core';
+import { SUBTYPES, decay, footer, inEuUk, stepKindOf, type SeqStep, type StepKind, type Subtype } from '@frithly/core';
 import type { WS } from '@/lib/auth';
 
 export type Timing = 'Act today' | 'This week' | 'Soon';
@@ -19,7 +19,7 @@ export interface Account {
   main: { label: string; category: string; evidence: string } | null;
   filter: string; timing: Timing;
   draft: { subject: string; body: string; approved: boolean } | null;
-  pending: { step: number; subject: string; body: string } | null;
+  pending: { step: number; kind: StepKind; subject: string; body: string } | null;
   enrollment: { status: string; step: number; reason: string | null } | null;
   deal: { stage: string } | null;
   activity: { t: string; w: string }[];
@@ -88,7 +88,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       main: top ? { label: o.combo ?? top.label, category: top.category, evidence: top.evidence } : null,
       filter: CAT_FILTER[top?.category ?? ''] ?? 'other', timing,
       draft: d0 ? { subject: d0.subject, body: d0.body, approved: !!d0.approvedAt } : null,
-      pending: pend ? { step: pend.stepIndex, subject: pend.subject, body: pend.body } : null,
+      pending: pend ? { step: pend.stepIndex, kind: stepKindOf((seq?.steps ?? []) as SeqStep[], pend.stepIndex), subject: pend.subject, body: pend.body } : null,
       enrollment: e ? { status: e.status, step: e.stepIndex, reason: e.stoppedReason } : null,
       deal: dls.find((x) => x.companyId === c.id) ? { stage: dls.find((x) => x.companyId === c.id)!.stage } : null,
       activity,

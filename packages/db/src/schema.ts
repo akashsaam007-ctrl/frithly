@@ -319,7 +319,7 @@ export const sequences = pgTable('sequences', {
   id: id(),
   workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
-  steps: jsonb('steps').$type<{ channel: string; day: number; brief: string; sameThread?: boolean }[]>().notNull(),
+  steps: jsonb('steps').$type<{ channel: string; day: number; brief: string; sameThread?: boolean; kind?: 'first' | 'nudge' | 'angle' | 'close' }[]>().notNull(),
   isDefault: boolean('is_default').notNull().default(false),
   createdAt: created(),
 });

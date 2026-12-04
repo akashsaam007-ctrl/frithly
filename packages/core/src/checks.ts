@@ -1,4 +1,4 @@
-/** The 11-point pre-send check. Same rules as the demo; an email can only be approved when all pass. */
+/** The pre-send check. Same rules as the demo; an email can only be approved when all pass. */
 export interface CheckInput {
   subject: string;
   body: string;
@@ -14,6 +14,8 @@ export interface CheckInput {
   optOutLine?: string | null;
   /** Word cap for non-exec contacts (industry default). */
   maxWords?: number;
+  /** Follow-ups are judged as follow-ups: the thread already carries the signal, and a close-out needs no question. */
+  stepKind?: 'first' | 'nudge' | 'angle' | 'close';
 }
 
 export interface CheckResult {
@@ -23,8 +25,15 @@ export interface CheckResult {
   tip: string;
 }
 
-const BUZZ = /synergy|leverage|streamline|unlock|game[- ]changer|seamless|revolutioni[sz]e|cutting[- ]edge|world[- ]class/i;
+const BUZZ = /synergy|leverage|streamline|unlock|game[- ]changer|seamless|revolutioni[sz]e|cutting[- ]edge|world[- ]class|\belevate|supercharge|transform your/i;
+/** Asking a stranger for a meeting before they've answered anything. */
+const CALL_PUSH = /\b(\d{1,2}|fifteen|twenty|thirty)[- ]?min(ute)?s?\b[^.?]{0,20}\b(call|chat|demo|meeting)|discovery call|book (a|some) (call|demo|time|meeting)|grab (a|some) time|hop on a (quick )?call|my calendar|calendly\.com/i;
+/** Fake warmth and the over-polished shapes generated copy falls into. */
+const SLOP = /so impressed (by|with)|(loved|love) (seeing|reading|watching)|big fan of|congrat(s|ulations) on|really admire|most (teams|people|companies|leaders) think[^.?]{0,80}[.?] (in reality|but|the truth is|actually)|it'?s not (just )?(about )?[^.,;]{1,40}[,;] it'?s/i;
+const BULLETS = /^\s*([-*•]|\d+[.)])\s+/m;
 const AITELLS = /hope (this|you)[^.]*(finds|well)|i came across your|don'?t hesitate|kindly|moreover|furthermore|additionally|i hope you'?re/i;
+/** Chasing and guilt: the follow-ups that get ignored or reported. */
+const CHASE = /did you (see|get|read) my (last|previous|earlier) (email|note|message)|just (bumping|checking in|following up)|bump(ing)? this( up)? to the top|circling back|guess you('re| are) (too )?busy|any (update|thoughts) on this\?/i;
 const PITCH = /platform|ai[- ]powered|\bai\b|solution|leading provider|we help companies/i;
 
 export const isExec = (role?: string | null) =>
@@ -48,7 +57,9 @@ export function coreBody(body: string, signature?: string | null) {
 
 export function checkEmail(i: CheckInput): CheckResult[] {
   const b = coreBody(i.body, i.signature);
-  const cap = isExec(i.contactRole) ? 60 : i.maxWords ?? 75;
+  const kind0 = i.stepKind ?? 'first';
+  // Follow-ups are shorter than the first email; execs get less either way.
+  const cap = kind0 === 'close' ? 45 : kind0 === 'nudge' ? 60 : kind0 === 'angle' ? (isExec(i.contactRole) ? 60 : 70) : isExec(i.contactRole) ? 60 : i.maxWords ?? 80;
   const words = wordCount(b);
   const firstLine = (b.split(/\n+/)[0] ?? '').toLowerCase();
   const sigWords = (i.signalLabel ?? '').toLowerCase().split(/\W+/).filter((w) => w.length > 4);
@@ -58,29 +69,31 @@ export function checkEmail(i: CheckInput): CheckResult[] {
     /\d/.test(firstLine) ||
     sigWords.some((w) => firstLine.includes(w));
   const q = (b.match(/\?/g) ?? []).length;
+  const kind = kind0;
+  const followUp = kind !== 'first';
   const subject = i.subject.trim();
   const sw = subject.split(/\s+/).filter(Boolean);
 
   return [
-    { id: 'specific', pass: specific, label: 'Opens with something specific to them', tip: 'Start with their signal or something on their site, not with you.' },
-    { id: 'cause', pass: /usually|most |often|tends to|typically/i.test(b), label: 'Says what that usually causes', tip: 'Add one line on what this moment usually leads to.' },
+    { id: 'specific', pass: specific || followUp, label: 'Opens with something specific to them', tip: 'Start with their signal or something on their site, not with you.' },
+    { id: 'cause', pass: followUp || /usually|most |often|tends to|typically/i.test(b), label: 'Says what that usually causes', tip: 'Add one line on what this moment usually leads to.' },
     { id: 'length', pass: words <= cap, label: `Under ${cap} words (${words} now)`, tip: isExec(i.contactRole) ? 'Owners and execs: keep it under 60.' : 'Cut a sentence.' },
     { id: 'pitch', pass: !PITCH.test(b), label: 'No pitch words', tip: 'Drop "platform", "AI", "solution". Talk about their problem.' },
     { id: 'placeholders', pass: !/\[[^\]]*\]|\{\{/.test(b + subject), label: 'No placeholders left', tip: 'Replace every [bracket] with a real detail, or cut the line.' },
-    { id: 'question', pass: q === 1, label: 'One easy question', tip: q === 0 ? 'End with one yes/no question.' : 'Keep just one question.' },
+    { id: 'question', pass: kind === 'close' ? q <= 1 : q === 1, label: kind === 'close' ? 'At most one question' : 'One easy question', tip: q === 0 ? 'End with one yes/no question.' : 'Keep just one question.' },
     {
       id: 'subject',
-      pass: sw.length >= 2 && sw.length <= 5 && subject === subject.toLowerCase() && !/^(re|fwd):/i.test(subject) && !/!/.test(subject),
-      label: 'Subject: 2 to 5 lowercase words',
+      pass: sw.length >= 2 && sw.length <= 6 && subject === subject.toLowerCase() && !/^(re|fwd):/i.test(subject) && !/!/.test(subject),
+      label: 'Subject: 2 to 6 lowercase words',
       tip: 'Name their thing, in lowercase. No "Re:".',
     },
     {
       id: 'human',
-      pass: !/[—–]/.test(b) && !AITELLS.test(b) && !/!/.test(b) && !/\p{Extended_Pictographic}/u.test(b),
+      pass: !/[—–]/.test(b) && !AITELLS.test(b) && !/!/.test(b) && !/\p{Extended_Pictographic}/u.test(b) && !CHASE.test(b) && !SLOP.test(b) && !BULLETS.test(b),
       label: 'Sounds like a person',
-      tip: 'No em dashes, "hope this finds you", exclamation marks or emojis.',
+      tip: 'No dashes, flattery, “hope this finds you”, “just bumping this”, “most teams think… in reality”, bullet lists, exclamation marks or emojis. Read it out loud.',
     },
-    { id: 'buzz', pass: !BUZZ.test(b) && !/https?:\/\/|www\./i.test(b), label: 'No buzzwords or links', tip: 'No links in the first email; use plain verbs.' },
+    { id: 'buzz', pass: !BUZZ.test(b) && !CALL_PUSH.test(b) && !/https?:\/\/|www\./i.test(b), label: 'No buzzwords, links or call requests', tip: 'Plain verbs, no links, and no “15-minute call” until they reply.' },
     {
       id: 'verified',
       pass: i.emailStatus === 'valid' && i.emailConfidence !== 'low',

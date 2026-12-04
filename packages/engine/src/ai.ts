@@ -60,20 +60,29 @@ export interface DraftContext {
   stack?: { label: string; evidence: string }[];
   hypothesis?: string | null;
   angle?: string | null;
-  step: { index: number; brief: string; sameThread?: boolean };
+  step: { index: number; brief: string; sameThread?: boolean; kind?: 'first' | 'nudge' | 'angle' | 'close' };
   previous?: { subject: string; body: string }[];
 }
 
+/** What each follow-up has to do differently from the first email. */
+const FOLLOW_UP: Record<'nudge' | 'angle' | 'close', string> = {
+  nudge: `This is follow-up 1, a reply in the same thread 3 days later. Assume they saw it in a busy stretch, not that they ignored it. Start by bringing it back up in a few words tied to their situation (like "bringing this back up in case dispatch prep buried it"). Then restate the one bottleneck in sharper words, or ask who owns it (like "is that on your plate this quarter, or someone else on your team?"). 35 to 60 words. Never "did you see my last email", "just bumping this" or "circling back".`,
+  angle: `This is follow-up 2, a NEW email with its own subject, a week after the last. Come at it from a different angle: one real trade-off, or one grounded observation about how similar teams handle a specific constraint (like "a few ops leads we talk to say the hardest part is getting speed without forcing a long rollout"). No case study, no hype, and don't repeat the first email in other words. End with one low-stakes question like "worth comparing notes on how you handle that?". Under 70 words.`,
+  close: `This is the last email, a reply in the same thread. Close the loop without pressure: say you'll assume it's not a priority right now and close it out on your end, and they can reply here anytime if things shift. Brief and calm. No question needed, no guilt, no "too busy", no pitch. Under 45 words.`,
+};
+
 const RULES = `Rules for every email:
 - Open with the signal or a specific fact about them, never with yourself.
-- One line on what that moment usually causes (use the word "usually" or "often").
-- One line of proof from the sender's proof point. Never invent numbers or clients.
-- End with exactly one easy yes/no question. Only one question mark in the whole email.
-- Under 75 words (under 60 if the contact is a founder, owner or C-level).
+- First email only: one line on what that moment usually causes (use the word "usually" or "often"), and one line of proof from the sender's proof point if it fits. Never invent numbers or clients.
+- End with exactly one easy question (follow-up instructions above may change this). Only one question mark in the whole email.
+- First email: 50 to 80 words (under 60 if the contact is a founder, owner or C-level). One idea per email: one trigger, one friction point or one angle.
+- The question must be answerable in ten seconds with a yes, a no, or a name.
+- Sound like an operator typing from a laptop. Never: flattery ("so impressed by", "loved seeing your growth", "congrats on"), dramatic contrast ("most teams think X. In reality, Y", "it's not X, it's Y"), bullet or numbered lists, asking for a call or meeting ("15-minute call", "discovery call", "grab some time"), or chasing ("just bumping this", "did you see my last email", "circling back").
+- Read it out loud. If a sentence sounds stiff or salesy said to a peer, cut it.
 - Problem first, no surveillance: never mention DNS, certificates, subdomains, code repositories, or that you were watching them. Public news and job posts may be referenced; infrastructure signals only shape the problem you name.
-- Subject: 2 to 5 words, all lowercase, no "re:", no exclamation marks.
+- Subject: 2 to 6 words, all lowercase, like an internal note about their workflow. No "re:", no exclamation marks.
 - Plain words. No em dashes, no exclamation marks, no emojis, no links, no [placeholders].
-- Never use: platform, AI, solution, leverage, streamline, unlock, seamless, synergy, "hope this finds you", "I came across", kindly, moreover, furthermore, additionally.
+- Never use: platform, AI, solution, leverage, streamline, unlock, seamless, synergy, elevate, revolutionize, game-changer, "hope this finds you", "I came across", kindly, moreover, furthermore, additionally.
 - Start with "Hi {first name}," on its own line. Do not add a signature or sign-off; it is added later.`;
 
 /** Write one email. Retries up to twice, telling the model which checks failed. */
@@ -90,6 +99,7 @@ ${ctx.hypothesis ? `Likely problem: ${ctx.hypothesis}` : ''}
 ${ctx.angle ? `Angle: ${ctx.angle}` : ''}
 ${ctx.company.siteSummary ? `From their website: ${ctx.company.siteSummary.slice(0, 1200)}` : ''}
 This step's job: ${ctx.step.brief}${ctx.step.sameThread ? ' (sent as a reply in the same thread, so the subject is ignored; keep it short)' : ''}
+${ctx.step.kind && ctx.step.kind !== 'first' ? FOLLOW_UP[ctx.step.kind] : ''}
 ${prev}
 ${RULES.replace('{first name}', first)}
 Reply as JSON: {"subject":"","body":""}`;
@@ -104,7 +114,7 @@ Reply as JSON: {"subject":"","body":""}`;
     });
     const out = json<{ subject: string; body: string }>(text(m));
     if (!out) continue;
-    const checks = checkEmail({ ...checkBase, subject: out.subject, body: out.body });
+    const checks = checkEmail({ ...checkBase, subject: ctx.step.sameThread ? 'same thread reply' : out.subject, body: out.body, stepKind: ctx.step.kind });
     last = { subject: out.subject.trim(), body: out.body.trim(), checks };
     // Address and verified-email checks can't be fixed by rewriting.
     const fixable = checks.filter((c) => !c.pass && c.id !== 'verified' && c.id !== 'compliance');

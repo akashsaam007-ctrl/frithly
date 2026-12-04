@@ -6,7 +6,7 @@ import {
   crmLinks, exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
   type WorkspaceIntegrations,
 } from '@/lib/db';
-import { mailHostFromMx, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
+import { mailHostFromMx, stepKindOf, type MailHost, CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
 import { CrmError, calendlyMe, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
@@ -153,7 +153,8 @@ export async function approveFollowup(id: string, step: number, subject: string,
   const { ws } = await requireWorkspace();
   const r = await oppCtx(ws, id);
   if (!r) return {};
-  const failed = checkEmail({ ...checkBase(ws, r), subject: subject || 'same thread reply', body }).filter((c) => !c.pass);
+  const [en] = await db.select({ steps: sequences.steps }).from(enrollments).innerJoin(sequences, eq(sequences.id, enrollments.sequenceId)).where(eq(enrollments.opportunityId, id)).limit(1);
+  const failed = checkEmail({ ...checkBase(ws, r), subject: subject || 'same thread reply', body, stepKind: stepKindOf((en?.steps ?? []) as SeqStep[], step) }).filter((c) => !c.pass);
   if (failed.length) return { err: `Fix first: ${failed[0].label.toLowerCase()}.` };
   await upsertDraft(id, step, subject, body, true);
   await db.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.opportunityId, id), eq(tasks.type, 'review'), isNull(tasks.doneAt)));
@@ -332,9 +333,18 @@ export async function addToWatchlist(text: string): R {
 /* ---------- Outreach ---------- */
 export async function saveSequence(steps: SeqStep[]): R {
   const { ws } = await requireWorkspace();
-  const clean = steps.slice(0, 9).map((s, i) => ({ channel: s.channel, day: i === 0 ? 0 : Math.max(1, Math.min(60, Math.round(s.day))), brief: s.brief || 'Follow-up', sameThread: s.channel === 'email' && i > 0 }))
+  const sorted = steps.slice(0, 9).map((s, i) => ({ channel: s.channel, day: i === 0 ? 0 : Math.max(1, Math.min(60, Math.round(s.day))), brief: s.brief || 'Follow-up' }))
     .sort((a, b) => a.day - b.day);
-  if (clean[0]?.channel !== 'email') return { err: 'The first step has to be an email.' };
+  if (sorted[0]?.channel !== 'email') return { err: 'The first step has to be an email.' };
+  // Each email's job comes from its place: 2nd nudges in the thread, 3rd opens a new thread on a new angle, the last closes the loop.
+  const emails = sorted.filter((s) => s.channel === 'email').length;
+  let n = 0;
+  const clean: SeqStep[] = sorted.map((s) => {
+    if (s.channel !== 'email') return s;
+    const i = n++;
+    const kind = i === 0 ? 'first' : i === emails - 1 && emails >= 3 ? 'close' : i === 2 ? 'angle' : 'nudge';
+    return { ...s, kind, ...(kind === 'nudge' || kind === 'close' ? { sameThread: true } : {}) };
+  });
   const [seq] = await db.select().from(sequences).where(and(eq(sequences.workspaceId, ws.id), eq(sequences.isDefault, true)));
   if (seq) await db.update(sequences).set({ steps: clean }).where(eq(sequences.id, seq.id));
   else await db.insert(sequences).values({ workspaceId: ws.id, name: 'Default', steps: clean, isDefault: true });

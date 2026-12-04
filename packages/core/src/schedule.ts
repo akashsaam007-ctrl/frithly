@@ -44,3 +44,45 @@ export function nextInWindow(from: Date, w: Window): Date {
 export const sendGapMs = () => (4 + Math.random() * 5) * 60_000;
 
 export const addDays = (d: Date, n: number) => new Date(d.getTime() + n * 86_400_000);
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+/**
+ * The date an out-of-office reply says they're back, or null. Reads "back on 12 January", "returning Monday",
+ * "out until Jan 12th", "until 2027-01-05". "Until" means away through that day, so back the day after.
+ * shortcut: English only and day-month names; numeric dates like 12/01 are skipped (day/month order is ambiguous).
+ */
+export function oooReturnDate(text: string, now = new Date()): Date | null {
+  const t = text.toLowerCase().replace(/\s+/g, ' ');
+  const m = t.match(/\b(back|return(?:ing)?|in the office|in office|available)\b(?: to (?:the )?office)?(?: (?:on|from|by))?\s+(.{3,40})|\b(until|till|through|thru)\s+(.{3,40})/);
+  if (!m) return null;
+  const until = !!m[3];
+  const s = (m[2] ?? m[4]).replace(/,/g, ' ');
+  let d: Date | null = null;
+  const iso = s.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/);
+  const dm = s.match(/\b(\d{1,2})(?:st|nd|rd|th)? (?:of )?([a-z]{3})[a-z]*\.?(?: (20\d\d))?/);
+  const md = s.match(/\b([a-z]{3})[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?\b(?: (20\d\d))?/);
+  const wd = s.match(/\b(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/);
+  const at = (y: number, mo: number, day: number) => new Date(Date.UTC(y, mo, day, 9));
+  if (iso) d = at(+iso[1], +iso[2] - 1, +iso[3]);
+  else if (dm && MONTHS.includes(dm[2])) d = at(dm[3] ? +dm[3] : now.getUTCFullYear(), MONTHS.indexOf(dm[2]), +dm[1]);
+  else if (md && MONTHS.includes(md[1])) d = at(md[3] ? +md[3] : now.getUTCFullYear(), MONTHS.indexOf(md[1]), +md[2]);
+  else if (wd) {
+    d = at(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    do d = new Date(d.getTime() + 864e5); while (d.getUTCDay() !== WEEKDAYS.indexOf(wd[1]));
+  }
+  if (!d || isNaN(d.getTime())) return null;
+  // "Back on 3 January" written in December means next year.
+  if (d.getTime() < now.getTime() - 864e5) d = new Date(Date.UTC(d.getUTCFullYear() + 1, d.getUTCMonth(), d.getUTCDate(), 9));
+  if (until) d = new Date(d.getTime() + 864e5);
+  // Anything more than 90 days out is more likely a misread than a holiday.
+  return d.getTime() - now.getTime() > 90 * 864e5 ? null : d;
+}
+
+/** n working days (Mon–Fri) after d. */
+export function addWorkdays(d: Date, n: number) {
+  let r = new Date(d);
+  while (n > 0) { r = new Date(r.getTime() + 864e5); if (r.getUTCDay() !== 0 && r.getUTCDay() !== 6) n--; }
+  return r;
+}

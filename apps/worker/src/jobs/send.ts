@@ -1,7 +1,7 @@
 import {
   and, asc, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { PLANS, SEQ_PRESETS, coldEmailBlocked, type PlanKey, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type PlanKey, type SeqStep, addDays, allPass, checkEmail, dailyCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
@@ -173,12 +173,12 @@ async function runStep(e: typeof enrollments.$inferSelect) {
       senderName: owner?.name ?? ws.name, senderCompany: ws.name, offer: ws.profile?.offer ?? '', proofPoint: ws.profile?.proofPoint ?? '',
       company: { name: co.name, domain: co.domain, industry: co.industry }, contact: { name: ct.name, role: ct.role },
       signal: { type: sig?.type ?? 'import', label: sig?.label ?? '', detail: sig?.detail },
-      step: { index: e.stepIndex, brief: step.brief, sameThread: step.sameThread },
+      step: { index: e.stepIndex, brief: step.brief, sameThread: step.sameThread, kind: stepKindOf(seq.steps as SeqStep[], e.stepIndex) },
       previous: prev.map((p) => ({ subject: p.subject, body: p.body })),
     }, checkBase);
     await bumpUsage(ws.id, 'aiDrafts');
     // Follow-ups in the same thread may use a short subject; judge everything else.
-    const checks = checkEmail({ ...checkBase, subject: step.sameThread ? 'same thread reply' : w.subject, body: w.body });
+    const checks = checkEmail({ ...checkBase, subject: step.sameThread ? 'same thread reply' : w.subject, body: w.body, stepKind: stepKindOf(seq.steps as SeqStep[], e.stepIndex) });
     if (!allPass(checks) || (ws.prefs?.approval ?? 'every') === 'every') {
       await db.insert(drafts).values({ opportunityId: opp.id, stepIndex: e.stepIndex, subject: w.subject, body: w.body }).onConflictDoUpdate({ target: [drafts.opportunityId, drafts.stepIndex], set: { subject: w.subject, body: w.body } });
       const failed = checks.filter((c) => !c.pass).map((c) => c.label);

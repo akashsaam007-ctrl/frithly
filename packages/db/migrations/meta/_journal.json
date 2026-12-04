@@ -78,6 +78,13 @@
       "when": 1796368373284,
       "tag": "0010_google_mailbox",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796369431787,
+      "tag": "0011_four_email_sequence",
+      "breakpoints": true
     }
   ]
 }

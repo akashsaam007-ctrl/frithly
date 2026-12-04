@@ -226,3 +226,46 @@ describe('mail provider from MX', async () => {
     expect(mailHostFromMx([])).toBeNull();
   });
 });
+
+describe('sequence and follow-up rules', async () => {
+  const { SEQ_PRESETS, stepKindOf, oooReturnDate, addWorkdays, checkEmail } = await import('./index');
+  const base = { companyName: 'Acme', domain: 'acme.test', emailStatus: 'valid' as const, emailConfidence: 'high' as const, signature: 'S', postalAddress: 'A', optOutLine: 'O' };
+
+  it('four emails on Day 1, 4, 11, 21; the third starts a new thread', () => {
+    const emails = SEQ_PRESETS.email.steps;
+    expect(emails.map((s) => s.day + 1)).toEqual([1, 4, 11, 21]);
+    expect(emails.map((s) => !!s.sameThread)).toEqual([false, true, false, true]);
+    expect(SEQ_PRESETS.mix.steps.filter((s) => s.channel === 'email')).toHaveLength(4);
+    expect(Math.min(...SEQ_PRESETS.mix.steps.filter((s) => s.channel === 'linkedin_message').map((s) => s.day))).toBeGreaterThanOrEqual(27);
+  });
+
+  it('older saved sequences still get the right kind', () => {
+    const old = [{ channel: 'email' as const, day: 0, brief: 'x' }, { channel: 'email' as const, day: 3, brief: 'one new fact', sameThread: true }, { channel: 'email' as const, day: 18, brief: 'Polite close', sameThread: true }];
+    expect([0, 1, 2].map((i) => stepKindOf(old, i))).toEqual(['first', 'nudge', 'close']);
+  });
+
+  it('a clean close-out passes; chasing does not', () => {
+    const close = checkEmail({ ...base, subject: 'same thread reply', stepKind: 'close', body: 'Hi Dana,\nSince I have not heard back, I will assume dispatch is settled for now and close this out. If things shift before peak season, reply here anytime.' });
+    expect(close.filter((c) => !c.pass).map((c) => c.id)).toEqual([]);
+    const chase = checkEmail({ ...base, subject: 'same thread reply', stepKind: 'nudge', body: 'Hi Dana,\nJust bumping this to the top of your inbox. Did you see my last email about dispatch?' });
+    expect(chase.find((c) => c.id === 'human')?.pass).toBe(false);
+    const slop = (body: string) => checkEmail({ ...base, subject: 'ops hiring', body: `Hi Dana,\n${body}` }).filter((c) => !c.pass).map((c) => c.id);
+    expect(slop('I was so impressed by your recent post about Acme hiring. Teams usually hit handoff trouble then. Worth a look?')).toContain('human');
+    expect(slop('Most teams think hiring fixes Acme handoffs. In reality, it usually adds more. Is that on your radar?')).toContain('human');
+    expect(slop('Acme is hiring ops leads. That usually means messy handoffs.\n- faster\n- cheaper\nWorth a look?')).toContain('human');
+    expect(slop('Acme is hiring ops leads, which usually means messy handoffs. Open to a 15-minute call this week?')).toContain('buzz');
+    // The user's own Day 1 example passes every check that the copy controls.
+    expect(slop('Saw the listing for a logistics coordinator at Acme in Bengaluru. Teams scaling shipment volume usually hit messy handoffs right before that hire ramps up. Are you sorting that out in-house now, or still looking at options?')).toEqual([]);
+  });
+
+  it('reads the return date from out-of-office replies', () => {
+    const now = new Date('2026-12-04T10:00:00Z'); // a Friday
+    const day = (s: string) => oooReturnDate(s, now)?.toISOString().slice(0, 10);
+    expect(day('I am out of the office and will be back on 14 December.')).toBe('2026-12-14');
+    expect(day('Returning Monday, limited access to email.')).toBe('2026-12-07');
+    expect(day('Out until Jan 5th 2027.')).toBe('2027-01-06');
+    expect(day('Away until 2 January')).toBe('2027-01-03');
+    expect(day('Thanks for your email, I am travelling.')).toBeUndefined();
+    expect(addWorkdays(new Date('2026-12-11T09:00:00Z'), 2).toISOString().slice(0, 10)).toBe('2026-12-15'); // Fri + 2 working days = Tue
+  });
+});

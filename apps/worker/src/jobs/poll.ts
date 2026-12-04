@@ -1,5 +1,5 @@
 import { and, contacts, count, credits, db, enrollments, eq, gte, inArray, like, mailboxes, messages, opportunities, tasks } from '@frithly/db';
-import { ERASE_REQUEST, GLOBAL_SUPPRESS, SOURCE_REQUEST, STOP_AND_DNC, addDays, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
+import { ERASE_REQUEST, GLOBAL_SUPPRESS, SOURCE_REQUEST, STOP_AND_DNC, addDays, addWorkdays, oooReturnDate, quickClassify, sourceText, type ReplyClass } from '@frithly/core';
 import { classifyReply, fetchInbox, stripQuoted, type InMail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
 import { erasePerson, log, suppress } from '../lib';
@@ -82,8 +82,12 @@ export async function handleIncoming(mb: typeof mailboxes.$inferSelect, mails: I
       continue;
     }
     if (cls === 'out_of_office') {
-      // Keep the sequence but give them room.
-      if (e.status === 'active' && e.nextRunAt) await db.update(enrollments).set({ nextRunAt: addDays(e.nextRunAt, 5) }).where(eq(enrollments.id, e.id));
+      // Pause the clock: resume 2 working days after the date they say they're back, or in 5 days if they don't say.
+      const back = oooReturnDate(fresh);
+      if (e.status === 'active' && e.nextRunAt) {
+        const resume = back ? addWorkdays(back, 2) : addDays(e.nextRunAt, 5);
+        if (resume > e.nextRunAt) await db.update(enrollments).set({ nextRunAt: resume }).where(eq(enrollments.id, e.id));
+      }
       continue;
     }
     // Any real reply stops the sequence.
