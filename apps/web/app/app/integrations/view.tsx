@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CRMS, type CrmProvider } from '@frithly/core/crm';
 import { TopBar, useShell } from '@/components/shell';
-import { connectCrm, disconnectCrm } from '../actions';
+import { connectCalendly, connectCrm, disconnectCrm, removeIntegration, saveBookingLink, saveHook } from '../actions';
 
 type CrmState = { provider: CrmProvider; account: string; connectedAt: string; lastSyncAt: string | null; lastError: string | null; paused: boolean } | null;
 
@@ -74,11 +74,83 @@ function CrmSection({ crm, ready }: { crm: CrmState; ready: Record<string, boole
   );
 }
 
-const INTS: [string, string][] = [
-  ['Google Calendar', 'Book meetings from replies with your real availability.'], ['Slack', 'Get interested replies in a channel.'], ['Zapier', 'Send Frithly events to other apps.'],
-];
+export type ToolsState = {
+  slack: { lastError: string | null } | null;
+  zapier: { lastError: string | null } | null;
+  calendly: { account: string; lastError: string | null } | null;
+  google: { account: string; lastError: string | null } | null;
+  bookingLink: string | null;
+  googleReady: boolean;
+};
 
-export function IntegrationsView({ microsoft, crm, ready, flash, error }: { microsoft: boolean; crm: CrmState; ready: Record<string, boolean>; flash?: string; error?: string }) {
+/** One card: status line, what it does, then either a paste form / sign-in link or Disconnect. */
+function ToolCard({ name, letter, on, account, error, what, how, field, onSave, signIn, svc, children }: {
+  name: string; letter: string; on: boolean; account?: string; error?: string | null; what: string; how?: string;
+  field?: { label: string; placeholder: string }; onSave?: (v: string) => Promise<{ err?: string }>; signIn?: string | null; svc: 'slack' | 'zapier' | 'calendly' | 'google'; children?: React.ReactNode;
+}) {
+  const { run } = useShell();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState('');
+  return (
+    <div className="card pad col g12">
+      <div className="row"><Av t={letter} /><div className="col"><strong>{name}</strong>
+        <span className="xs" style={on && !error ? { color: 'var(--ok)', fontWeight: 600 } : { color: 'var(--mut)' }}>{on ? (error ? 'Needs attention' : `● Connected${account ? ` · ${account}` : ''}`) : signIn === null ? 'Not set up on this server' : 'Not connected'}</span></div></div>
+      <p className="sm mut" style={{ margin: 0, flex: 1 }}>{what}</p>
+      {on && error && <div className="err">{error}</div>}
+      {open && field && onSave && (
+        <form className="col g8" onSubmit={async (e) => { e.preventDefault(); const r = await run(() => onSave(v)); if (!r.err) { setOpen(false); setV(''); } }}>
+          {how && <p className="xs mut" style={{ margin: 0 }}>{how}</p>}
+          <label className="lb">{field.label}<input className="inp" value={v} onChange={(e) => setV(e.target.value)} required autoComplete="off" spellCheck={false} placeholder={field.placeholder} /></label>
+          <div className="row g8"><button className="btn s p">Check and connect</button><button type="button" className="btn s" onClick={() => setOpen(false)}>Cancel</button></div>
+        </form>
+      )}
+      <div className="row g8">
+        {(!on || error) && !open && (signIn !== undefined
+          ? (signIn ? <a className="btn s p" href={signIn}>{on ? 'Sign in again' : 'Sign in with Google'}</a> : null)
+          : <button className="btn s p" onClick={() => setOpen(true)}>{on ? 'Paste a new one' : 'Connect'}</button>)}
+        {on && <button className="btn s" onClick={() => run(() => removeIntegration(svc))}>Disconnect</button>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function BookingLink({ initial }: { initial: string | null }) {
+  const { run } = useShell();
+  const [v, setV] = useState(initial ?? '');
+  return (
+    <form className="col g6" onSubmit={(e) => { e.preventDefault(); run(() => saveBookingLink(v)); }}>
+      <label className="lb">Booking link for replies<input className="inp" value={v} onChange={(e) => setV(e.target.value)} placeholder="https://calendly.com/you/30min" spellCheck={false} /></label>
+      <div className="row g8"><button className="btn s">Save link</button><span className="xs mut">Adds an “Add booking link” button to replies in the inbox.</span></div>
+    </form>
+  );
+}
+
+function Tools({ t }: { t: ToolsState }) {
+  return (
+    <>
+      <ToolCard svc="slack" name="Slack" letter="S" on={!!t.slack} error={t.slack?.lastError}
+        what="A message in your channel when someone replies with interest, books a meeting or you win the deal."
+        how="In Slack: open api.slack.com/apps → Create New App → From scratch. Turn on Incoming Webhooks, click Add New Webhook, pick the channel, then copy the link."
+        field={{ label: 'Webhook link', placeholder: 'https://hooks.slack.com/services/…' }} onSave={(v) => saveHook('slack', v)} />
+      <ToolCard svc="zapier" name="Zapier" letter="Z" on={!!t.zapier} error={t.zapier?.lastError}
+        what="Sends every reply, meeting, win and loss to a Zap, so you can pass them to any app."
+        how="In Zapier: create a Zap, pick Webhooks by Zapier → Catch Hook as the trigger, then copy the webhook link. We send a test event so Zapier can see the fields."
+        field={{ label: 'Webhook link', placeholder: 'https://hooks.zapier.com/hooks/catch/…' }} onSave={(v) => saveHook('zapier', v)} />
+      <ToolCard svc="calendly" name="Calendly" letter="C" on={!!t.calendly} account={t.calendly?.account} error={t.calendly?.lastError}
+        what="When a contact books through your Calendly, the company moves to Meeting and its follow-ups stop."
+        how="In Calendly: Integrations & apps → API and webhooks → Generate new token, then copy it."
+        field={{ label: 'Personal access token', placeholder: 'Paste it here' }} onSave={connectCalendly}>
+        <BookingLink initial={t.bookingLink} />
+      </ToolCard>
+      <ToolCard svc="google" name="Google Calendar" letter="G" on={!!t.google} account={t.google?.account} error={t.google?.lastError}
+        what="When a contact (or a colleague of theirs) is on an invite in your calendar, the company moves to Meeting and its follow-ups stop. Read-only."
+        signIn={t.googleReady ? '/api/calendar/google/start' : null} />
+    </>
+  );
+}
+
+export function IntegrationsView({ microsoft, crm, ready, tools, flash, error }: { microsoft: boolean; crm: CrmState; ready: Record<string, boolean>; tools: ToolsState; flash?: string; error?: string }) {
   const { toast } = useShell();
   const router = useRouter();
   useEffect(() => { if (flash || error) { toast(flash ?? error!); router.replace('/app/integrations'); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,13 +164,7 @@ export function IntegrationsView({ microsoft, crm, ready, flash, error }: { micr
           <p className="sm mut" style={{ margin: 0, flex: 1 }}>Send from and read replies in an Outlook mailbox.</p>
           <div className="row g8"><a className="btn s p" href="/app/outreach?mailbox=1">Connect a mailbox</a></div>
         </div>
-        {INTS.map(([n, d]) => (
-          <div key={n} className="card pad col g12">
-            <div className="row"><Av t={n[0]} /><div className="col"><strong>{n}</strong><span className="xs mut">Coming soon</span></div></div>
-            <p className="sm mut" style={{ margin: 0, flex: 1 }}>{d}</p>
-            <div className="row g8"><button className="btn s" disabled>Coming soon</button></div>
-          </div>
-        ))}
+        <Tools t={tools} />
         <div className="card pad col g12">
           <div className="row"><Av t="CSV" s={13} /><div className="col"><strong>CSV export</strong><span className="xs" style={{ color: 'var(--ok)', fontWeight: 600 }}>● Always available</span></div></div>
           <p className="sm mut" style={{ margin: 0, flex: 1 }}>Download companies and people as a spreadsheet.</p>

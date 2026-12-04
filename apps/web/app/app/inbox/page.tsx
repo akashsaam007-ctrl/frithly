@@ -25,5 +25,5 @@ export default async function Inbox() {
       thread: thread.filter((t) => t.enrollmentId === m.enrollmentId && t.at <= new Date(m.at.getTime() + 365 * 86_400_000)).map((t) => ({ id: t.id, out: t.direction === 'out', at: t.at.toISOString(), subject: t.subject, body: t.body, from: t.fromAddr })),
     };
   });
-  return <InboxView replies={replies} signature={ws.sending?.signature ?? ''} />;
+  return <InboxView replies={replies} signature={ws.sending?.signature ?? ''} bookingLink={ws.integrations?.bookingLink ?? null} />;
 }

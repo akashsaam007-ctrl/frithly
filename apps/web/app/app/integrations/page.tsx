@@ -10,5 +10,15 @@ export default async function Integrations({ searchParams }: { searchParams: Pro
   const crm = c ? { provider: c.provider as CrmProvider, account: c.account, connectedAt: c.connectedAt, lastSyncAt: c.lastSyncAt ?? null, lastError: c.lastError ?? null, paused: !!c.paused } : null;
   // Sign-in CRMs work only once their app keys are on the server.
   const ready = Object.fromEntries(Object.entries(CRMS).map(([k, i]) => [k, i.kind === 'token' || !!process.env[i.env!]]));
-  return <IntegrationsView microsoft={!!process.env.MS_CLIENT_ID} crm={crm} ready={ready} flash={sp.flash?.slice(0, 200)} error={sp.e?.slice(0, 200)} />;
+  const i = ws.integrations ?? {};
+  // Secrets stay on the server; the page only learns what's connected.
+  const tools = {
+    slack: i.slack ? { lastError: i.slack.lastError ?? null } : null,
+    zapier: i.zapier ? { lastError: i.zapier.lastError ?? null } : null,
+    calendly: i.calendly ? { account: i.calendly.account, lastError: i.calendly.lastError ?? null } : null,
+    google: i.google ? { account: i.google.account, lastError: i.google.lastError ?? null } : null,
+    bookingLink: i.bookingLink ?? null,
+    googleReady: !!process.env.GOOGLE_CLIENT_ID,
+  };
+  return <IntegrationsView tools={tools} microsoft={!!process.env.MS_CLIENT_ID} crm={crm} ready={ready} flash={sp.flash?.slice(0, 200)} error={sp.e?.slice(0, 200)} />;
 }

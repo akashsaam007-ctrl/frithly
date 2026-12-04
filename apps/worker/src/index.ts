@@ -2,6 +2,7 @@ import { PgBoss } from 'pg-boss';
 import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, lookupCompany, releaseAll } from './jobs/release';
 import { syncCrmAll } from './jobs/crm';
+import { integrationsAll } from './jobs/integrations';
 import { autoApprove, enrollApproved, runDue } from './jobs/send';
 import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
@@ -33,6 +34,7 @@ const Q = {
   fit: 'fit-check',
   learn: 'learn-tick',
   crm: 'crm-tick',
+  integrations: 'integrations-tick',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -63,6 +65,7 @@ await boss.work<{ wsId: string }>(Q.discover, { batchSize: 1, localConcurrency: 
 await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => checkFit(d.companyId, (companyId) => boss.send(Q.scanCompany, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
 
 await boss.work(Q.crm, one(() => syncCrmAll()));
+await boss.work(Q.integrations, one(() => integrationsAll()));
 await boss.work(Q.learn, one(async () => { await learnAll(); await pruneUnengaged(); }));
 await boss.schedule(Q.learn, '10 1 * * *'); // learn first, so tonight's discovery uses it
 await boss.schedule(Q.discoverTick, '40 1 * * *');
@@ -71,6 +74,7 @@ await boss.schedule(Q.releaseTick, '5 * * * *');
 await boss.schedule(Q.sendTick, '* * * * *');
 await boss.schedule(Q.pollTick, '*/5 * * * *');
 await boss.schedule(Q.crm, '*/5 * * * *');
+await boss.schedule(Q.integrations, '*/5 * * * *');
 
 /** Web app can ask for an immediate scan or enrichment via these queues too. */
 log('worker', 'started', { queues: Object.values(Q) });

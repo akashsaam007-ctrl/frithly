@@ -82,6 +82,8 @@ export const workspaces = pgTable('workspaces', {
   onboardedAt: timestamp('onboarded_at', { withTimezone: true }),
   prefs: jsonb('prefs').$type<Prefs>().notNull().default({}),
   website: text('website'),
+  /** Slack, Zapier, Calendly and Google Calendar. Secrets are encrypted. */
+  integrations: jsonb('integrations').$type<WorkspaceIntegrations>(),
   /** Connected CRM (one per workspace). The token is encrypted; sync is one-way, Frithly → CRM. */
   crm: jsonb('crm').$type<WorkspaceCrm>(),
   /** The customer's own logo and country, read from their website at signup. Shown in their workspace, never in emails. */
@@ -90,6 +92,18 @@ export const workspaces = pgTable('workspaces', {
 });
 
 /** provider: a CrmProvider from @frithly/core. */
+export interface Hook { enc: string; addedAt: string; lastError?: string | null }
+export interface WorkspaceIntegrations {
+  slack?: Hook;
+  zapier?: Hook;
+  /** enc: personal access token; user: the Calendly user URI. */
+  calendly?: Hook & { user: string; account: string };
+  /** enc: refresh token. */
+  google?: Hook & { account: string; checkedAt?: string };
+  /** Pasted into replies with one click (Calendly or any booking page). */
+  bookingLink?: string;
+}
+
 export interface WorkspaceCrm { provider: string; tokenEnc: string; account: string; connectedAt: string; lastSyncAt?: string; lastError?: string | null; paused?: boolean }
 
 export interface WorkspaceBrand { logo?: string; logoUrl?: string; country?: string }
@@ -231,6 +245,13 @@ export const jobPostings = pgTable('job_postings', {
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp('closed_at', { withTimezone: true }),
 }, (t) => [uniqueIndex('job_company_ext').on(t.companyId, t.extId)]);
+
+/** What the integrations job already did, so nothing posts twice. key: "opp:<id>:<status>" or "cal:<event id>". */
+export const eventLog = pgTable('event_log', {
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  key: text('key').notNull(),
+  at: created(),
+}, (t) => [primaryKey({ columns: [t.workspaceId, t.key] })]);
 
 /** Which CRM record a Frithly record became, so a sync never creates it twice. state: the deal stage last pushed. */
 export const crmLinks = pgTable('crm_links', {

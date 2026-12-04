@@ -26,7 +26,7 @@ const sugg = (r: Reply) => ({
 } as Record<string, string>)[r.cls] ?? '';
 const strip = (t: string) => t.split(/\nOn .+wrote:|\n-{2,}\s*Original Message/)[0].trim();
 
-export function InboxView({ replies, signature }: { replies: Reply[]; signature: string }) {
+export function InboxView({ replies, signature, bookingLink }: { replies: Reply[]; signature: string; bookingLink: string | null }) {
   const { run } = useShell();
   const [g, setG] = useState('all');
   const [sel, setSel] = useState<string | null>(null);
@@ -73,6 +73,7 @@ export function InboxView({ replies, signature }: { replies: Reply[]; signature:
                 {signature && <span className="xs mut" style={{ whiteSpace: 'pre-line' }}>{signature}</span>}
                 <div className="row wrap g8">
                   <button className="btn p" disabled={!text.trim()} onClick={() => run(() => sendReply(r.id, text))}>Send reply</button>
+                  {bookingLink && !text.includes(bookingLink) && <button className="btn" onClick={() => setText(`${text.trimEnd()}\n\nHere’s my calendar if it’s easier to pick a time: ${bookingLink}`.trimStart())}>Add booking link</button>}
                   <button className="btn" onClick={() => run(() => bookMeeting(r.oppId))}>Book a meeting</button>
                   <button className="btn" onClick={() => run(() => snoozeReply(r.oppId, r.first))}>Snooze to a task</button>
                   <button className="btn" onClick={() => run(() => toDeal(r.oppId))}>Move to deals</button>

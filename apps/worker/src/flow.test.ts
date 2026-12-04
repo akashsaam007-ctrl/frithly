@@ -4,7 +4,7 @@
  */
 import { SMTPServer } from 'smtp-server';
 import { simpleParser } from 'mailparser';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const DB = process.env.TEST_DATABASE_URL;
 if (DB && !/test/.test(DB)) throw new Error('TEST_DATABASE_URL must point at a database with "test" in its name; these tests wipe it.');
@@ -247,5 +247,52 @@ d('outreach flow', () => {
     await db.update(opportunities).set({ status: 'won' }).where(eq(opportunities.id, t.op.id));
     await syncWorkspace(await ws(), { ...fake, deal: async () => { throw new CrmError('nope', 401); } });
     expect((await ws()).crm).toMatchObject({ paused: true, lastError: expect.stringMatching(/refused the access token/) });
+  });
+
+  it('a calendar meeting with a contact (or their colleague) moves the company to Meeting once', async () => {
+    const { db, opportunities, enrollments, deals, tasks, eq } = await import('@frithly/db');
+    const { calendars } = await import('./jobs/integrations');
+    const t = await thread('cal', 'mia@q.test');
+    const meeting = { id: 'ev1', start: '2026-12-10T09:00:00Z', title: 'Intro call', emails: ['someone@gmail.com', 'boss@q.test'] }; // a colleague, same domain
+    await calendars(t.ws, 'calendly', async () => [meeting]);
+    await calendars(t.ws, 'calendly', async () => [meeting]); // seen before: nothing new
+    expect((await db.select().from(opportunities).where(eq(opportunities.id, t.op.id)))[0].status).toBe('meeting');
+    expect((await db.select().from(enrollments).where(eq(enrollments.id, t.en.id)))[0]).toMatchObject({ status: 'stopped', stoppedReason: 'meeting booked' });
+    expect((await db.select().from(deals).where(eq(deals.opportunityId, t.op.id)))[0].stage).toBe('Meeting');
+    expect((await db.select().from(tasks).where(eq(tasks.opportunityId, t.op.id)))).toHaveLength(1);
+    // A meeting with only personal addresses matches nobody.
+    const u = await thread('cal2', 'max@q.test');
+    await calendars(u.ws, 'google', async () => [{ id: 'ev2', start: '', title: 'x', emails: ['max@gmail.com'] }]);
+    expect((await db.select().from(opportunities).where(eq(opportunities.id, u.op.id)))[0].status).toBe('sequencing');
+  });
+
+  it('Slack gets good news once; Zapier gets every event once; a dead link is flagged', async () => {
+    const { db, opportunities, messages, workspaces, eq } = await import('@frithly/db');
+    const { encrypt } = await import('@frithly/core');
+    const { sendEvents } = await import('./jobs/integrations');
+    const t = await thread('hooks', 'ann@q.test');
+    const [out] = await db.select().from(messages).where(eq(messages.toAddr, 'ann@q.test'));
+    await db.insert(messages).values({ ...out, id: undefined as never, direction: 'in', messageId: '<h-r@q>', fromAddr: 'ann@q.test', toAddr: out.fromAddr, body: 'Sounds good <3, send times\n\nOn Mon, X wrote:\n> hello', classification: 'interested', at: new Date() });
+    await db.update(opportunities).set({ status: 'replied' }).where(eq(opportunities.id, t.op.id));
+    const integ = { slack: { enc: encrypt('https://hooks.slack.com/services/T/B/x'), addedAt: '' }, zapier: { enc: encrypt('https://hooks.zapier.com/hooks/catch/1/abc/'), addedAt: '' } };
+    await db.update(workspaces).set({ integrations: integ }).where(eq(workspaces.id, t.ws.id));
+    const posts: { host: string; body: any }[] = [];
+    let status = 200;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => { posts.push({ host: new URL(url).host, body: JSON.parse(String(init.body)) }); return new Response('ok', { status }); });
+    const ws = async () => (await db.select().from(workspaces).where(eq(workspaces.id, t.ws.id)))[0];
+    await sendEvents(await ws(), integ);
+    await sendEvents(await ws(), integ);
+    expect(posts.map((p) => p.host)).toEqual(['hooks.slack.com', 'hooks.zapier.com']);
+    expect(posts[0].body.text).toContain('“Sounds good &lt;3, send times”');
+    expect(posts[1].body).toMatchObject({ event: 'reply', company: { domain: 'q.test' }, person: { email: 'ann@q.test' }, reply: { type: 'interested' } });
+    posts.length = 0;
+    await db.update(opportunities).set({ status: 'lost' }).where(eq(opportunities.id, t.op.id));
+    await sendEvents(await ws(), integ);
+    expect(posts.map((p) => p.host)).toEqual(['hooks.zapier.com']); // losses aren't posted to Slack
+    status = 404;
+    await db.update(opportunities).set({ status: 'won' }).where(eq(opportunities.id, t.op.id));
+    await sendEvents(await ws(), integ);
+    expect((await ws()).integrations?.slack?.lastError).toMatch(/Paste a new one/);
+    vi.unstubAllGlobals();
   });
 });

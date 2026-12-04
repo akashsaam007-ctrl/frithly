@@ -3,9 +3,10 @@ import { redirect } from 'next/navigation';
 import {
   and, companies, contacts, credits, db, deals, desc, drafts, enrollments, eq, inArray, invites, isNull, lookups, mailboxes, members,
   crmLinks, exclusions, gte, isNotNull, messages, opportunities, sequences, signals, sql, suppressions, tasks, users, workspaces,
+  type WorkspaceIntegrations,
 } from '@/lib/db';
 import { CRMS, packCrmSecret, type CrmProvider, ADDONS, COLD_EMAIL_BLOCKED_REASON, PLANS, SEQ_PRESETS, coldEmailBlocked, SUBTYPES, checkEmail, encrypt, nofitSwapCap, planLimits, type ReplyClass, type SeqStep } from '@frithly/core';
-import { CrmError, crmClient, sendMail, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
+import { CrmError, calendlyMe, crmClient, isSlackHook, isZapierHook, sendMail, slackPost, zapierPost, testSmtpImap, writeEmail, type MailboxRow } from '@frithly/engine';
 import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
@@ -573,4 +574,59 @@ export async function disconnectCrm(): R {
   await db.delete(crmLinks).where(eq(crmLinks.workspaceId, ws.id));
   revalidatePath('/app/integrations');
   return { msg: 'Disconnected. Nothing was removed from your CRM.' };
+}
+
+/* ---------- Slack, Zapier, Calendly, booking link ---------- */
+
+type Svc = 'slack' | 'zapier' | 'calendly' | 'google';
+async function setIntegrations(ws: WS, next: WorkspaceIntegrations) {
+  await db.update(workspaces).set({ integrations: next }).where(eq(workspaces.id, ws.id));
+  revalidatePath('/app/integrations');
+}
+
+/** Paste a Slack or Zapier link. We send a test so the user sees it work (and Zapier learns the fields). */
+export async function saveHook(svc: 'slack' | 'zapier', raw: string): R {
+  const { ws } = await requireWorkspace();
+  const url = raw.trim();
+  if (svc === 'slack' && !isSlackHook(url)) return { err: 'Paste the Slack webhook link. It starts with https://hooks.slack.com/services/' };
+  if (svc === 'zapier' && !isZapierHook(url)) return { err: 'Paste the Zapier webhook link. It starts with https://hooks.zapier.com/hooks/catch/' };
+  try {
+    if (svc === 'slack') await slackPost(url, `Frithly is connected. Replies with interest, booked meetings and wins from ${ws.name} will show up here.`);
+    else await zapierPost(url, { event: 'test', at: new Date().toISOString(), link: `${process.env.APP_URL}/app/inbox`, company: { name: 'Example Ltd', domain: 'example.com' }, person: { name: 'Sam Example', email: 'sam@example.com', title: 'Head of Sales' }, reply: { type: 'interested', text: 'Example reply text', at: new Date().toISOString() } });
+  } catch {
+    return { err: `${svc === 'slack' ? 'Slack' : 'Zapier'} didn’t accept that link. Copy it again and check it isn’t turned off.` };
+  }
+  // Start from now: what already happened isn't posted.
+  await db.execute(sql`insert into event_log (workspace_id, key) select ${ws.id}, ${`hook:${svc}:`} || id || ':' || status from opportunities where workspace_id = ${ws.id} and status in ('replied','meeting','won','lost') on conflict do nothing`);
+  await setIntegrations(ws, { ...ws.integrations, [svc]: { enc: encrypt(url), addedAt: new Date().toISOString() } });
+  return { msg: svc === 'slack' ? 'Connected. We sent a test message to your channel.' : 'Connected. We sent a test event; use it to set up your Zap.' };
+}
+
+export async function connectCalendly(raw: string): R {
+  const { ws } = await requireWorkspace();
+  const token = raw.trim();
+  if (token.length < 20 || /\s/.test(token)) return { err: 'Paste the whole personal access token from Calendly.' };
+  let me;
+  try { me = await calendlyMe(token); } catch (e) {
+    return { err: e instanceof CrmError && e.auth ? 'Calendly refused that token. Create a new one and paste it in full.' : 'We couldn’t reach Calendly just now. Try again in a minute.' };
+  }
+  const i = ws.integrations ?? {};
+  await setIntegrations(ws, { ...i, calendly: { enc: encrypt(token), user: me.uri, account: me.email, addedAt: new Date().toISOString() }, bookingLink: i.bookingLink ?? me.scheduling_url });
+  return { msg: `Connected to ${me.email}. Meetings booked with your contacts will move them to Meeting.` };
+}
+
+export async function removeIntegration(svc: Svc): R {
+  const { ws } = await requireWorkspace();
+  const next = { ...ws.integrations };
+  delete next[svc];
+  await setIntegrations(ws, next);
+  return { msg: 'Disconnected.' };
+}
+
+export async function saveBookingLink(raw: string): R {
+  const { ws } = await requireWorkspace();
+  const link = raw.trim();
+  if (link && (!/^https:\/\/[^\s<>"]+$/.test(link) || link.length > 300)) return { err: 'Use a full https:// link to your booking page.' };
+  await setIntegrations(ws, { ...ws.integrations, bookingLink: link || undefined });
+  return { msg: link ? 'Booking link saved. Add it to any reply from the inbox.' : 'Booking link removed.' };
 }
