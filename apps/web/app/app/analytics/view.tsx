@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { TopBar, useShell } from '@/components/shell';
 import { fmt } from '@/components/ui';
+import { Ico } from '@/components/icons';
 import { tuneReason } from '../actions';
 
 export type Range = '7' | '30' | 'mtd' | 'qtd' | 'custom';
@@ -16,52 +17,73 @@ interface StepRow { label: string; sent: number; replies: number; rate: number }
 interface Split { sent: number; replies: number; rate: number }
 interface Health { id: string; email: string; day: number; cap: number; ramp: number; max: number; used: number; bounce: number | null; sent7: number; optout: number | null; reply: number | null; status: string; dns: { spf: boolean; dkim: boolean; dmarc: boolean } | null; polled: string | null; team: { companies: number; sent: number; human: number; positive: number; meetings: number; humanRate: number } | null }
 
-/* Validated categorical palette (dataviz validator, light surface): one hue per entity, same everywhere on the page. */
-const C = { first: '#D97706', follow: '#2563EB', replies: '#0D9488', meetings: '#C026D3' };
+/* Chart colours, validated (dataviz checks, light surface): two steps of the brand amber for the one stacked chart; everything else is ink. */
+const C = { first: '#92400E', follow: '#F59E0B' };
+const INK = '#374151';
 const pctS = (n: number | null, d = 1) => (n === null ? '–' : `${n.toFixed(n > 0 && n < 10 ? d : 0)}%`);
 const hours = (h: number | null) => (h === null ? '–' : h < 48 ? `${Math.round(h)} h` : `${(h / 24).toFixed(1)} days`);
 const ago = (iso: string | null) => { if (!iso) return 'not yet'; const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000); return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
+const dd = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
 
 function DeltaTag({ v, lowerIsBetter }: { v: Delta; lowerIsBetter?: boolean }) {
-  if (v === null || !isFinite(v)) return <span className="xs mut">Nothing in the previous period to compare</span>;
-  const good = lowerIsBetter ? v < 0 : v > 0;
-  return <span className="xs b" style={{ color: Math.abs(v) < 1 ? 'var(--mut)' : good ? 'var(--ok)' : 'var(--bad)' }}>{v > 0 ? '▲' : v < 0 ? '▼' : '•'} {Math.abs(v).toFixed(0)}% vs previous period</span>;
+  if (v === null || !isFinite(v)) return <span className="an-delta mut">No earlier figure</span>;
+  const flat = Math.abs(v) < 1, good = lowerIsBetter ? v < 0 : v > 0;
+  return (
+    <span className="an-delta" style={{ color: flat ? 'var(--mut)' : good ? 'var(--ok)' : 'var(--bad)' }}>
+      {!flat && <Ico k={v > 0 ? 'up' : 'dn'} s={12} />}{flat ? 'Same as before' : `${Math.abs(v).toFixed(0)}% vs prior period`}
+    </span>
+  );
 }
 
 function Locked({ title, text, plan }: { title: string; text: string; plan: string }) {
   return (
-    <section className="card pad col g8" aria-label={title}>
-      <h2 style={{ fontSize: 17 }}>{title}</h2>
-      <p className="sm mut" style={{ margin: 0 }}>{text}</p>
-      <Link className="btn s" href="/app/billing" style={{ alignSelf: 'flex-start' }}>Part of {plan}. See plans</Link>
+    <section className="card an-locked" aria-label={title}>
+      <span className="an-lockic"><Ico k="lock" s={16} /></span>
+      <div className="col g4 f1"><h2 className="an-h">{title}</h2><p className="sm mut" style={{ margin: 0 }}>{text}</p></div>
+      <Link className="btn s" href="/app/billing">See {plan}</Link>
     </section>
   );
 }
 
-/** Bars over time, one axis, counts only. */
-function Bars({ buckets, series, unit, label }: { buckets: Bucket[]; series: (keyof typeof C)[]; unit: 'day' | 'week'; label: string }) {
-  const names: Record<keyof typeof C, string> = { first: 'First emails', follow: 'Follow-ups', replies: 'Human replies', meetings: 'Meetings' };
-  const stacked = series.includes('first');
-  const total = (b: Bucket) => (stacked ? series.reduce((a, k) => a + b[k], 0) : Math.max(...series.map((k) => b[k])));
-  const max = Math.max(1, ...buckets.map(total));
-  const fmtD = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-  const every = Math.ceil(buckets.length / 5);
+/** Emails sent (stacked, one axis) with replies and meetings as marks in their own lanes on the same days. */
+function Timeline({ buckets, unit }: { buckets: Bucket[]; unit: 'day' | 'week' }) {
+  const max = Math.max(1, ...buckets.map((b) => b.first + b.follow));
+  const tick = Math.ceil(max / 4) || 1;
+  const every = Math.ceil(buckets.length / 6);
+  const H = 190;
+  const dot = (n: number) => (n ? Math.min(18, 7 + n * 3) : 0);
+  const lane = (k: 'replies' | 'meetings', label: string) => (
+    <div className="an-lane" role="img" aria-label={`${label}: ${buckets.reduce((a, b) => a + b[k], 0)} in this period`}>
+      <span className="an-lanel">{label}</span>
+      <div className="an-cols">{buckets.map((b) => (
+        <div key={b.start} className="an-cell" title={`${dd(b.start)}: ${b[k]} ${label.toLowerCase()}`}>
+          {b[k] ? <i className={k === 'meetings' ? 'an-mark sq' : 'an-mark'} style={{ width: dot(b[k]), height: dot(b[k]) }}>{b[k] > 1 && dot(b[k]) >= 13 ? b[k] : ''}</i> : null}
+        </div>
+      ))}</div>
+    </div>
+  );
   return (
-    <div className="col g6">
-      <div className="row wrap g12 xs mut"><strong className="sm" style={{ color: 'var(--ink)' }}>{label}</strong>
-        <span className="row g12 ml">{series.map((k) => <span key={k} className="row g6"><i style={{ width: 10, height: 10, borderRadius: 3, background: C[k] }} />{names[k]}</span>)}</span></div>
-      <div role="img" aria-label={`${label} per ${unit}: ${series.map((k) => `${names[k]} ${buckets.reduce((a, b) => a + b[k], 0)} in total`).join(', ')}`}
-        className="row" style={{ alignItems: 'flex-end', gap: buckets.length > 20 ? 2 : 6, height: 130, borderBottom: '1px solid var(--line)' }}>
-        {buckets.map((b) => (
-          <div key={b.start} className="col" title={`${unit === 'week' ? 'Week of ' : ''}${fmtD(b.start)}: ${series.map((k) => `${b[k]} ${names[k].toLowerCase()}`).join(', ')}`}
-            style={{ flex: 1, height: '100%', justifyContent: 'flex-end', alignItems: 'center', cursor: 'default' }}>
-            {stacked
-              ? <div className="col" style={{ width: '100%', maxWidth: 28, gap: 2 }}>{[...series].reverse().map((k) => b[k] ? <div key={k} style={{ height: (b[k] / max) * 126, minHeight: 3, background: C[k], borderRadius: k === series[series.length - 1] ? '4px 4px 0 0' : 0 }} /> : null)}</div>
-              : <div className="row" style={{ width: '100%', maxWidth: 32, gap: 2, alignItems: 'flex-end', justifyContent: 'center' }}>{series.map((k) => <div key={k} style={{ flex: 1, height: (b[k] / max) * 126, minHeight: b[k] ? 3 : 0, background: C[k], borderRadius: '4px 4px 0 0' }} />)}</div>}
-          </div>
-        ))}
+    <div className="col g8">
+      <div className="an-plot">
+        <div className="an-yax" aria-hidden>{[4, 3, 2, 1, 0].map((i) => <span key={i} style={{ bottom: `${((i * tick) / Math.max(max, 4 * tick)) * 100}%` }}>{i * tick}</span>)}</div>
+        <div className="an-cols an-bars" role="img" aria-label={`Emails sent per ${unit}: ${buckets.reduce((a, b) => a + b.first, 0)} first emails and ${buckets.reduce((a, b) => a + b.follow, 0)} follow-ups`} style={{ height: H }}>
+          {[1, 2, 3, 4].map((i) => <i key={i} className="an-grid" style={{ bottom: `${((i * tick) / Math.max(max, 4 * tick)) * 100}%` }} />)}
+          {buckets.map((b) => {
+            const scale = H / Math.max(max, 4 * tick);
+            return (
+              <div key={b.start} className="an-cell an-hit" title={`${unit === 'week' ? 'Week of ' : ''}${dd(b.start)}: ${b.first} first emails, ${b.follow} follow-ups`}>
+                <div className="an-stack">
+                  {b.follow > 0 && <i style={{ height: b.follow * scale, background: C.follow }} />}
+                  {b.first > 0 && <i style={{ height: b.first * scale, background: C.first }} />}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
-      <div className="row xs mut" style={{ gap: buckets.length > 20 ? 2 : 6 }}>{buckets.map((b, i) => <span key={b.start} style={{ flex: 1, textAlign: 'center', whiteSpace: 'nowrap', overflow: 'visible' }}>{i % every === 0 ? fmtD(b.start) : ''}</span>)}</div>
+      {lane('replies', 'Replies')}
+      {lane('meetings', 'Meetings')}
+      <div className="an-lane"><span className="an-lanel" /><div className="an-cols xs mut">{buckets.map((b, i) => <span key={b.start} className="an-cell" style={{ overflow: 'visible', whiteSpace: 'nowrap', justifyContent: 'flex-start' }}>{i % every === 0 ? dd(b.start) : ''}</span>)}</div></div>
     </div>
   );
 }
@@ -84,8 +106,15 @@ export function AnalyticsView(p: {
     router.push(`/app/analytics?${u}`);
   };
   const empty = k.sent === 0 && p.funnel[0]!.n === 0;
-  const top = Math.max(1, p.funnel[0]!.n, p.funnel[1]!.n);
-  const B = p.trend.buckets;
+  const F = p.funnel;
+  const fTop = Math.max(1, F[0]!.n, F[1]!.n);
+  // The step that loses the most companies (from Delivered on, where the cohort is the same): the one worth working on.
+  const drops = F.map((s, i) => (i >= 3 && F[i - 1]!.n ? { i, keep: s.n / F[i - 1]!.n } : null)).filter((x): x is { i: number; keep: number } => !!x);
+  const worst = drops.length && F[2]!.n >= 10 ? drops.reduce((a, b) => (b.keep < a.keep ? b : a)) : null;
+  const ratesMax = Math.max(1, ...(p.reasons?.rows ?? []).map((r) => r.humanRate));
+  const stepMax = Math.max(1, ...(p.steps?.perStep ?? []).map((x) => x.rate));
+  const fresh = p.steps?.fresh, std = p.steps?.standard;
+  const freshLift = fresh && std && fresh.sent >= 10 && std.sent >= 10 && std.rate > 0 ? fresh.rate / std.rate : null;
 
   return (
     <>
@@ -93,7 +122,7 @@ export function AnalyticsView(p: {
         <div className="row wrap g8">
           <div className="seg" role="group" aria-label="Date range">
             {([['7', '7 days'], ['30', '30 days'], ['mtd', 'This month'], ['qtd', 'Quarter'], ['custom', 'Custom']] as [Range, string][]).map(([r, l]) => (
-              <button key={r} className={(r === 'custom' ? custom : p.range === r && !custom) ? 'on' : ''} onClick={() => { if (r === 'custom') setCustom(true); else { setCustom(false); go({ p: r, from: null, to: null }); } }}>{l}</button>
+              <button key={r} aria-pressed={r === 'custom' ? custom : p.range === r && !custom} className={(r === 'custom' ? custom : p.range === r && !custom) ? 'on' : ''} onClick={() => { if (r === 'custom') setCustom(true); else { setCustom(false); go({ p: r, from: null, to: null }); } }}>{l}</button>
             ))}
           </div>
           {custom && <form className="row g6" onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); go({ p: 'custom', from: String(f.get('from')), to: String(f.get('to')) }); }}>
@@ -104,161 +133,164 @@ export function AnalyticsView(p: {
             <select id="amb" className="inp" value={p.mb ?? ''} onChange={(e) => go({ mb: e.target.value || null })} style={{ width: 'auto', padding: '5px 8px' }}>
               <option value="">All senders</option>{p.mailboxes.map((m) => <option key={m.id} value={m.id}>{m.email}</option>)}</select></>}
         </div>} />
-      <div className="content">
-        {empty && <div className="hero sm">Numbers fill in once your first emails go out. Everything here comes from your own sends, replies and deals; opens are never counted.</div>}
+      <div className="content an">
+        {empty
+          ? <div className="hero sm">Numbers fill in once your first emails go out. Everything here comes from your own sends, replies and deals; opens are never counted.</div>
+          : <p className="an-lede">{p.label}: <b>{fmt(k.actioned)}</b> {k.actioned === 1 ? 'company' : 'companies'} contacted, <b>{fmt(k.human)}</b> human {k.human === 1 ? 'reply' : 'replies'} and <b>{fmt(k.meetings)}</b> {k.meetings === 1 ? 'meeting' : 'meetings'}{p.mb ? ' from this sender' : ''}.</p>}
 
-        {/* 1. Outcomes */}
-        <section className="grid" aria-label="Headline numbers" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(min(180px,100%),1fr))' }}>
+        {/* Outcomes, one strip */}
+        <section className="card an-strip" aria-label="Headline numbers">
           {([
             ['Companies contacted', fmt(k.actioned), 'Sequences started for a buying reason', k.d?.actioned ?? null, false],
-            ['Human reply rate', pctS(k.humanRate), `${fmt(k.human)} replies from ${fmt(k.delivered)} delivered emails; auto-replies and bounces left out`, k.d?.humanRate ?? null, false],
-            ['Interested rate', pctS(k.positiveRate), `${fmt(k.positive)} interested or asking to meet`, k.d?.positiveRate ?? null, false],
-            ['Meetings', fmt(k.meetings), 'Booked through your calendar or moved to Meeting in Deals', k.d?.meetings ?? null, false],
-            ['Signal to first email', hours(k.speedHours), 'Median time from when we found the reason to your first email', k.d?.speedHours ?? null, true],
+            ['Human reply rate', pctS(k.humanRate), `${fmt(k.human)} of ${fmt(k.delivered)} delivered emails. Auto-replies and bounces left out.`, k.d?.humanRate ?? null, false],
+            ['Interested', pctS(k.positiveRate), `${fmt(k.positive)} interested or asking to meet`, k.d?.positiveRate ?? null, false],
+            ['Meetings', fmt(k.meetings), 'Booked on your calendar or moved to Meeting in Deals', k.d?.meetings ?? null, false],
+            ['Signal to first email', hours(k.speedHours), 'Median, from finding the reason to your first email', k.d?.speedHours ?? null, true],
           ] as [string, string, string, Delta, boolean][]).map(([t, v, sub, d, low]) => (
-            <div key={t} className="card pad col g4"><span className="sm mut">{t}</span><strong style={{ font: "800 28px Inter", letterSpacing: '-.02em' }}>{v}</strong>
-              <span className="xs mut">{sub}</span>{k.d && <DeltaTag v={d} lowerIsBetter={low} />}</div>
+            <div key={t} className="an-kpi">
+              <span className="an-kl">{t}</span>
+              <strong className="an-kv">{v}</strong>
+              {k.d && <DeltaTag v={d} lowerIsBetter={low} />}
+              <span className="an-ks">{sub}</span>
+            </div>
           ))}
         </section>
 
-        {/* 2. Over time and funnel */}
-        <div className="row wrap g20" style={{ alignItems: 'stretch' }}>
-          <section className="card pad col g16" style={{ flex: '1.5 1 520px', minWidth: 0 }} aria-label="Over time">
-            <div className="row"><h2 style={{ fontSize: 17 }}>Over time</h2><button className="btn s ml" onClick={() => setTable(!table)} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button></div>
+        <div className="an-row">
+          <section className="card pad col g16 an-wide" aria-label="Over time">
+            <div className="row wrap g12">
+              <h2 className="an-h">Over time</h2>
+              {!table && <span className="row g12 xs mut"><span className="row g6"><i className="an-key" style={{ background: C.first }} />First emails</span><span className="row g6"><i className="an-key" style={{ background: C.follow }} />Follow-ups</span></span>}
+              <button className="btn s ml" onClick={() => setTable(!table)} aria-pressed={table}>{table ? 'Show chart' : 'Show as table'}</button>
+            </div>
             {table ? (
-              <div style={{ overflowX: 'auto' }}><table className="tbl tight sm" style={{ width: '100%' }}><thead><tr><th style={{ textAlign: 'left' }}>{p.trend.unit === 'day' ? 'Day' : 'Week of'}</th><th>First emails</th><th>Follow-ups</th><th>Human replies</th><th>Meetings</th></tr></thead>
-                <tbody>{B.map((b) => <tr key={b.start}><td>{new Date(b.start).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</td><td style={{ textAlign: 'center' }}>{b.first}</td><td style={{ textAlign: 'center' }}>{b.follow}</td><td style={{ textAlign: 'center' }}>{b.replies}</td><td style={{ textAlign: 'center' }}>{b.meetings}</td></tr>)}</tbody></table></div>
-            ) : <>
-              <Bars buckets={B} series={['first', 'follow']} unit={p.trend.unit} label="Emails sent" />
-              <Bars buckets={B} series={['replies', 'meetings']} unit={p.trend.unit} label="Replies and meetings" />
-            </>}
+              <div className="an-scroll"><table className="tbl tight sm an-num"><thead><tr><th>{p.trend.unit === 'day' ? 'Day' : 'Week of'}</th><th>First emails</th><th>Follow-ups</th><th>Human replies</th><th>Meetings</th></tr></thead>
+                <tbody>{p.trend.buckets.map((b) => <tr key={b.start}><td>{dd(b.start)}</td><td>{b.first}</td><td>{b.follow}</td><td>{b.replies}</td><td>{b.meetings}</td></tr>)}</tbody></table></div>
+            ) : <Timeline buckets={p.trend.buckets} unit={p.trend.unit} />}
           </section>
-          <section className="card pad col g8" style={{ flex: '1 1 340px', minWidth: 0 }} aria-label="Signal to meeting">
-            <h2 style={{ fontSize: 17 }}>From signal to meeting</h2>
-            <span className="xs mut">Companies released to you in this period, and the companies whose emails started in it.</span>
-            {p.funnel.map((s, i) => {
-              const prevN = i ? p.funnel[i - 1]!.n : null;
-              return (
-                <div key={s.label} className="col g4" style={{ paddingTop: 6 }}>
-                  <div className="row sm"><span>{s.label}</span><strong className="ml">{fmt(s.n)}</strong>{prevN !== null && i > 1 && <span className="xs mut" style={{ width: 54, textAlign: 'right' }}>{prevN ? `${Math.round((s.n / prevN) * 100)}%` : '–'}</span>}{(i <= 1) && <span style={{ width: 54 }} />}</div>
-                  <div className="bar" style={{ margin: 0, height: 10 }}><i style={{ width: `${(s.n / top) * 100}%`, background: C.first }} /></div>
-                </div>
-              );
-            })}
+
+          <section className="card pad col g12 an-side" aria-label="From signal to meeting">
+            <h2 className="an-h">From signal to meeting</h2>
+            {worst
+              ? <p className="an-note">Most companies drop between <b>{F[worst.i - 1]!.label.toLowerCase()}</b> and <b>{F[worst.i]!.label.toLowerCase()}</b>: {Math.round(worst.keep * 100)}% make it through.</p>
+              : <p className="xs mut" style={{ margin: 0 }}>Released to you in this period, then the companies whose emails started in it.</p>}
+            <ol className="an-funnel">
+              {F.map((s, i) => (
+                <li key={s.label} className={worst?.i === i ? 'hot' : ''}>
+                  <div className="row"><span className="sm">{s.label}</span>{i >= 2 && <span className="an-conv ml" title={`${s.label} out of ${F[i - 1]!.label.toLowerCase()}`}>{F[i - 1]!.n ? `${Math.round((s.n / F[i - 1]!.n) * 100)}%` : '–'}</span>}<strong className={`${i >= 2 ? '' : 'ml '}an-n`}>{fmt(s.n)}</strong></div>
+                  <div className="an-track"><i style={{ width: `${Math.max(s.n ? 1.5 : 0, (s.n / fTop) * 100)}%` }} /></div>
+                </li>
+              ))}
+            </ol>
           </section>
         </div>
 
-        {/* 3. By why-now reason */}
         {p.reasons ? (
-          <section className="card pad col g12" aria-label="By buying reason">
-            <div className="row wrap"><h2 style={{ fontSize: 17 }}>By buying reason</h2><span className="xs mut ml">Companies whose emails started in this period</span></div>
-            {p.reasons.callout && <div className="hero sm row wrap g8"><span><strong>{p.reasons.callout.label}</strong> got human replies {p.reasons.callout.lift.toFixed(1)}× as often as your other reasons.</span>
-              {!p.tuned.boosted.includes(p.reasons.callout.key) && <button className="btn s ml" onClick={() => run(() => tuneReason(p.reasons!.callout!.key, 'boost'))}>Find more of these</button>}</div>}
-            {p.reasons.rows.length ? <div style={{ overflowX: 'auto' }}><table className="tbl tight sm" style={{ width: '100%' }}>
-              <thead><tr><th style={{ textAlign: 'left' }}>Reason</th><th>Companies</th><th>Human reply</th><th>Interested</th><th>Meetings</th><th>Signal to meeting</th><th /></tr></thead>
+          <section className="card col" aria-label="By buying reason">
+            <div className="row wrap g12 pad" style={{ paddingBottom: 12 }}><h2 className="an-h">By buying reason</h2><span className="xs mut">Companies whose emails started in this period</span></div>
+            {p.reasons.callout && <div className="an-callout"><Ico k="spark" s={16} /><span className="f1"><b>{p.reasons.callout.label}</b> got human replies {p.reasons.callout.lift.toFixed(1)}× as often as your other reasons.</span>
+              {!p.tuned.boosted.includes(p.reasons.callout.key) && <button className="btn s p" onClick={() => run(() => tuneReason(p.reasons!.callout!.key, 'boost'))}>Find more of these</button>}</div>}
+            {p.reasons.rows.length ? <div className="an-scroll"><table className="tbl sm an-num an-reasons">
+              <thead><tr><th>Reason</th><th>Companies</th><th>Human reply</th><th>Interested</th><th>Meetings</th><th>To meeting</th><th><span className="sr">Tune</span></th></tr></thead>
               <tbody>{p.reasons.rows.map((r) => {
                 const boosted = p.tuned.boosted.includes(r.key), muted = p.tuned.muted.includes(r.key);
                 return (
-                  <tr key={r.key}><td>{r.label}{boosted && <span className="chip mint xs" style={{ marginLeft: 6 }}>Boosted</span>}{muted && <span className="chip gray xs" style={{ marginLeft: 6 }}>Off</span>}</td>
-                    <td style={{ textAlign: 'center' }}>{r.sent}</td><td style={{ textAlign: 'center' }}>{pctS(r.humanRate, 0)}</td><td style={{ textAlign: 'center' }}>{pctS(r.positiveRate, 0)}</td><td style={{ textAlign: 'center' }}>{r.meetings}</td><td style={{ textAlign: 'center' }}>{pctS(r.meetingRate, 0)}</td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{r.key !== 'manual' && (boosted || muted
-                      ? <button className="btn s" onClick={() => run(() => tuneReason(r.key, 'reset'))}>Undo</button>
-                      : <><button className="btn s" onClick={() => run(() => tuneReason(r.key, 'boost'))}>Boost</button> <button className="btn s" onClick={() => run(() => tuneReason(r.key, 'mute'))}>Mute</button></>)}</td></tr>
+                  <tr key={r.key} className={muted ? 'off' : ''}>
+                    <td><span className="b">{r.label}</span>{boosted && <span className="chip lav" style={{ marginLeft: 8 }}>Boosted</span>}{muted && <span className="chip gray" style={{ marginLeft: 8 }}>Switched off</span>}</td>
+                    <td>{r.sent}{r.sent < 5 && <span className="xs mut" title="Fewer than 5 companies: early"> · early</span>}</td>
+                    <td><span className="an-inline"><i style={{ width: `${(r.humanRate / ratesMax) * 100}%` }} /></span>{pctS(r.humanRate, 0)}</td>
+                    <td>{pctS(r.positiveRate, 0)}</td><td>{r.meetings}</td><td>{pctS(r.meetingRate, 0)}</td>
+                    <td className="an-act">{r.key !== 'manual' && (boosted || muted
+                      ? <button className="an-link" onClick={() => run(() => tuneReason(r.key, 'reset'))}>Undo</button>
+                      : <><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'boost'))}>Boost</button><button className="an-link" onClick={() => run(() => tuneReason(r.key, 'mute'))}>Mute</button></>)}</td>
+                  </tr>
                 );
-              })}</tbody></table></div> : <p className="sm mut" style={{ margin: 0 }}>Fills in once companies found for different reasons have been emailed.</p>}
-            {p.reasons.rows.some((r) => r.sent < 5) && <span className="xs mut">Reasons with fewer than 5 companies can swing a lot; wait for more before muting one.</span>}
+              })}</tbody></table></div> : <p className="sm mut pad" style={{ margin: 0 }}>Fills in once companies found for different reasons have been emailed.</p>}
           </section>
-        ) : p.reasonTeaser !== null ? (
-          <section className="card pad col g8" aria-label="By buying reason" style={{ position: 'relative', overflow: 'hidden' }}>
-            <h2 style={{ fontSize: 17 }}>By buying reason</h2>
-            <div aria-hidden style={{ filter: 'blur(5px)', opacity: 0.6, pointerEvents: 'none' }} className="col g6">
-              {['Raised funding', 'New leader', 'Hiring a role you serve'].map((l, i) => <div key={l} className="row sm"><span>{l}</span><div className="bar f1" style={{ margin: '0 12px', height: 8 }}><i style={{ width: `${70 - i * 20}%` }} /></div><span>{12 - i * 3}%</span></div>)}
-            </div>
-            <p className="sm" style={{ margin: 0 }}>See which reasons ({p.reasonTeaser || 'each of yours'}) turn into replies and meetings, and boost or mute them in one click. The bars above are a placeholder, not your data.</p>
-            <Link className="btn s" href="/app/billing" style={{ alignSelf: 'flex-start' }}>Part of Pro. See plans</Link>
-          </section>
-        ) : <Locked title="By buying reason" text="See which reasons turn into replies and meetings, and boost or mute them in one click." plan="Pro and Scale" />}
+        ) : p.reasonTeaser !== null
+          ? <Locked title="By buying reason" text={`See which of your reasons turn into replies and meetings, and boost or mute each in one click.`} plan="Pro" />
+          : <Locked title="By buying reason" text="See which reasons turn into replies and meetings, and boost or mute each in one click." plan="Pro and Scale" />}
 
-        {/* 4. Steps and fresh news */}
         {p.steps && p.assists ? (
-          <div className="row wrap g20" style={{ alignItems: 'stretch' }}>
-            <section className="card pad col g12" style={{ flex: '1.5 1 480px', minWidth: 0 }} aria-label="By email">
-              <h2 style={{ fontSize: 17 }}>Which email gets the reply</h2>
-              {p.steps.perStep.length ? p.steps.perStep.map((s) => {
-                const max = Math.max(1, ...p.steps!.perStep.map((x) => x.rate));
-                return (
-                  <div key={s.label} style={{ display: 'grid', gridTemplateColumns: '110px minmax(0,1fr) 120px', gap: 10, alignItems: 'center' }} className="sm" title={`${s.replies} replies from ${s.sent} sent`}>
-                    <span>{s.label}</span><div className="bar" style={{ margin: 0, height: 10 }}><i style={{ width: `${(s.rate / max) * 100}%`, background: C.replies }} /></div><span style={{ textAlign: 'right' }}><strong>{pctS(s.rate)}</strong> <span className="xs mut">{s.replies} of {s.sent}</span></span>
-                  </div>
-                );
-              }) : <p className="sm mut" style={{ margin: 0 }}>Fills in once emails go out.</p>}
-              {p.steps.fresh && p.steps.standard ? (
-                <div className="col g6" style={{ borderTop: '1px solid var(--line2)', paddingTop: 10 }}>
-                  <strong className="sm">Follow-ups written around fresh news</strong>
-                  <span className="xs mut">Before each follow-up we look at the company again. When something new turned up, the follow-up was written around it.</span>
-                  {([['With fresh news', p.steps.fresh], ['Standard follow-up', p.steps.standard]] as [string, Split][]).map(([l, s]) => (
-                    <div key={l} className="row sm"><span style={{ width: 160 }}>{l}</span><strong>{s.sent ? pctS(s.rate) : '–'}</strong><span className="xs mut" style={{ marginLeft: 8 }}>{s.replies} replies from {s.sent} sent</span></div>
-                  ))}
-                  {p.steps.fresh.sent < 10 && <span className="xs mut">Under 10 fresh-news follow-ups so far, so treat the difference as early.</span>}
+          <div className="an-row">
+            <section className="card pad col g12 an-wide" aria-label="Which email gets the reply">
+              <h2 className="an-h">Which email gets the reply</h2>
+              {p.steps.perStep.length ? <div className="col g8">{p.steps.perStep.map((s) => (
+                <div key={s.label} className="an-step" title={`${s.replies} replies from ${s.sent} sent`}>
+                  <span className="sm">{s.label}</span>
+                  <div className="an-track"><i style={{ width: `${(s.rate / stepMax) * 100}%`, background: INK }} /></div>
+                  <span className="an-num sm"><b>{pctS(s.rate)}</b> <span className="mut xs">{s.replies}/{s.sent}</span></span>
                 </div>
-              ) : <span className="xs mut" style={{ borderTop: '1px solid var(--line2)', paddingTop: 10 }}>Fresh-news follow-ups against standard ones is part of Pro and Scale.</span>}
+              ))}</div> : <p className="sm mut" style={{ margin: 0 }}>Fills in once emails go out.</p>}
+              {fresh && std ? (
+                <div className="an-split">
+                  <div className="col g4 f1"><strong className="sm">Follow-ups written around fresh news</strong>
+                    <span className="xs mut">Before each follow-up we look at the company again. When something new turned up, the follow-up was written around it.</span></div>
+                  <div className="an-vs">
+                    <div><span className="an-kv sm2">{fresh.sent ? pctS(fresh.rate) : '–'}</span><span className="xs mut">With fresh news · {fresh.replies}/{fresh.sent}</span></div>
+                    <div><span className="an-kv sm2 mut">{std.sent ? pctS(std.rate) : '–'}</span><span className="xs mut">Standard · {std.replies}/{std.sent}</span></div>
+                  </div>
+                  <span className="xs mut" style={{ flexBasis: '100%' }}>{freshLift ? `Fresh-news follow-ups got ${freshLift.toFixed(1)}× the reply rate.` : 'Under 10 of each so far, so treat any difference as early.'}</span>
+                </div>
+              ) : <span className="xs mut">Fresh-news follow-ups against standard ones are part of Pro and Scale.</span>}
             </section>
-            <section className="card pad col g8" style={{ flex: '1 1 300px', minWidth: 0 }} aria-label="LinkedIn and calls">
-              <h2 style={{ fontSize: 17 }}>LinkedIn and calls</h2>
+            <section className="card pad col g12 an-side" aria-label="LinkedIn and calls">
+              <h2 className="an-h">LinkedIn and calls</h2>
               {p.assists.tasks ? <>
                 <span className="sm">{p.assists.done} of {p.assists.tasks} tasks done</span>
-                <div className="row sm"><span className="f1">Reply rate with a LinkedIn or call task done</span><strong>{p.assists.with ? pctS(p.assists.withRate) : '–'}</strong></div>
-                <div className="row sm"><span className="f1">Without</span><strong>{p.assists.without ? pctS(p.assists.withoutRate) : '–'}</strong></div>
-                <span className="xs mut">Per company emailed in this period ({p.assists.with} with, {p.assists.without} without).</span>
+                <div className="an-vs">
+                  <div><span className="an-kv sm2">{p.assists.with ? pctS(p.assists.withRate) : '–'}</span><span className="xs mut">Replied, with a task done ({p.assists.with})</span></div>
+                  <div><span className="an-kv sm2 mut">{p.assists.without ? pctS(p.assists.withoutRate) : '–'}</span><span className="xs mut">Without ({p.assists.without})</span></div>
+                </div>
               </> : <p className="sm mut" style={{ margin: 0 }}>No LinkedIn or call steps for companies emailed in this period. Add one to your sequence in Outreach to see whether it lifts replies.</p>}
             </section>
           </div>
-        ) : <Locked title="Which email gets the reply" text="Reply share for the first email and each follow-up, and how follow-ups written around fresh news compare." plan="Starter and up" />}
+        ) : <Locked title="Which email gets the reply" text="Reply share for the first email and each follow-up, and how follow-ups written around fresh news compare." plan="Starter" />}
 
-        {/* 5. Mailboxes and quota */}
-        <div className="row wrap g20" style={{ alignItems: 'stretch' }}>
-          <section className="card pad col g12" style={{ flex: '1.5 1 520px', minWidth: 0 }} aria-label="Mailbox health">
-            <div className="row"><h2 style={{ fontSize: 17 }}>Mailbox health</h2><Link className="btn s ml" href="/app/outreach">Manage mailboxes</Link></div>
-            {p.health.length ? <div style={{ overflowX: 'auto' }}><table className="tbl tight sm" style={{ width: '100%' }}>
-              <thead><tr><th style={{ textAlign: 'left' }}>Mailbox</th><th>Warm-up</th><th>Sent today</th><th title="Last 7 days. Pauses itself above 5%.">Bounced</th><th title="Last 30 days">Opted out</th><th title="Last 30 days, human replies">Replied</th><th>Status</th></tr></thead>
-              <tbody>{p.health.map((m) => (
-                <tr key={m.id}>
-                  <td><span className="ell" style={{ display: 'block', maxWidth: 220 }}>{m.email}</span><span className="xs mut">Replies checked {ago(m.polled)}{m.dns ? ` · ${(['spf', 'dkim', 'dmarc'] as const).filter((x) => !m.dns![x]).map((x) => x.toUpperCase()).join(', ') || 'SPF, DKIM, DMARC set'}${(['spf', 'dkim', 'dmarc'] as const).some((x) => !m.dns![x]) ? ' missing' : ''}` : ''}</span></td>
-                  <td style={{ textAlign: 'center' }}>{m.ramp >= m.max ? 'Done' : `Day ${m.day} of 21`}</td>
-                  <td style={{ textAlign: 'center' }}>{m.used} / {m.cap}</td>
-                  <td style={{ textAlign: 'center', color: m.bounce !== null && m.bounce > 3 ? 'var(--bad)' : undefined }}>{m.sent7 < 20 ? <span className="mut" title="Too few emails this week to judge">{pctS(m.bounce)}</span> : pctS(m.bounce)}</td>
-                  <td style={{ textAlign: 'center' }}>{pctS(m.optout)}</td>
-                  <td style={{ textAlign: 'center' }}>{pctS(m.reply)}</td>
-                  <td style={{ textAlign: 'center' }}><span className={`chip ${m.status === 'Active' ? 'mint' : m.status === 'Paused' ? 'gray' : 'pea'}`}>{m.status}</span></td>
-                </tr>
-              ))}</tbody></table></div> : <div className="empty">No mailbox yet. <Link href="/app/outreach">Connect one</Link>.</div>}
-            <span className="xs mut">A mailbox pauses itself if more than 5% of the last week’s emails bounce. {p.refunds ? `${p.refunds} lookup credit${p.refunds === 1 ? ' was' : 's were'} returned in this period for addresses that bounced.` : 'Credits for addresses that bounce are returned automatically.'}</span>
+        <div className="an-row">
+          <section className="card col an-wide" aria-label="Mailbox health">
+            <div className="row pad" style={{ paddingBottom: 12 }}><h2 className="an-h">Mailbox health</h2><Link className="btn s ml" href="/app/outreach">Manage mailboxes</Link></div>
+            {p.health.length ? <div className="an-scroll"><table className="tbl tight sm an-num">
+              <thead><tr><th>Mailbox</th><th>Warm-up</th><th>Today</th><th title="Last 7 days. Pauses itself above 5%.">Bounced</th><th title="Last 30 days">Opted out</th><th title="Last 30 days, human replies">Replied</th><th>Status</th></tr></thead>
+              <tbody>{p.health.map((m) => {
+                const miss = m.dns ? (['spf', 'dkim', 'dmarc'] as const).filter((x) => !m.dns![x]).map((x) => x.toUpperCase()) : [];
+                return (
+                  <tr key={m.id}>
+                    <td><span className="ell b" style={{ display: 'block', maxWidth: 230 }}>{m.email}</span><span className="xs mut">Replies checked {ago(m.polled)}{miss.length ? <> · <span style={{ color: 'var(--warn)' }}>{miss.join(', ')} missing</span></> : ''}</span></td>
+                    <td>{m.ramp >= m.max ? 'Done' : <span className="col"><span>Day {Math.min(m.day, 21)}/21</span><span className="an-track sm3"><i style={{ width: `${(Math.min(m.day, 21) / 21) * 100}%` }} /></span></span>}</td>
+                    <td title={m.cap < m.ramp ? 'Held lower until SPF, DKIM and DMARC are all set' : undefined}>{m.used}/{m.cap}{m.cap < m.ramp && <span className="xs" style={{ color: 'var(--warn)' }}> held</span>}</td>
+                    <td style={{ color: m.bounce !== null && m.bounce > 3 && m.sent7 >= 20 ? 'var(--bad)' : undefined }}>{m.sent7 < 20 ? <span className="mut" title="Too few emails this week to judge">{pctS(m.bounce)}</span> : pctS(m.bounce)}</td>
+                    <td>{pctS(m.optout)}</td>
+                    <td>{pctS(m.reply)}</td>
+                    <td><span className={`chip ${m.status === 'Active' ? 'mint' : m.status === 'Paused' ? 'gray' : 'pea'}`}>{m.status}</span></td>
+                  </tr>
+                );
+              })}</tbody></table></div> : <div className="empty" style={{ margin: 16 }}>No mailbox yet. <Link href="/app/outreach" style={{ textDecoration: 'underline' }}>Connect one</Link>.</div>}
+            <p className="xs mut pad" style={{ margin: 0, paddingTop: 10 }}>A mailbox pauses itself if more than 5% of the last week’s emails bounce. {p.refunds ? `${p.refunds} lookup credit${p.refunds === 1 ? ' was' : 's were'} returned in this period for addresses that bounced.` : 'Credits for addresses that bounce are returned automatically.'}</p>
           </section>
-          <section className="card pad col g12" style={{ flex: '1 1 300px', minWidth: 0 }} aria-label="This month’s allowance">
-            <h2 style={{ fontSize: 17 }}>This month’s allowance</h2>
+          <section className="card pad col g16 an-side" aria-label="This month’s allowance">
+            <h2 className="an-h">This month’s allowance</h2>
             {([
-              ['Companies', p.quota.used, p.quota.month, `${fmt(p.quota.used)} of ${fmt(p.quota.month)}`],
-              ['Lookup credits left (monthly)', p.quota.monthly, p.quota.monthlyTotal, `${fmt(p.quota.monthly)} of ${fmt(p.quota.monthlyTotal)}`],
-              ['Not-a-fit swaps used', p.quota.swaps, p.quota.swapCap, `${fmt(Math.min(p.quota.swaps, p.quota.swapCap))} of ${fmt(p.quota.swapCap)}`],
+              ['Companies', p.quota.used, p.quota.month, `${fmt(p.quota.used)} of ${fmt(p.quota.month)} used`],
+              ['Lookup credits', p.quota.monthlyTotal - p.quota.monthly, p.quota.monthlyTotal, `${fmt(p.quota.monthly)} of ${fmt(p.quota.monthlyTotal)} left`],
+              ['Not-a-fit swaps', Math.min(p.quota.swaps, p.quota.swapCap), p.quota.swapCap, `${fmt(Math.min(p.quota.swaps, p.quota.swapCap))} of ${fmt(p.quota.swapCap)} used`],
             ] as [string, number, number, string][]).map(([l, a, b, t]) => (
-              <div key={l} className="col g4"><div className="row sm"><span>{l}</span><strong className="ml">{t}</strong></div><div className="bar" style={{ margin: 0 }}><i style={{ width: `${b ? Math.min(100, (a / b) * 100) : 0}%` }} /></div></div>
+              <div key={l} className="col g6"><div className="row sm"><span>{l}</span><span className="ml an-num mut">{t}</span></div><div className="an-track"><i style={{ width: `${b ? Math.min(100, (a / b) * 100) : 0}%`, background: b && a / b > 0.9 ? 'var(--acc)' : INK }} /></div></div>
             ))}
-            <div className="row sm"><span>Credit packs</span><strong className="ml">{fmt(p.quota.packs)} left</strong></div>
+            <div className="row sm" style={{ borderTop: '1px solid var(--line2)', paddingTop: 12 }}><span>Credit packs</span><span className="ml an-num b">{fmt(p.quota.packs)} left</span></div>
             <span className="xs mut">Monthly credits are used first and reset on the 1st. Pack credits never expire.</span>
           </section>
         </div>
 
-        {/* 6. Team */}
         {p.level === 'team' ? (
-          <section className="card pad col g12" aria-label="By sender">
-            <div className="row wrap"><h2 style={{ fontSize: 17 }}>By sender</h2><span className="sm mut ml">{p.pending} {p.pending === 1 ? 'email' : 'emails'} waiting for approval</span></div>
-            <span className="xs mut">One row per sending mailbox: use one mailbox per teammate or per client to compare them.</span>
-            <div style={{ overflowX: 'auto' }}><table className="tbl tight sm" style={{ width: '100%' }}>
-              <thead><tr><th style={{ textAlign: 'left' }}>Sender</th><th>Companies</th><th>Emails</th><th>Human reply</th><th>Interested</th><th>Meetings</th></tr></thead>
-              <tbody>{p.health.map((m) => <tr key={m.id}><td>{m.email}</td><td style={{ textAlign: 'center' }}>{m.team?.companies ?? 0}</td><td style={{ textAlign: 'center' }}>{m.team?.sent ?? 0}</td><td style={{ textAlign: 'center' }}>{m.team ? pctS(m.team.humanRate, 0) : '–'}</td><td style={{ textAlign: 'center' }}>{m.team?.positive ?? 0}</td><td style={{ textAlign: 'center' }}>{m.team?.meetings ?? 0}</td></tr>)}</tbody>
+          <section className="card col" aria-label="By sender">
+            <div className="row wrap g12 pad" style={{ paddingBottom: 12 }}><h2 className="an-h">By sender</h2><span className="xs mut">One mailbox per teammate or client compares them side by side</span><span className="chip gray ml">{p.pending} waiting for approval</span></div>
+            <div className="an-scroll"><table className="tbl sm an-num">
+              <thead><tr><th>Sender</th><th>Companies</th><th>Emails</th><th>Human reply</th><th>Interested</th><th>Meetings</th></tr></thead>
+              <tbody>{p.health.map((m) => <tr key={m.id}><td className="b">{m.email}</td><td>{m.team?.companies ?? 0}</td><td>{m.team?.sent ?? 0}</td><td>{m.team ? pctS(m.team.humanRate, 0) : '–'}</td><td>{m.team?.positive ?? 0}</td><td>{m.team?.meetings ?? 0}</td></tr>)}</tbody>
             </table></div>
           </section>
-        ) : <Locked title="By sender" text={p.level === 'full' ? 'You can already filter everything by sender above. Scale adds a side-by-side table of every sender, with the approval backlog.' : 'Compare senders side by side: emails, replies, meetings and the approval backlog.'} plan="Scale" />}
+        ) : <Locked title="By sender" text={p.level === 'full' ? 'You can filter everything by sender at the top. Scale adds every sender side by side, with the approval backlog.' : 'Compare senders side by side: emails, replies, meetings and the approval backlog.'} plan="Scale" />}
       </div>
     </>
   );
