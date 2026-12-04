@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""hr: shrink a big log, JSON or command output with Headroom before reading it.
+
+  hr build.log                  # compress a file
+  pnpm test 2>&1 | hr           # compress command output
+  hr big.json -q "which rows failed?"   # tell it what matters
+
+Keeps errors, stack traces, first/last items and outliers. Runs offline; nothing is sent anywhere.
+"""
+import os, sys
+os.environ.setdefault("HEADROOM_OFFLINE", "1")
+os.environ.setdefault("HEADROOM_BEACON", "off")
+os.environ.setdefault("DO_NOT_TRACK", "1")
+from headroom import compress
+
+args = sys.argv[1:]
+question = "Summarise this output; keep every error."
+if "-q" in args:
+    i = args.index("-q"); question = args[i + 1]; del args[i:i + 2]
+text = open(args[0], encoding="utf-8", errors="replace").read() if args and args[0] != "-" else sys.stdin.read()
+msgs = [
+    {"role": "user", "content": question},
+    {"role": "assistant", "content": None, "tool_calls": [{"id": "t1", "type": "function", "function": {"name": "read", "arguments": "{}"}}]},
+    {"role": "tool", "tool_call_id": "t1", "content": text},
+]
+r = compress(msgs, model="claude-opus-4-20250514")
+out = next((m["content"] for m in r.messages if m.get("role") == "tool"), text)
+print(out if isinstance(out, str) else str(out))
+print(f"\n[headroom] {r.tokens_before} -> {r.tokens_after} tokens", file=sys.stderr)
