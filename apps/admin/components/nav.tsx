@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-const ITEMS = [['/', 'Overview'], ['/customers', 'Customers'], ['/engine', 'Signal engine'], ['/sending', 'Sending & QA'], ['/jobs', 'Jobs & integrations'], ['/audit', 'Audit log']] as const;
+const ITEMS = [['/', 'Overview'], ['/growth', 'Growth'], ['/customers', 'Customers'], ['/engine', 'Signal engine'], ['/sending', 'Sending & QA'], ['/jobs', 'Jobs & integrations'], ['/audit', 'Audit log'], ['/settings', 'Settings']] as const;
 
 export function Nav() {
   const p = usePathname();

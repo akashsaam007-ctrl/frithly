@@ -8,6 +8,7 @@ import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
 import { learnAll, learnWorkspace } from './jobs/learn';
 import { poolDaily } from './jobs/pool';
+import { costSnapshot, founderAlerts, founderMail, morningDigest, notify, purgeActivity, weeklyReport } from './jobs/founder';
 import { adminSetting, log, pruneUnengaged, type SendingSwitch } from './lib';
 
 /**
@@ -40,6 +41,12 @@ const Q = {
   integrations: 'integrations-tick',
   pool: 'pool-tick',
   calendarSync: 'calendar-sync',
+  founderAlerts: 'founder-alerts',
+  founderDigest: 'founder-digest',
+  founderWeekly: 'founder-weekly',
+  founderCosts: 'founder-costs',
+  founderMail: 'founder-mail',
+  founderTest: 'founder-test',
 } as const;
 
 for (const q of Object.values(Q)) await boss.createQueue(q).catch(() => undefined);
@@ -92,6 +99,18 @@ await boss.schedule(Q.sendTick, '* * * * *');
 await boss.schedule(Q.pollTick, '*/5 * * * *');
 await boss.schedule(Q.crm, '*/5 * * * *');
 await boss.schedule(Q.integrations, '*/5 * * * *');
+
+// The founder's side: alerts, digest, report, real costs, and emails sent from the admin app.
+await boss.work(Q.founderAlerts, one(() => founderAlerts()));
+await boss.work(Q.founderDigest, one(async () => { await morningDigest(); await purgeActivity(); }));
+await boss.work(Q.founderWeekly, one(() => weeklyReport()));
+await boss.work(Q.founderCosts, one(() => costSnapshot()));
+await boss.work<{ to: string; subject: string; text: string; replyTo?: string }>(Q.founderMail, one((d) => founderMail(d)));
+await boss.work(Q.founderTest, one(() => notify('test alert', 'Alerts reach you here. Nothing is wrong.')));
+await boss.schedule(Q.founderAlerts, '*/5 * * * *');
+await boss.schedule(Q.founderDigest, '30 8 * * *', null, { tz: 'Asia/Kolkata' });
+await boss.schedule(Q.founderWeekly, '45 8 * * 1', null, { tz: 'Asia/Kolkata' });
+await boss.schedule(Q.founderCosts, '15 */6 * * *');
 
 /** Web app can ask for an immediate scan or enrichment via these queues too. */
 log('worker', 'started', { queues: Object.values(Q) });

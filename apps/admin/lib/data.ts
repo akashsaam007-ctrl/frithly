@@ -1,40 +1,45 @@
 import 'server-only';
-import { ADDONS, PLANS, type PlanKey } from '@frithly/core';
-import { and, companies, count, credits, db, gte, like, monthKey, sql, usage, workspaces, eq, isNotNull } from './db';
-import { DEFAULT_COSTS, getSetting, type Costs } from './settings';
+export { mrrOf } from '@frithly/core';
+import { DEFAULT_COSTS, costOf, type UnitCosts, type Units } from '@frithly/core';
+import { and, companies, count, credits, db, gte, like, lt, monthKey, sql, usage, workspaces, eq, isNotNull } from './db';
+import { getSetting } from './settings';
 
 type WS = typeof workspaces.$inferSelect;
 export const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); };
 export const PAID = ['starter', 'pro', 'agency'];
 
-/** List-price monthly revenue: plan plus paid add-ons (free extras and Stripe discounts not counted). */
-export function mrrOf(w: Pick<WS, 'plan' | 'stripeSubscriptionId' | 'addons' | 'bonus'>) {
-  if (!PAID.includes(w.plan) || !w.stripeSubscriptionId) return 0;
-  let n = PLANS[w.plan as PlanKey].usd ?? 0;
-  for (const [k, q] of Object.entries(w.addons)) n += (ADDONS[k as keyof typeof ADDONS]?.usd ?? 0) * Math.max(0, q - (w.bonus[k] ?? 0));
-  return n;
-}
+/** Real spend saved by the worker every 6 hours (Anthropic admin key, LeadMagic balance). */
+export interface RealCosts { month: string; anthropicUsd?: number; anthropicAt?: string; lmBalance?: number; lmUsed?: number; lmAt?: string; error?: string }
 
 /**
- * Estimated cost this month per workspace, from what it used: AI drafts, paid email lookups, phones found, fit checks.
- * shortcut: unit costs are your own estimates (editable on Overview); scanning and hosting are not counted.
+ * Cost this month per workspace. With real totals for this month, each workspace's share of the real bill by usage;
+ * otherwise your unit estimates (editable in Settings).
  */
 export async function costsThisMonth(wsId?: string) {
-  const c = await getSetting<Costs>('costs', DEFAULT_COSTS);
+  const unit = await getSetting<UnitCosts>('costs', DEFAULT_COSTS);
+  const realRow = await getSetting<RealCosts | null>('realCosts', null);
   const ms = monthStart();
-  const byWs = wsId ? (col: Parameters<typeof eq>[0]) => eq(col, wsId) : () => undefined;
-  const [u, phones, fits] = await Promise.all([
-    db.select().from(usage).where(and(eq(usage.month, monthKey()), byWs(usage.workspaceId))),
-    db.select({ ws: credits.workspaceId, n: count() }).from(credits).where(and(like(credits.reason, 'Phone for%'), gte(credits.at, ms), byWs(credits.workspaceId))).groupBy(credits.workspaceId),
-    db.select({ ws: companies.workspaceId, n: count() }).from(companies).where(and(isNotNull(companies.fitCheckedAt), gte(companies.fitCheckedAt, ms), byWs(companies.workspaceId))).groupBy(companies.workspaceId),
+  // Totals need every workspace even when one is asked for, so shares add up to the real bill.
+  const [u, phones, fits, spent] = await Promise.all([
+    db.select().from(usage).where(eq(usage.month, monthKey())),
+    db.select({ ws: credits.workspaceId, n: count() }).from(credits).where(and(like(credits.reason, 'Phone for%'), gte(credits.at, ms))).groupBy(credits.workspaceId),
+    db.select({ ws: companies.workspaceId, n: count() }).from(companies).where(and(isNotNull(companies.fitCheckedAt), gte(companies.fitCheckedAt, ms))).groupBy(companies.workspaceId),
+    db.select({ ws: credits.workspaceId, n: sql<number>`coalesce(-sum(${credits.delta}), 0)::int` }).from(credits).where(and(lt(credits.delta, 0), sql`${credits.reason} not like 'pack%'`, gte(credits.at, ms))).groupBy(credits.workspaceId),
   ]);
-  const out = new Map<string, { ai: number; email: number; phone: number; fit: number; cost: number }>();
-  const get = (id: string) => out.get(id) ?? out.set(id, { ai: 0, email: 0, phone: 0, fit: 0, cost: 0 }).get(id)!;
+  const out = new Map<string, Units & { cost: number; real: boolean }>();
+  const get = (id: string) => out.get(id) ?? out.set(id, { ai: 0, email: 0, phone: 0, fit: 0, credits: 0, cost: 0, real: false }).get(id)!;
   for (const r of u) { const o = get(r.workspaceId); o.ai = r.aiDrafts; o.email = r.paidLookups; }
   for (const r of phones) get(r.ws).phone = r.n;
   for (const r of fits) get(r.ws).fit = r.n;
-  for (const o of out.values()) o.cost = o.ai * c.aiDraft + o.email * c.emailLookup + o.phone * c.phoneFound + o.fit * c.fitCheck;
-  return { rows: out, unit: c };
+  for (const r of spent) get(r.ws).credits = r.n;
+  const all = [...out.values()];
+  const real = realRow && realRow.month === monthKey() ? {
+    anthropicUsd: realRow.anthropicUsd ?? 0, leadmagicUsd: (realRow.lmUsed ?? 0) * (unit.leadmagicCredit ?? 0),
+    aiUnitsAll: all.reduce((a, x) => a + x.ai + x.fit, 0), creditsAll: all.reduce((a, x) => a + x.credits, 0),
+  } : null;
+  for (const o of all) { const c = costOf(o, unit, real); o.cost = c.usd; o.real = c.real; }
+  if (wsId) for (const k of [...out.keys()]) if (k !== wsId) out.delete(k);
+  return { rows: out, unit, real: realRow, isReal: !!real && (real.anthropicUsd > 0 || real.leadmagicUsd > 0) };
 }
 
 /** Counts by queue and state from the worker's queue tables. Empty if the worker never ran against this database. */

@@ -12,6 +12,7 @@ import { revalidatePath } from 'next/cache';
 import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
 import { enqueue } from '@/lib/queue';
+import { emailRules } from '@/lib/settings';
 import { saveCrm } from '@/lib/crm';
 import { importCompanies, normDomain } from '@/lib/companies';
 import { ADDON_PRICE, checkoutUrl, creditPackUrl, portalUrl, stripe, type CheckoutPlan } from '@/lib/billing';
@@ -28,7 +29,8 @@ async function oppCtx(ws: WS, id: string) {
     .where(and(eq(opportunities.id, id), eq(opportunities.workspaceId, ws.id)));
   return r;
 }
-const checkBase = (ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>>>) => ({
+const checkBase = async (ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>>>) => ({
+  rules: await emailRules(),
   companyName: r.c.name, domain: r.c.domain, contactRole: r.ct?.role ?? null, signalLabel: r.s?.label ?? null,
   emailStatus: r.ct?.emailStatus ?? 'none', signature: ws.sending?.signature, postalAddress: ws.sending?.postalAddress, optOutLine: ws.sending?.optOutLine,
 });
@@ -60,7 +62,7 @@ async function draftFor(ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>
     stack: stack.filter((x) => x.category !== 'DISQUALIFIER').map((x) => ({ label: x.label, evidence: x.evidence ?? '' })),
     hypothesis: r.o.hypothesis, angle: r.o.angle,
     step: { index: 0, brief: 'Signal, what it usually causes, proof, one easy question' },
-  }, checkBase(ws, r));
+  }, (await checkBase(ws, r)));
 }
 
 export async function clearNotes(): R {
@@ -79,7 +81,7 @@ export async function approve(id: string, subject?: string, body?: string): R {
   const sj = subject ?? d?.subject ?? '', bd = body ?? d?.body ?? '';
   if (!sj || !bd) return { err: 'There’s no draft yet. It’s written once we find the right person.' };
   if (coldEmailBlocked(r.c.country, r.c.domain)) return { err: `${r.c.name}: ${COLD_EMAIL_BLOCKED_REASON}` };
-  const failed = checkEmail({ ...checkBase(ws, r), subject: sj, body: bd }).filter((c) => !c.pass);
+  const failed = checkEmail({ ...(await checkBase(ws, r)), subject: sj, body: bd }).filter((c) => !c.pass);
   if (failed.length) return { err: `${r.c.name} can’t be approved yet: ${failed[0].label.toLowerCase()}.` };
   const [hit] = await db.select().from(suppressions).where(and(inArray(suppressions.email, [r.ct!.email!.toLowerCase(), `@${r.c.domain}`])));
   if (hit && (hit.workspaceId === ws.id || hit.workspaceId === null)) return { err: `${r.c.name} is on your do-not-contact list.` };
@@ -161,7 +163,7 @@ export async function approveFollowup(id: string, step: number, subject: string,
   const r = await oppCtx(ws, id);
   if (!r) return {};
   const [en] = await db.select({ steps: sequences.steps }).from(enrollments).innerJoin(sequences, eq(sequences.id, enrollments.sequenceId)).where(eq(enrollments.opportunityId, id)).limit(1);
-  const failed = checkEmail({ ...checkBase(ws, r), subject: subject || 'same thread reply', body, stepKind: stepKindOf((en?.steps ?? []) as SeqStep[], step) }).filter((c) => !c.pass);
+  const failed = checkEmail({ ...(await checkBase(ws, r)), subject: subject || 'same thread reply', body, stepKind: stepKindOf((en?.steps ?? []) as SeqStep[], step) }).filter((c) => !c.pass);
   if (failed.length) return { err: `Fix first: ${failed[0].label.toLowerCase()}.` };
   await upsertDraft(id, step, subject, body, true);
   await db.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.opportunityId, id), eq(tasks.type, 'review'), isNull(tasks.doneAt)));

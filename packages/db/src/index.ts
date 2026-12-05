@@ -5,7 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 
 export * from './schema';
 export { schema };
-export { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, isNotNull, like, lt, lte, max, ne, notLike, or, sql, sum } from 'drizzle-orm';
+export { and, asc, count, countDistinct, desc, eq, gt, gte, ilike, inArray, isNull, isNotNull, like, lt, lte, max, ne, notLike, or, sql, sum } from 'drizzle-orm';
 
 const g = globalThis as unknown as { __frithlySql?: postgres.Sql };
 
@@ -57,3 +57,4 @@ export async function lookupBalance(ws: typeof schema.workspaces.$inferSelect, m
 }
 
 
+export { workspaceFacts } from './facts';

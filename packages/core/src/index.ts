@@ -11,3 +11,4 @@ export * from './crm';
 export * from './mailhosts';
 export * from './senddns';
 export * from './analytics';
+export * from './growth';

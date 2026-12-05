@@ -399,3 +399,6 @@ footer.lp-f{padding:32px 0;border-top:1px solid var(--line);color:var(--mut);fon
 /* "View as user" from the admin app: impossible to miss, sits above the page */
 .viewas{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;background:#1F2937;color:#fff;font-size:13px}
 .viewas .btn{background:#fff}
+
+/* One upgrade or trial nudge at a time, above the page */
+.nudge{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 16px 0;padding:10px 14px;border-radius:12px;background:#FFF6E6;border:1px solid #F3D9A8;font-size:13.5px}

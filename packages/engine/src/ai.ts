@@ -109,6 +109,7 @@ ${ctx.step.kind && ctx.step.kind !== 'first' ? FOLLOW_UP[ctx.step.kind] : ''}
 ${ctx.fresh ? `New since your last email, and related to what you first wrote about: ${ctx.fresh.label}${ctx.fresh.evidence ? ` ("${ctx.fresh.evidence.slice(0, 200)}")` : ''}. Open with it in one plain line as the reason you're writing again (like "saw you've also opened a second ops role since I wrote"), then tie it to the same friction. Same rules for public facts only: never mention DNS, certificates or that you were watching them.` : ''}
 ${prev}
 ${RULES.replace('{first name}', first)}
+${checkBase.rules?.banned?.length ? `Never use these words or phrases: ${checkBase.rules.banned.join(', ')}.` : ''}${checkBase.rules?.maxWords ? `\nKeep the message under ${checkBase.rules.maxWords} words.` : ''}
 Reply as JSON: {"subject":"","body":""}`;
 
   let feedback = '';

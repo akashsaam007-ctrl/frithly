@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { desc, db, eq, ilike, inArray, mailboxes, members, monthKey, or, usage, users, workspaces, and } from '@/lib/db';
+import { healthScore } from '@frithly/core';
+import { desc, db, workspaceFacts, eq, ilike, inArray, mailboxes, members, monthKey, or, usage, users, workspaces, and } from '@/lib/db';
 import { mrrOf, wsIntegrationErrors } from '@/lib/data';
 import { PLAN_NAME, ago, day, usd } from '@/lib/fmt';
 
@@ -18,6 +19,7 @@ export default async function Customers({ searchParams }: { searchParams: Promis
     .leftJoin(usage, and(eq(usage.workspaceId, workspaces.id), eq(usage.month, monthKey())))
     .where(ids ? inArray(workspaces.id, ids) : undefined)
     .orderBy(desc(workspaces.createdAt)).limit(100);
+  const facts = new Map((await workspaceFacts(db, rows.map((r) => r.w.id))).map((f) => [f.id, f]));
 
   return (
     <>
@@ -27,13 +29,14 @@ export default async function Customers({ searchParams }: { searchParams: Promis
       <section className="card">
         {rows.length ? (
           <div className="tw"><table>
-            <thead><tr><th>Workspace</th><th>Owner</th><th>Plan</th><th>Trial / renews</th><th className="r">Companies this month</th><th className="r">MRR</th><th>Signed up</th><th>Flags</th></tr></thead>
+            <thead><tr><th>Workspace</th><th>Owner</th><th>Health</th><th>Plan</th><th>Trial / renews</th><th className="r">Companies this month</th><th className="r">MRR</th><th>Signed up</th><th>Flags</th></tr></thead>
             <tbody>{rows.map(({ w, owner, u }) => {
               const errs = wsIntegrationErrors(w);
               return (
                 <tr key={w.id}>
                   <td><Link className="b" href={`/customers/${w.id}`}>{w.name}</Link><div className="xs mut">{w.website ?? ''}</div></td>
                   <td className="sm">{owner}</td>
+                  <td>{(() => { const f = facts.get(w.id); if (!f) return '—'; const h = healthScore(f); return <span className={`chip ${h.band === 'healthy' ? 'ok' : h.band === 'watch' ? 'warn' : 'bad'}`} title={h.reasons.join(' · ')}>{h.score}</span>; })()}</td>
                   <td>{PLAN_NAME[w.plan]}</td>
                   <td className="sm">{w.plan === 'trial' ? `ends ${day(w.trialEndsAt)}` : w.periodEndsAt ? day(w.periodEndsAt) : '—'}</td>
                   <td className="r num">{u?.opportunities ?? 0}</td>

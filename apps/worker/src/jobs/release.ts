@@ -1,8 +1,8 @@
 import { and, companies, contacts, credits, db, desc, drafts, eq, inArray, isNotNull, isNull, ne, or, monthKey, opportunities, signals, usage, users, workspaces } from '@frithly/db';
-import { PLANS, TRIAL_RELEASE_DAYS, lifeOf, matchCombo, planLimits, personaFor, type PlanKey } from '@frithly/core';
+import { PLANS, TRIAL_RELEASE_DAYS, lifeOf, matchCombo, planLimits, personaFor, type EmailRules, type PlanKey } from '@frithly/core';
 import { discoverHiring, findPeople, findPhone, normalizePhone, pickContact, scanSite, summarizeSite, writeEmail, writeHypothesis } from '@frithly/engine';
 import { findEmailFor } from '../email';
-import { bumpUsage, log, todayIn } from '../lib';
+import { adminSetting, bumpUsage, log, todayIn } from '../lib';
 import { rescorePool } from './scan';
 
 /**
@@ -128,7 +128,7 @@ export async function enrichOpportunity(oppId: string) {
       hypothesis, angle,
       step: { index: 0, brief: 'Signal, what it usually causes, proof, one easy question' },
     },
-    { companyName: co.name, domain: co.domain, contactRole: contact.role, signalLabel: sig.label, emailStatus: contact.emailStatus, signature: s?.signature, postalAddress: s?.postalAddress, optOutLine: s?.optOutLine },
+    { rules: await adminSetting<EmailRules>('emailRules', {}), companyName: co.name, domain: co.domain, contactRole: contact.role, signalLabel: sig.label, emailStatus: contact.emailStatus, signature: s?.signature, postalAddress: s?.postalAddress, optOutLine: s?.optOutLine },
   );
   if (draft.subject) {
     await db.insert(drafts).values({ opportunityId: opp.id, stepIndex: 0, subject: draft.subject, body: draft.body }).onConflictDoNothing();

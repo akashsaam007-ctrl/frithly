@@ -1,10 +1,9 @@
 import Link from 'next/link';
 import { PLANS, type PlanKey } from '@frithly/core';
-import { and, count, credits, db, eq, gte, mailboxes, stripeEvents, sum, workspaces } from '@/lib/db';
+import { and, count, credits, db, eq, gte, mailboxes, monthKey, stripeEvents, sum, workspaces } from '@/lib/db';
 import { PAID, costsThisMonth, monthStart, mrrOf, queueStats, wsIntegrationErrors } from '@/lib/data';
 import { pct, usd, usd2 } from '@/lib/fmt';
 import { Flash } from '@/components/flash';
-import { setCosts } from '../actions';
 
 export default async function Overview({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const { msg } = await searchParams;
@@ -36,7 +35,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     const ws = paying.filter((w) => w.plan === p);
     return { p, n: ws.length, mrr: ws.reduce((a, w) => a + mrrOf(w), 0), addons: ws.reduce((a, w) => a + mrrOf(w) - (PLANS[p].usd ?? 0), 0) };
   });
-  const margins = all.map((w) => ({ w, rev: mrrOf(w), ...(cost.rows.get(w.id) ?? { cost: 0, ai: 0, email: 0, phone: 0, fit: 0 }) }))
+  const margins = all.map((w) => ({ w, rev: mrrOf(w), ...(cost.rows.get(w.id) ?? { cost: 0, ai: 0, email: 0, phone: 0, fit: 0, credits: 0, real: false }) }))
     .filter((r) => r.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15);
   const alerts = [
     failed24 && { t: `${failed24} jobs failed in the last 24 hours`, href: '/jobs' },
@@ -72,21 +71,19 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         </section>
 
         <section className="card">
-          <h2>Unit costs (your estimates)</h2>
-          <form action={setCosts} className="col" style={{ gap: 10 }}>
-            <div className="row wrap" style={{ gap: 12 }}>
-              <label className="f">AI email draft<input name="aiDraft" type="number" step="0.001" min="0" defaultValue={cost.unit.aiDraft} /></label>
-              <label className="f">Paid email lookup<input name="emailLookup" type="number" step="0.001" min="0" defaultValue={cost.unit.emailLookup} /></label>
-              <label className="f">Phone found<input name="phoneFound" type="number" step="0.01" min="0" defaultValue={cost.unit.phoneFound} /></label>
-              <label className="f">Fit check<input name="fitCheck" type="number" step="0.001" min="0" defaultValue={cost.unit.fitCheck} /></label>
-            </div>
-            <div className="row"><span className="xs mut f1">Set these to what Anthropic, LeadMagic and your email finder actually charge you. Margins below use them.</span><button className="btn s">Save</button></div>
-          </form>
+          <h2>Costs this month</h2>
+          <dl className="kv">
+            <dt>Anthropic (AI)</dt><dd className="num">{cost.real?.month === monthKey() && cost.real.anthropicUsd !== undefined ? `${usd2(cost.real.anthropicUsd)} real` : 'not connected'}</dd>
+            <dt>LeadMagic credits used</dt><dd className="num">{cost.real?.month === monthKey() && cost.real.lmUsed !== undefined ? `${Math.round(cost.real.lmUsed).toLocaleString()} credits · ${usd2(cost.real.lmUsed * (cost.unit.leadmagicCredit ?? 0))}` : 'not connected'}{cost.real?.lmBalance !== undefined ? ` · ${Math.round(cost.real.lmBalance).toLocaleString()} left` : ''}</dd>
+            <dt>Margins below use</dt><dd>{cost.isReal ? <span className="chip ok">real costs, shared by usage</span> : <span className="chip warn">your estimates</span>}</dd>
+          </dl>
+          {cost.real?.error && <p className="xs" style={{ color: 'var(--bad)', marginBottom: 0 }}>Last check failed: {cost.real.error}</p>}
+          <p className="xs mut" style={{ marginBottom: 0 }}><Link href="/settings">Settings</Link> has unit costs and how to connect real ones.</p>
         </section>
       </div>
 
       <section className="card">
-        <h2>Margin watch: highest cost this month</h2>
+        <h2>Margin watch: highest cost this month {cost.isReal ? <span className="chip ok">real</span> : <span className="chip warn">estimated</span>}</h2>
         {margins.length ? (
           <div className="tw"><table>
             <thead><tr><th>Workspace</th><th>Plan</th><th className="r">AI drafts</th><th className="r">Paid lookups</th><th className="r">Phones</th><th className="r">Fit checks</th><th className="r">Est. cost</th><th className="r">Revenue</th><th className="r">Margin</th></tr></thead>

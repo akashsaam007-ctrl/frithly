@@ -1,9 +1,10 @@
 import 'server-only';
 import { cache } from 'react';
 import {
-  and, companies, count, credits, db, deals, eq, gte, inArray, isNotNull, isNull, lte, mailboxes, messages, monthKey, opportunities, sql, tasks, usage,
+  and, companies, count, credits, db, deals, eq, gte, inArray, isNotNull, isNull, lte, mailboxes, meetings, messages, monthKey, opportunities, sql, tasks, usage,
 } from '@/lib/db';
-import { PLANS, mailboxCap, planLimits, type PlanKey } from '@frithly/core';
+import { PLANS, flagsFor, mailboxCap, nudgeFor, planLimits, type PlanKey } from '@frithly/core';
+import { featureFlags } from '@/lib/settings';
 import { currentSession, requireWorkspace, type WS } from '@/lib/auth';
 
 export const planKey = (ws: WS): PlanKey => (ws.plan === 'expired' ? 'trial' : ws.plan) as PlanKey;
@@ -54,7 +55,12 @@ export const shellCtx = cache(async () => {
   ].filter((n) => n.w > cleared).sort((a, b) => b.w.getTime() - a.w.getTime()).slice(0, 12);
   const trialLeft = ws.plan === 'trial' && ws.trialEndsAt ? Math.max(0, Math.ceil((ws.trialEndsAt.getTime() - Date.now()) / 86_400_000)) : null;
   const sess = (await currentSession())?.s;
+  const meetings30 = trialLeft !== null && trialLeft <= 3 ? (await db.select({ n: count() }).from(meetings).where(and(eq(meetings.workspaceId, ws.id), gte(meetings.startsAt, new Date(Date.now() - 30 * 86_400_000)))))[0]?.n ?? 0 : 0;
   return {
+    /** One upgrade or trial nudge, only when it's true right now. */
+    nudge: nudgeFor({ plan: ws.plan, trialLeft, used: u?.opportunities ?? 0, limit: lim.month, credits: cr.left, creditsTotal: cr.total, meetings30 }),
+    /** Feature flags switched on for this workspace in the admin app. */
+    flags: flagsFor(await featureFlags(), ws.id),
     /** The founder is viewing as this user from the admin app. */
     viewAs: sess?.impersonatedBy ? { by: sess.impersonatedBy, readOnly: sess.readOnly, suspended: !!ws.suspended } : null,
     user: { name: user.name ?? user.email.split('@')[0], email: user.email },

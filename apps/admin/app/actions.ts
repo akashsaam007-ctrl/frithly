@@ -2,11 +2,11 @@
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import Stripe from 'stripe';
-import { ADDONS, PLANS, sha256, token, type PlanKey } from '@frithly/core';
-import { adminImpersonations, adminNotes, and, companies, credits, db, eq, mailboxes, ne, orgs, sql, workspaces, type SQL } from '@/lib/db';
+import { ADDONS, PLANS, sha256, token, type EmailRules, type Flag, type PlanKey, type UnitCosts } from '@frithly/core';
+import { adminImpersonations, adminNotes, and, companies, credits, db, eq, mailboxes, ne, orgs, sql, users, workspaces, type SQL } from '@/lib/db';
 import { audit, requireAdmin, signIn, signOut } from '@/lib/auth';
-import { boss } from '@/lib/queue';
-import { getSetting, putSetting, type Costs, type Sending } from '@/lib/settings';
+import { boss, send } from '@/lib/queue';
+import { getSetting, putSetting, type Sending } from '@/lib/settings';
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? '').trim();
 const int = (f: FormData, k: string) => Math.trunc(Number(f.get(k) ?? 0)) || 0;
@@ -141,7 +141,7 @@ export async function resetOnboarding(f: FormData) {
 export async function retune(f: FormData) {
   const a = await requireAdmin();
   const w = await ws(str(f, 'ws'));
-  await (await boss()).send('learn-workspace', { wsId: w.id }, { singletonKey: w.id, retryLimit: 1 });
+  await send('learn-workspace', { wsId: w.id }, { singletonKey: w.id, retryLimit: 1 });
   await audit(a.email, 'retune.run', { workspaceId: w.id });
   done(wsPath(w.id), 'Re-tuning queued; it runs within a minute.');
 }
@@ -153,7 +153,7 @@ export async function resync(f: FormData) {
   const ints = { ...(w.integrations ?? {}) } as Record<string, unknown>;
   for (const k of Object.keys(ints)) if (ints[k] && typeof ints[k] === 'object') ints[k] = { ...(ints[k] as object), lastError: null };
   await db.update(workspaces).set({ integrations: ints as typeof w.integrations, crm: w.crm ? { ...w.crm, lastError: null } : w.crm }).where(eq(workspaces.id, w.id));
-  await (await boss()).send('calendar-sync', { wsId: w.id }, { singletonKey: w.id, retryLimit: 1 });
+  await send('calendar-sync', { wsId: w.id }, { singletonKey: w.id, retryLimit: 1 });
   await audit(a.email, 'integrations.resync', { workspaceId: w.id });
   done(wsPath(w.id), 'Errors cleared and a sync queued. If a token is truly expired, the error comes back and they need to reconnect.');
 }
@@ -199,10 +199,64 @@ export async function setSending(f: FormData) {
 
 export async function setCosts(f: FormData) {
   const a = await requireAdmin();
-  const next: Costs = { aiDraft: Number(f.get('aiDraft')) || 0, emailLookup: Number(f.get('emailLookup')) || 0, phoneFound: Number(f.get('phoneFound')) || 0, fitCheck: Number(f.get('fitCheck')) || 0 };
+  const num = (k: string) => Math.max(0, Number(f.get(k)) || 0);
+  const next: UnitCosts = { aiDraft: num('aiDraft'), emailLookup: num('emailLookup'), phoneFound: num('phoneFound'), fitCheck: num('fitCheck'), leadmagicCredit: num('leadmagicCredit') };
   await audit(a.email, 'costs.set', { before: await getSetting('costs', null), after: next });
   await putSetting('costs', next, a.email);
-  done('/', 'Unit costs saved.');
+  done('/settings', 'Unit costs saved.');
+}
+
+/* ---------- settings: alerts, email rules, flags ---------- */
+export async function testAlert() {
+  const a = await requireAdmin();
+  await send('founder-test', {});
+  await audit(a.email, 'alerts.test');
+  done('/settings', 'Test alert queued. It reaches Slack and your email within a minute if the worker has ALERT_SLACK_WEBHOOK and ALERT_EMAIL set.');
+}
+
+export async function setEmailRules(f: FormData) {
+  const a = await requireAdmin();
+  const banned = [...new Set(str(f, 'banned').split(/[\n,]+/).map((w) => w.trim().toLowerCase()).filter((w) => w.length > 1))].slice(0, 300);
+  const words = (k: string) => { const n = int(f, k); return n >= 30 && n <= 200 ? n : undefined; };
+  const next: EmailRules = { banned, maxWords: words('maxWords'), execMaxWords: words('execMaxWords') };
+  await audit(a.email, 'email_rules.set', { before: await getSetting('emailRules', null), after: next });
+  await putSetting('emailRules', next, a.email);
+  done('/settings', `Email rules saved: ${banned.length} blocked word${banned.length === 1 ? '' : 's'}. New drafts and checks use them now.`);
+}
+
+export async function flagAction(f: FormData) {
+  const a = await requireAdmin();
+  const flags = await getSetting<Record<string, Flag>>('flags', {});
+  const before = JSON.parse(JSON.stringify(flags));
+  const name = str(f, 'name').toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 40);
+  const op = str(f, 'op');
+  if (!name) done('/settings', 'Give the flag a name.');
+  const fl = (flags[name] ??= { workspaces: [] });
+  if (op === 'create') fl.note = str(f, 'note') || fl.note;
+  else if (op === 'all') fl.all = !fl.all;
+  else if (op === 'add') {
+    const q = str(f, 'ws');
+    const [w] = await db.select({ id: workspaces.id }).from(workspaces).where(/^[0-9a-f-]{36}$/.test(q) ? eq(workspaces.id, q) : eq(workspaces.name, q)).limit(1);
+    if (!w) done('/settings', `No workspace called “${q}”.`);
+    fl.workspaces = [...new Set([...(fl.workspaces ?? []), w.id])];
+  } else if (op === 'remove') fl.workspaces = (fl.workspaces ?? []).filter((x) => x !== str(f, 'ws'));
+  else if (op === 'delete') delete flags[name];
+  await putSetting('flags', flags, a.email);
+  await audit(a.email, `flag.${op}`, { target: name, before: before[name] ?? null, after: flags[name] ?? null });
+  done('/settings', op === 'delete' ? `Flag ${name} deleted.` : `Flag ${name} saved.`);
+}
+
+/* ---------- emails to customers ---------- */
+/** Goes from the system address with your email as reply-to, so replies reach you. Sent by the worker. */
+export async function sendFounderEmail(f: FormData) {
+  const a = await requireAdmin();
+  const w = await ws(str(f, 'ws'));
+  const subject = str(f, 'subject').slice(0, 200), text = String(f.get('body') ?? '').trim().slice(0, 5000);
+  if (!subject || !text) done(str(f, 'back') || wsPath(w.id), 'Write a subject and a message first.');
+  const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, w.ownerId));
+  await send('founder-mail', { to: owner.email, subject, text, replyTo: a.email }, { retryLimit: 2 });
+  await audit(a.email, `email.${str(f, 'kind') || 'custom'}`, { workspaceId: w.id, target: owner.email, after: { subject } });
+  done(str(f, 'back') || wsPath(w.id), `Email to ${owner.email} queued; it goes out within a minute. Replies come to ${a.email}.`);
 }
 
 /* ---------- signal engine ---------- */

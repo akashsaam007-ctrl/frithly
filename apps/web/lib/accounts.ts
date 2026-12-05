@@ -2,8 +2,9 @@ import 'server-only';
 import {
   and, companies, contacts, db, deals, desc, drafts, enrollments, eq, gte, inArray, messages, opportunities, sequences, signals, type SQL,
 } from '@/lib/db';
-import { MAX_LIFE, SUBTYPES, decay, footer, lifeOf, inEuUk, stepKindOf, type SeqStep, type StepKind, type Subtype } from '@frithly/core';
+import { type EmailRules, MAX_LIFE, SUBTYPES, decay, footer, lifeOf, inEuUk, stepKindOf, type SeqStep, type StepKind, type Subtype } from '@frithly/core';
 import type { WS } from '@/lib/auth';
+import { emailRules } from '@/lib/settings';
 
 export type Timing = 'Act today' | 'This week' | 'Soon';
 const CAT_FILTER: Record<string, string> = { LEADERSHIP: 'lead', EXPANSION: 'fund', HIRING_PAIN: 'hire', TECH_SHIFT: 'tool', COMPETITOR_PAIN: 'tool', UPMARKET_PREP: 'upmarket' };
@@ -23,12 +24,13 @@ export interface Account {
   enrollment: { status: string; step: number; reason: string | null } | null;
   deal: { stage: string } | null;
   activity: { t: string; w: string }[];
-  base: { companyName: string; domain: string; contactRole: string | null; signalLabel: string | null; emailStatus: string; emailConfidence?: 'high' | 'medium' | 'low' | null; signature: string; postalAddress: string; optOutLine: string };
+  base: { rules?: EmailRules; companyName: string; domain: string; contactRole: string | null; signalLabel: string | null; emailStatus: string; emailConfidence?: 'high' | 'medium' | 'low' | null; signature: string; postalAddress: string; optOutLine: string };
   footer: string;
   seq: { channel: string; day: number }[];
 }
 
 export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200): Promise<Account[]> {
+  const rules = await emailRules();
   const rows = await db.select({ o: opportunities, c: companies }).from(opportunities)
     .innerJoin(companies, eq(companies.id, opportunities.companyId))
     .where(and(eq(opportunities.workspaceId, ws.id), where)).orderBy(desc(opportunities.score)).limit(limit);
@@ -93,7 +95,7 @@ export async function loadAccounts(ws: WS, where: SQL | undefined, limit = 200):
       enrollment: e ? { status: e.status, step: e.stepIndex, reason: e.stoppedReason } : null,
       deal: dls.find((x) => x.companyId === c.id) ? { stage: dls.find((x) => x.companyId === c.id)!.stage } : null,
       activity,
-      base: { companyName: c.name, domain: c.domain, contactRole: ct?.role ?? null, signalLabel: top?.label ?? null, emailStatus: ct?.emailStatus ?? 'none', emailConfidence: ct?.emailConfidence ?? null, signature: s?.signature ?? '', postalAddress: s?.postalAddress ?? '', optOutLine: s?.optOutLine ?? '' },
+      base: { rules, companyName: c.name, domain: c.domain, contactRole: ct?.role ?? null, signalLabel: top?.label ?? null, emailStatus: ct?.emailStatus ?? 'none', emailConfidence: ct?.emailConfidence ?? null, signature: s?.signature ?? '', postalAddress: s?.postalAddress ?? '', optOutLine: s?.optOutLine ?? '' },
       footer: inEuUk(c.country, c.domain) ? footEu : foot,
       seq: (seq?.steps ?? []).map((x) => ({ channel: x.channel, day: x.day })),
     };

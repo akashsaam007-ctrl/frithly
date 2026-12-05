@@ -1,10 +1,10 @@
 import {
   and, asc, desc, gt, ne, or, companies, contacts, db, drafts, enrollments, eq, isNotNull, isNull, lte, mailboxes, messages, opportunities, sequences, signals, tasks, users, workspaces,
 } from '@frithly/db';
-import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type PlanKey, type SeqStep, addDays, allPass, checkEmail, mailboxCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
+import { PLANS, SEQ_PRESETS, coldEmailBlocked, stepKindOf, type EmailRules, type PlanKey, type SeqStep, addDays, allPass, checkEmail, mailboxCap, footer, inEuUk, nextInWindow, inWindow, sendGapMs, token, unsubscribeHeaders } from '@frithly/core';
 import { sendMail, writeEmail, type MailboxRow } from '@frithly/engine';
 import { countSource } from '../email';
-import { bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
+import { adminSetting, bumpUsage, isSuppressed, log, todayIn, windowOf } from '../lib';
 
 const APP_URL = process.env.APP_URL ?? 'http://localhost:3000';
 
@@ -36,7 +36,7 @@ export async function autoApprove() {
       .limit(100);
     for (const { o, d, c, ct, sig } of rows) {
       if (!ct.email || ct.emailConfidence !== 'high' || coldEmailBlocked(c.country, c.domain)) continue;
-      const checks = checkEmail({ companyName: c.name, domain: c.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine, subject: d.subject, body: d.body });
+      const checks = checkEmail({ rules: await adminSetting<EmailRules>('emailRules', {}), companyName: c.name, domain: c.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine, subject: d.subject, body: d.body });
       if (!allPass(checks) || await isSuppressed(ws.id, ct.email)) continue;
       await db.update(drafts).set({ approvedAt: new Date() }).where(eq(drafts.id, d.id));
       await db.update(opportunities).set({ status: 'approved', actedAt: new Date() }).where(eq(opportunities.id, o.id));
@@ -194,7 +194,7 @@ async function runStep(e: typeof enrollments.$inferSelect) {
     }
     const fresh = kind === 'close' ? null : await relatedFreshSignal(co.id, sig ?? undefined, prev.at(-1)?.at ?? e.startedAt ?? null);
     const [owner] = await db.select().from(users).where(eq(users.id, ws.ownerId));
-    const checkBase = { companyName: co.name, domain: co.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine };
+    const checkBase = { rules: await adminSetting<EmailRules>('emailRules', {}), companyName: co.name, domain: co.domain, contactRole: ct.role, signalLabel: sig?.label, emailStatus: ct.emailStatus, emailConfidence: ct.emailConfidence, signature: s.signature, postalAddress: s.postalAddress, optOutLine: s.optOutLine };
     const w = await writeEmail({
       senderName: owner?.name ?? ws.name, senderCompany: ws.name, offer: ws.profile?.offer ?? '', proofPoint: ws.profile?.proofPoint ?? '',
       company: { name: co.name, domain: co.domain, industry: co.industry }, contact: { name: ct.name, role: ct.role },

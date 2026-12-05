@@ -2,9 +2,6 @@ import 'server-only';
 import { adminSettings, db, eq } from './db';
 
 export interface Sending { all?: boolean; providers?: string[]; reason?: string }
-/** Your unit costs, for the margin estimate. USD. */
-export interface Costs { aiDraft: number; emailLookup: number; phoneFound: number; fitCheck: number }
-export const DEFAULT_COSTS: Costs = { aiDraft: 0.01, emailLookup: 0.03, phoneFound: 0.3, fitCheck: 0.005 };
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
   const [r] = await db.select().from(adminSettings).where(eq(adminSettings.key, key));

@@ -16,7 +16,17 @@ export interface CheckInput {
   maxWords?: number;
   /** Follow-ups are judged as follow-ups: the thread already carries the signal, and a close-out needs no question. */
   stepKind?: 'first' | 'nudge' | 'angle' | 'close';
+  /** Set by the founder in the admin app, no deploy needed. */
+  rules?: EmailRules | null;
 }
+
+/** Extra banned words and word limits for first emails. Empty = the built-in rules only. */
+export interface EmailRules { banned?: string[]; maxWords?: number; execMaxWords?: number }
+
+const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Banned words or phrases found in the text, whole words only. */
+export const bannedIn = (text: string, banned?: string[]) =>
+  (banned ?? []).map((w) => w.trim()).filter(Boolean).filter((w) => new RegExp(`(^|[^\\p{L}])${esc(w)}($|[^\\p{L}])`, 'iu').test(text));
 
 export interface CheckResult {
   id: string;
@@ -61,7 +71,8 @@ export function checkEmail(i: CheckInput): CheckResult[] {
   const b = coreBody(i.body, i.signature);
   const kind0 = i.stepKind ?? 'first';
   // Follow-ups are shorter than the first email; execs get less either way.
-  const cap = kind0 === 'close' ? 45 : kind0 === 'nudge' ? 60 : kind0 === 'angle' ? (isExec(i.contactRole) ? 60 : 70) : isExec(i.contactRole) ? 60 : i.maxWords ?? 80;
+  const cap = kind0 === 'close' ? 45 : kind0 === 'nudge' ? 60 : kind0 === 'angle' ? (isExec(i.contactRole) ? 60 : 70) : isExec(i.contactRole) ? i.rules?.execMaxWords ?? 60 : i.rules?.maxWords ?? i.maxWords ?? 80;
+  const banned = bannedIn(`${i.subject}\n${b}`, i.rules?.banned);
   const words = wordCount(b);
   const firstLine = (b.split(/\n+/)[0] ?? '').toLowerCase();
   const sigWords = (i.signalLabel ?? '').toLowerCase().split(/\W+/).filter((w) => w.length > 4);
@@ -96,6 +107,7 @@ export function checkEmail(i: CheckInput): CheckResult[] {
       tip: 'No dashes, flattery, “hope this finds you”, “just bumping this”, “most teams think… in reality”, bullet lists, exclamation marks or emojis. Read it out loud.',
     },
     { id: 'buzz', pass: !BUZZ.test(b) && !CALL_PUSH.test(b) && !/https?:\/\/|www\./i.test(b), label: 'No buzzwords, links or call requests', tip: 'Plain verbs, no links, and no “15-minute call” until they reply.' },
+    ...(i.rules?.banned?.length ? [{ id: 'banned', pass: !banned.length, label: banned.length ? `No blocked words (${banned.join(', ')})` : 'No blocked words', tip: 'These words are on Frithly’s blocked list. Rephrase without them.' }] : []),
     {
       id: 'verified',
       pass: i.emailStatus === 'valid' && i.emailConfidence !== 'low',

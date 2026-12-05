@@ -48,6 +48,13 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
   const [modal, setModal] = useState<React.ReactNode>(null);
   const [pending, start] = useTransition();
   const tt = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Which pages get used (for the founder's growth view). Fire-and-forget; never blocks navigation.
+  useEffect(() => {
+    try { navigator.sendBeacon('/api/a', new Blob([JSON.stringify({ p: path })], { type: 'application/json' })); } catch { /* ignore */ }
+  }, [path]);
+  const [hidden, setHidden] = useState<string | null>(null);
+  useEffect(() => { try { setHidden(localStorage.getItem('fr_nudge_hidden')); } catch { /* storage off */ } }, []);
+  const nudge = ctx.nudge && ctx.nudge.id !== hidden && !path.startsWith('/app/billing') ? ctx.nudge : null;
   const toast = useCallback((t: string, undo?: Toast['undo']) => {
     setToast({ t, undo }); clearTimeout(tt.current); tt.current = setTimeout(() => setToast(null), 5000);
   }, []);
@@ -110,6 +117,13 @@ export function ShellRoot({ ctx, children }: { ctx: ShellCtx; children: React.Re
           </div>
         </aside>
         <main className="main" id="main">
+          {nudge && (
+            <div className="nudge" role="status">
+              <span className="f1">{nudge.text}</span>
+              <Link href={nudge.href} className="btn s p">{nudge.cta}</Link>
+              <button className="btn s" onClick={() => { try { localStorage.setItem('fr_nudge_hidden', nudge.id); } catch { /* storage off */ } setHidden(nudge.id); }}>Not now</button>
+            </div>
+          )}
           {ctx.viewAs && (
             <div className="viewas" role="status">
               <span><b>Viewing as {ctx.user.email}</b> · {ctx.ws.name}{ctx.viewAs.suspended ? ' · suspended' : ''} · {ctx.viewAs.readOnly ? 'Read-only' : 'Changes allowed, and logged'}</span>

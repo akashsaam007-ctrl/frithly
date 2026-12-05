@@ -17,6 +17,8 @@ export const users = pgTable('users', {
   id: id(),
   email: text('email').notNull().unique(),
   name: text('name'),
+  /** Last time they used the app (updated at most every 10 minutes). */
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
   createdAt: created(),
 });
 
@@ -596,3 +598,12 @@ export const adminImpersonations = pgTable('admin_impersonations', {
   usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: created(),
 });
+
+/** Pages signed-in users open in the app (first-party, no visitor tracking). Kept 180 days. */
+export const activity = pgTable('activity', {
+  id: id(),
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  path: text('path').notNull(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index('activity_ws_at').on(t.workspaceId, t.at), index('activity_at').on(t.at)]);

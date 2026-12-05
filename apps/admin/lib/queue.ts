@@ -11,3 +11,10 @@ export function boss() {
   })();
   return g.__boss;
 }
+
+/** Send a job, creating its queue first if the worker hasn't yet (a new queue, or the worker not redeployed). */
+export async function send(name: string, data: object, opts: Parameters<PgBoss['send']>[2] = {}) {
+  const b = await boss();
+  if (!(await b.getQueue(name))) await b.createQueue(name).catch(() => undefined);
+  return b.send(name, data, opts);
+}

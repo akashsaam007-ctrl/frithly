@@ -1,28 +1,30 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { planLimits, type PlanKey } from '@frithly/core';
+import { PLANS, founderEmail, healthScore, planLimits, trialStatus, upgradeSignal, usageChange, views7, type Outreach, type PlanKey } from '@frithly/core';
 import {
-  adminAudit, adminNotes, and, companies, count, db, lookupBalance, desc, eq, gte, mailboxes, members, messages, monthKey, opportunities, signals, sql, usage, users, workspaces,
+  activity, adminAudit, adminNotes, and, companies, count, db, lookupBalance, workspaceFacts, desc, eq, gte, mailboxes, members, messages, monthKey, opportunities, signals, sql, usage, users, workspaces,
 } from '@/lib/db';
 import { costsThisMonth, mrrOf, wsIntegrationErrors } from '@/lib/data';
 import { PLAN_NAME, ago, day, pct, usd, usd2 } from '@/lib/fmt';
 import { Flash } from '@/components/flash';
 import { Confirm } from '@/components/nav';
 import {
-  addNote, applyDiscount, extendTrial, grantLookups, pauseMailbox, resetOnboarding, resync, retune, setBonus, setPlan, suspend, unpauseMailbox, unsuspend, viewAs,
+  addNote, applyDiscount, sendFounderEmail, extendTrial, grantLookups, pauseMailbox, resetOnboarding, resync, retune, setBonus, setPlan, suspend, unpauseMailbox, unsuspend, viewAs,
 } from '../../../actions';
 
 const INT_NAME: Record<string, string> = { google: 'Google Calendar', microsoft: 'Outlook calendar', calcom: 'Cal.com', calendly: 'Calendly', slack: 'Slack', zapier: 'Zapier' };
 
-export default async function Customer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string }> }) {
+export default async function Customer({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; compose?: string }> }) {
   const { id } = await params;
-  const { msg } = await searchParams;
+  const { msg, compose } = await searchParams;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const [w] = await db.select().from(workspaces).where(eq(workspaces.id, id));
   if (!w) notFound();
   const d14 = new Date(Date.now() - 14 * 86_400_000);
-  const [team, [u], bal, cost, mbs, mstats, opps, rejected, [pending], notes, log] = await Promise.all([
-    db.select({ email: users.email, role: members.role }).from(members).innerJoin(users, eq(users.id, members.userId)).where(eq(members.workspaceId, id)),
+  const [[facts], pages, team, [u], bal, cost, mbs, mstats, opps, rejected, [pending], notes, log] = await Promise.all([
+    workspaceFacts(db, [id]),
+    db.select({ path: activity.path, n: count() }).from(activity).where(and(eq(activity.workspaceId, id), gte(activity.at, d14))).groupBy(activity.path).orderBy(desc(count())).limit(8),
+    db.select({ email: users.email, name: users.name, role: members.role }).from(members).innerJoin(users, eq(users.id, members.userId)).where(eq(members.workspaceId, id)),
     db.select().from(usage).where(and(eq(usage.workspaceId, id), eq(usage.month, monthKey()))),
     lookupBalance(w, planLimits((w.plan === 'expired' ? 'trial' : w.plan) as PlanKey, w.addons).lookupCredits),
     costsThisMonth(id),
@@ -41,12 +43,19 @@ export default async function Customer({ params, searchParams }: { params: Promi
     db.select().from(adminNotes).where(eq(adminNotes.workspaceId, id)).orderBy(desc(adminNotes.createdAt)).limit(20),
     db.select().from(adminAudit).where(eq(adminAudit.workspaceId, id)).orderBy(desc(adminAudit.at)).limit(20),
   ]);
-  const c = cost.rows.get(id) ?? { ai: 0, email: 0, phone: 0, fit: 0, cost: 0 };
+  const c = cost.rows.get(id) ?? { ai: 0, email: 0, phone: 0, fit: 0, credits: 0, cost: 0, real: false };
   const rev = mrrOf(w);
   const errs = wsIntegrationErrors(w);
   const tuning = w.prefs?.tuning?.subtypes ?? {};
   const hidden = <input type="hidden" name="ws" value={id} />;
   const back = <input type="hidden" name="back" value={`/customers/${id}`} />;
+  const health = healthScore(facts);
+  const trial = trialStatus(facts), up = upgradeSignal(facts), change = usageChange(facts);
+  const owner = team.find((t) => t.role === 'owner') ?? team[0];
+  const kind: Outreach = (['checkin', 'stuck', 'convert', 'upgrade'] as const).find((k) => k === compose)
+    ?? (up ? 'upgrade' : trial?.stage === 'hot' ? 'convert' : trial?.stage === 'risk' ? 'stuck' : 'checkin');
+  const founder = process.env.ADMIN_NAME ?? (process.env.ADMIN_EMAIL ?? '').split('@')[0].replace(/^\w/, (c) => c.toUpperCase());
+  const draft = founderEmail(kind, { first: (owner?.name ?? '').split(' ')[0], company: w.name, reasons: up?.reasons ?? trial?.reasons ?? health.reasons, daysLeft: trial?.daysLeft, to: up?.to, founder });
   const connected = Object.entries(w.integrations ?? {}).filter(([k, v]) => k !== 'bookingLink' && v);
 
   return (
@@ -58,6 +67,39 @@ export default async function Customer({ params, searchParams }: { params: Promi
         <form action={viewAs} className="ml">{hidden}<button className="btn p" title="Opens their workspace read-only for 1 hour; logged">View as user</button></form>
       </div>
       <Flash msg={msg} />
+
+      <div className="grid">
+        <section className="card">
+          <h2>Health and buying signals</h2>
+          <div className="row" style={{ alignItems: 'baseline', gap: 8 }}><b style={{ fontSize: 28 }} className="num">{health.score}</b><span className={`chip ${health.band === 'healthy' ? 'ok' : health.band === 'watch' ? 'warn' : 'bad'}`}>{health.band === 'healthy' ? 'Healthy' : health.band === 'watch' ? 'Watch' : 'At risk'}</span></div>
+          {health.reasons.length > 0 && <p className="sm" style={{ margin: '6px 0 0' }}>{health.reasons.join(' · ')}</p>}
+          {trial && trial.stage !== 'ok' && <p className="sm" style={{ margin: '8px 0 0' }}><span className={`chip ${trial.stage === 'hot' ? 'ok' : 'bad'}`}>{trial.stage === 'hot' ? 'Close to buying' : 'Trial slipping'}</span> {trial.daysLeft} days left · {trial.reasons.join(' · ')}</p>}
+          {up && <p className="sm" style={{ margin: '8px 0 0' }}><span className="chip acc">Ready for {PLANS[up.to].name}</span> {up.reasons.join(' · ')}</p>}
+          {change && <p className="sm" style={{ margin: '8px 0 0' }}><span className={`chip ${change.kind === 'spike' ? 'ok' : 'warn'}`}>{change.kind === 'spike' ? 'Spike' : 'Drop'}</span> {change.text}</p>}
+          <hr />
+          <dl className="kv">
+            <dt>Last seen</dt><dd>{ago(facts.lastSeen)}</dd>
+            <dt>Page views, 7 days</dt><dd className="num">{views7(facts)}</dd>
+            <dt>Billing page, 14 days</dt><dd>{facts.billingViews14 ? `${facts.billingViews14}× · last ${ago(facts.lastBillingView)}` : 'not opened'}</dd>
+            <dt>Sent · replies (14d)</dt><dd className="num">{facts.sent14} · {facts.replies14}</dd>
+            <dt>Meetings (30d)</dt><dd className="num">{facts.meetings30}</dd>
+            <dt>Most used</dt><dd className="sm">{pages.length ? pages.map((p) => `${p.path.replace('/app', '') || '/'} (${p.n})`).join(', ') : '—'}</dd>
+          </dl>
+        </section>
+
+        <section className="card" id="email">
+          <h2>Email {owner?.email ?? 'the owner'}</h2>
+          <div className="row wrap g6" style={{ marginBottom: 10 }}>
+            {(['checkin', 'stuck', 'convert', 'upgrade'] as const).map((k) => <Link key={k} href={`/customers/${id}?compose=${k}#email`} className={`chip${k === kind ? ' acc' : ''}`}>{{ checkin: 'Check-in', stuck: 'Help getting started', convert: 'Trial ending', upgrade: 'Upgrade' }[k]}</Link>)}
+          </div>
+          <form action={sendFounderEmail} className="col" style={{ gap: 8 }} key={kind}>{hidden}{back}
+            <input type="hidden" name="kind" value={kind} />
+            <input name="subject" defaultValue={draft.subject} aria-label="Subject" />
+            <textarea name="body" defaultValue={draft.body} rows={9} aria-label="Message" />
+            <div className="row"><span className="xs mut f1">From the Frithly address; replies go to you. Edit it so it sounds like you.</span><Confirm msg={`Send this to ${owner?.email}?`} className="btn p">Send</Confirm></div>
+          </form>
+        </section>
+      </div>
 
       <div className="grid">
         <section className="card">
