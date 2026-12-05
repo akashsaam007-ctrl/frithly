@@ -1,6 +1,7 @@
 import { PgBoss } from 'pg-boss';
 import { applySecrets } from '@frithly/core';
-import { appSecrets, db } from '@frithly/db';
+import { appSecrets, companies, db, eq, makeAiMeter, opportunities } from '@frithly/db';
+import { aiScope, setAiMeter } from '@frithly/engine';
 import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, findContactPhone, lookupCompany, releaseAll } from './jobs/release';
 import { syncCrmAll } from './jobs/crm';
@@ -20,6 +21,16 @@ const loadKeys = async () => {
 };
 await loadKeys();
 setInterval(loadKeys, 60_000).unref();
+
+// Daily AI caps, per workspace and in total (admin → Settings). A job over a cap fails instead of spending.
+setAiMeter(makeAiMeter(db));
+/** Run a job with its workspace known to the AI meter. */
+const asWs = async <T>(kind: 'opp' | 'company', id: string, fn: () => Promise<T>) => {
+  const [r] = kind === 'opp'
+    ? await db.select({ ws: opportunities.workspaceId }).from(opportunities).where(eq(opportunities.id, id))
+    : await db.select({ ws: companies.workspaceId }).from(companies).where(eq(companies.id, id));
+  return aiScope.run({ ws: r?.ws }, fn);
+};
 
 /**
  * Background worker. Runs on the VPS (outbound port 25 only when EMAIL_FINDER=smtp).
@@ -70,9 +81,9 @@ await boss.work(Q.scanTick, one(async () => {
     await boss.send(Q.scanCompany, { companyId: c.id }, { singletonKey: c.id, retryLimit: 1 });
   }
 }));
-await boss.work<{ companyId: string }>(Q.scanCompany, { batchSize: 1, localConcurrency: Number(process.env.SCAN_CONCURRENCY ?? 4) }, one((d: { companyId: string }) => scanCompany(d.companyId)));
+await boss.work<{ companyId: string }>(Q.scanCompany, { batchSize: 1, localConcurrency: Number(process.env.SCAN_CONCURRENCY ?? 4) }, one((d: { companyId: string }) => asWs('company', d.companyId, () => scanCompany(d.companyId))));
 await boss.work(Q.releaseTick, one(() => releaseAll((oppId) => boss.send(Q.enrich, { oppId }, { singletonKey: oppId, retryLimit: 2, retryDelay: 300 }))));
-await boss.work<{ oppId: string }>(Q.enrich, { batchSize: 1, localConcurrency: Number(process.env.ENRICH_CONCURRENCY ?? 3) }, one((d: { oppId: string }) => enrichOpportunity(d.oppId)));
+await boss.work<{ oppId: string }>(Q.enrich, { batchSize: 1, localConcurrency: Number(process.env.ENRICH_CONCURRENCY ?? 3) }, one((d: { oppId: string }) => asWs('opp', d.oppId, () => enrichOpportunity(d.oppId))));
 /** SENDING_DISABLED=1: scan, score and draft, but never send. For test machines and hosts that forbid outbound email. */
 const sendingOff = process.env.SENDING_DISABLED === '1';
 if (sendingOff) log('worker', 'sending disabled: nothing will be emailed', {});
@@ -90,8 +101,8 @@ await boss.work<{ companyId: string; hold?: string }>(Q.lookup, { batchSize: 1, 
 
 /* The self-filling list: daily discovery per workspace, then a fit check per new company. */
 await boss.work(Q.discoverTick, one(() => discoverAll((wsId) => boss.send(Q.discover, { wsId }, { singletonKey: wsId, retryLimit: 1 }))));
-await boss.work<{ wsId: string }>(Q.discover, { batchSize: 1, localConcurrency: 1 }, one((d: { wsId: string }) => discoverForWorkspace(d.wsId, (companyId) => boss.send(Q.fit, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
-await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => checkFit(d.companyId, (companyId) => boss.send(Q.scanCompany, { companyId }, { singletonKey: companyId, retryLimit: 1 }))));
+await boss.work<{ wsId: string }>(Q.discover, { batchSize: 1, localConcurrency: 1 }, one((d: { wsId: string }) => aiScope.run({ ws: d.wsId }, () => discoverForWorkspace(d.wsId, (companyId) => boss.send(Q.fit, { companyId }, { singletonKey: companyId, retryLimit: 1 })))));
+await boss.work<{ companyId: string }>(Q.fit, { batchSize: 1, localConcurrency: 2 }, one((d: { companyId: string }) => asWs('company', d.companyId, () => checkFit(d.companyId, (companyId) => boss.send(Q.scanCompany, { companyId }, { singletonKey: companyId, retryLimit: 1 })))));
 
 await boss.work(Q.crm, one(() => syncCrmAll()));
 await boss.work(Q.integrations, one(() => integrationsAll()));

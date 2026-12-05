@@ -2,7 +2,7 @@ import {
   DEFAULT_COSTS, PLANS, costOf, healthScore, mrrOf, trialStatus, upgradeSignal, usageChange, type PlanKey, type UnitCosts,
 } from '@frithly/core';
 import {
-  activity, adminSettings, and, companies, count, credits, db, eq, gte, isNotNull, like, lt, mailboxes, monthKey, sql, billingEvents, usage, workspaceFacts, workspaces,
+  activity, adminSettings, and, rateLimits, securityEvents, companies, count, credits, db, eq, gte, isNotNull, like, lt, mailboxes, monthKey, sql, billingEvents, usage, workspaceFacts, workspaces,
 } from '@frithly/db';
 import { anthropicMonthUsd, leadmagicCredits, postSlack, sendSystemMail } from '@frithly/engine';
 import { adminSetting, log } from '../lib';
@@ -61,6 +61,12 @@ export async function founderAlerts() {
   for (const w of await db.select().from(workspaces)) {
     for (const [k, v] of Object.entries(w.integrations ?? {})) if (v && typeof v === 'object' && 'lastError' in v && v.lastError) want(`int:${w.id}:${k}`, `${w.name}: ${k} broke (${String(v.lastError).slice(0, 120)})`);
     if (w.crm?.lastError) want(`int:${w.id}:crm`, `${w.name}: CRM sync broke (${w.crm.lastError.slice(0, 120)})`);
+  }
+
+  // A daily AI cap reached: work stopped for that workspace (or everyone) until midnight UTC.
+  for (const e of await db.select().from(securityEvents).where(and(eq(securityEvents.kind, 'ai.cap'), gte(securityEvents.at, new Date(now - 86_400_000))))) {
+    const w = e.workspaceId ? (await db.select({ n: workspaces.name }).from(workspaces).where(eq(workspaces.id, e.workspaceId)))[0]?.n : null;
+    want(`aicap:${e.workspaceId ?? 'all'}:${today}`, w ? `${w} hit its daily AI limit; its AI work is paused until midnight UTC` : 'The total daily AI limit was hit; all AI work is paused until midnight UTC');
   }
 
   if (fresh.length) await notify(fresh.length === 1 ? fresh[0].line : `${fresh.length} things need you`, `${fresh.map((f) => `• ${f.line}`).join('\n')}\n\n${ADMIN()}`);
@@ -184,7 +190,12 @@ export async function founderMail(d: { to: string; subject: string; text: string
   log('founder-mail', `sent "${d.subject}" to ${d.to}`);
 }
 
-/** Page views older than 180 days go. */
-export const purgeActivity = () => db.delete(activity).where(lt(activity.at, new Date(Date.now() - 180 * 86_400_000)));
+/** Page views and security events older than 180 days go; rate-limit counters older than 2 days too. */
+export async function purgeActivity() {
+  const old = new Date(Date.now() - 180 * 86_400_000);
+  await db.delete(activity).where(lt(activity.at, old));
+  await db.delete(securityEvents).where(lt(securityEvents.at, old));
+  await db.delete(rateLimits).where(lt(rateLimits.windowStart, new Date(Date.now() - 2 * 86_400_000)));
+}
 
 export const planName = (p: string) => PLANS[p as PlanKey]?.name ?? p;

@@ -622,3 +622,21 @@ export const appSecrets = pgTable('app_secrets', {
   updatedBy: text('updated_by').notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Fixed-window counters for rate limits and daily caps (no Redis needed). key = what is limited + who. */
+export const rateLimits = pgTable('rate_limits', {
+  key: text('key').primaryKey(),
+  windowStart: timestamp('window_start', { withTimezone: true }).notNull().defaultNow(),
+  count: integer('count').notNull().default(0),
+});
+
+/** Customer-side security events (wrong codes, limits hit, exports, top-up grants, AI caps). Kept 180 days. */
+export const securityEvents = pgTable('security_events', {
+  id: id(),
+  at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+  kind: text('kind').notNull(),
+  workspaceId: uuid('workspace_id'),
+  userId: uuid('user_id'),
+  ip: text('ip'),
+  detail: jsonb('detail'),
+}, (t) => [index('security_events_at').on(t.at), index('security_events_kind').on(t.kind, t.at)]);

@@ -13,3 +13,4 @@ export * from './senddns';
 export * from './analytics';
 export * from './growth';
 export * from './secrets';
+export * from './disposable';

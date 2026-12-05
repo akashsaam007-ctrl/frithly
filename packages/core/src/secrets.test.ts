@@ -16,3 +16,13 @@ describe('keys from the admin app', () => {
     expect(tail4('sk-ant-123456789')).toBe('…6789');
   });
 });
+
+describe('disposable emails', () => {
+  it('refuses throwaway inboxes and their subdomains only', async () => {
+    const { isDisposable } = await import('./disposable');
+    expect(isDisposable('a@mailinator.com')).toBe(true);
+    expect(isDisposable('a@x.yopmail.com')).toBe(true);
+    expect(isDisposable('ann@acme.com')).toBe(false);
+    expect(isDisposable('ann@notmailinator.com')).toBe(false);
+  });
+});

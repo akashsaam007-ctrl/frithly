@@ -159,6 +159,7 @@ export function SettingsView(p: { finding: Finding; tab: string; me: string; own
     <div className="card pad col g12" style={{ maxWidth: 760 }}>
       <div className="row wrap"><div className="col f1"><strong>Export everything</strong><span className="sm mut">Companies, people, signals, emails, replies, deals and tasks as JSON.</span></div><a className="btn" href="/api/export/all"><Ico k="down" s={16} /> Export</a></div>
       <div className="row wrap" style={{ borderTop: '1px solid var(--line2)', paddingTop: 12 }}><div className="col f1"><strong>Show onboarding again</strong><span className="sm mut">Walk through setup from the start. Your data stays.</span></div><form action={restartOnboarding}><button className="btn">Start onboarding</button></form></div>
+      <div className="row wrap" style={{ borderTop: '1px solid var(--line2)', paddingTop: 12 }}><div className="col f1"><strong>Sign out of all devices</strong><span className="sm mut">Ends every session on every browser and phone, including this one. Use it if a device was lost or shared.</span></div><form action="/api/auth/signout-all" method="post"><button className="btn">Sign out everywhere</button></form></div>
       <div className="row wrap" style={{ borderTop: '1px solid var(--line2)', paddingTop: 12 }}><div className="col f1"><strong>Delete your data</strong><span className="sm mut">Email privacy@frithly.com and we delete the workspace and everything in it within 30 days.</span></div></div>
     </div>
   );

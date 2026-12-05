@@ -7,10 +7,11 @@ import { inferIcp, readBrand, scanSite, summarizeSite } from '@frithly/engine';
 import { requireUser } from '@/lib/auth';
 import { importCompanies, normDomain } from '@/lib/companies';
 import { enqueue } from '@/lib/queue';
+import { allow } from '@/lib/guard';
 
 /** Read the user's own site so "what you sell" starts filled in. */
 export async function readSite(raw: string): Promise<{ name?: string; sells?: string }> {
-  await requireUser();
+  if (!(await aiOk())) return {};
   const d = normDomain(raw);
   if (!d) return {};
   const s = await scanSite(d).catch(() => null);
@@ -22,9 +23,15 @@ export async function readSite(raw: string): Promise<{ name?: string; sells?: st
 type Suggested = { err?: string } & Partial<IcpSuggestion> & { site?: string; name?: string };
 
 /** Who they sell to, from any of their own words. The AI reads it when there's a key; the plain reader fills any gap. */
+/** Onboarding's AI reads: 30 an hour per user, then the plain reader only. */
+async function aiOk() {
+  const { user } = await requireUser();
+  return allow(`onboard:u:${user.id}`, 30, 3600, { userId: user.id });
+}
+
 async function suggest(source: string, plainFallback: boolean): Promise<IcpSuggestion> {
   const plain = plainFallback ? parseBuyer(source) : { industries: [], sizes: [], countries: [], roles: '' };
-  const ai = process.env.ANTHROPIC_API_KEY
+  const ai = process.env.ANTHROPIC_API_KEY && (await aiOk())
     ? cleanPicks(await inferIcp(source, { industries: BUYER_INDUSTRIES, sizes: BUYER_SIZES, regions: BUYER_REGIONS }).catch(() => ({})))
     : cleanPicks({});
   return {

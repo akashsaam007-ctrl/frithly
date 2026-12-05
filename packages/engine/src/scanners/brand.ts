@@ -1,4 +1,5 @@
 import * as cheerio from 'cheerio';
+import { isPublicUrl } from '../ssrf';
 import { get } from '../http';
 
 /**
@@ -123,7 +124,15 @@ const MAX_LOGO_BYTES = 150_000;
 /** Download a logo and keep it as a data URL. Images only, small files only. */
 export async function fetchLogo(url: string): Promise<string | undefined> {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'FrithlyBot/1.0 (+https://frithly.com/bot)' } });
+    // Followed by hand so a redirect can't lead into this server's own network.
+    let u = new URL(url), r: Response | null = null;
+    for (let hop = 0; hop < 4 && !r; hop++) {
+      if (!(await isPublicUrl(u))) return undefined;
+      const x = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(10_000), headers: { 'user-agent': 'FrithlyBot/1.0 (+https://frithly.com/bot)' } });
+      const loc = x.status >= 300 && x.status < 400 ? x.headers.get('location') : null;
+      if (loc) u = new URL(loc, u); else r = x;
+    }
+    if (!r) return undefined;
     const type = (r.headers.get('content-type') ?? '').split(';')[0].trim();
     if (!r.ok || !/^image\/(png|jpeg|jpg|gif|webp|svg\+xml|x-icon|vnd\.microsoft\.icon)$/.test(type)) return undefined;
     const buf = Buffer.from(await r.arrayBuffer());

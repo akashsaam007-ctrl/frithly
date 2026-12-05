@@ -1,7 +1,6 @@
 import { db, waitlist } from '@/lib/db';
 import { sendSystemMail } from '@/lib/mailer';
-
-const hits = new Map<string, number[]>();
+import { allow, clientIp } from '@/lib/guard';
 
 /** Teaser waitlist. Saves to the database; if there's no database yet, emails the owner instead. */
 export async function POST(req: Request) {
@@ -11,12 +10,8 @@ export async function POST(req: Request) {
   const email = String(body.email ?? '').trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 200) return Response.json({ error: 'That email doesn’t look right. Check it and try again.' }, { status: 400 });
 
-  // Light rate limit per IP: 5 a minute.
-  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
-  const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < 60_000);
-  if (recent.length >= 5) return Response.json({ error: 'Too many tries. Wait a minute and try again.' }, { status: 429 });
-  hits.set(ip, [...recent, now]);
+  // Per IP, shared across server instances: 5 a minute.
+  if (process.env.DATABASE_URL && !(await allow(`waitlist:ip:${await clientIp()}`, 5, 60))) return Response.json({ error: 'Too many tries. Wait a minute and try again.' }, { status: 429 });
 
   const source = req.headers.get('referer') ?? null;
   if (process.env.DATABASE_URL) {

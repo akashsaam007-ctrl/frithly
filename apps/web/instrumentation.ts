@@ -9,4 +9,8 @@ export async function register() {
   };
   await load();
   setInterval(load, 60_000).unref();
+  // Daily AI caps apply to AI used from the app too (draft rewrites, onboarding).
+  const { makeAiMeter } = await import('@frithly/db');
+  const { setAiMeter } = await import('@frithly/engine');
+  setAiMeter(makeAiMeter(db));
 }

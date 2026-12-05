@@ -162,6 +162,13 @@
       "when": 1796445862250,
       "tag": "0022_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796492115107,
+      "tag": "0023_security",
+      "breakpoints": true
     }
   ]
 }

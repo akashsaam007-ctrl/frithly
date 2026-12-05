@@ -1,20 +1,26 @@
 import { companies, contacts, db, deals, eq, messages, opportunities, signals, tasks } from '@/lib/db';
 import { requireWorkspace } from '@/lib/auth';
+import { SLOW, allow, securityEvent } from '@/lib/guard';
 
-const csv = (rows: unknown[][]) => rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+// A cell starting with = + - @ (or a tab/CR) runs as a formula in Excel or Sheets: prefix a quote so it stays text.
+const cell = (v: unknown) => { const t = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`; };
+const csv = (rows: unknown[][]) => rows.map((r) => r.map(cell).join(',')).join('\n');
+const MAX_ROWS = 10_000;
 
 export async function GET(_req: Request, { params }: { params: Promise<{ kind: string }> }) {
-  const { ws } = await requireWorkspace();
+  const { ws, user } = await requireWorkspace();
   const kind = (await params).kind;
+  if (!(await allow(`export:ws:${ws.id}`, 20, 3600, { workspaceId: ws.id }))) return new Response(SLOW, { status: 429 });
+  await securityEvent('export', { workspaceId: ws.id, userId: user.id, detail: { kind } });
   if (kind === 'companies') {
     const rows = await db.select({ c: companies, o: opportunities, ct: contacts }).from(companies)
-      .leftJoin(opportunities, eq(opportunities.companyId, companies.id)).leftJoin(contacts, eq(contacts.id, opportunities.contactId)).where(eq(companies.workspaceId, ws.id));
+      .leftJoin(opportunities, eq(opportunities.companyId, companies.id)).leftJoin(contacts, eq(contacts.id, opportunities.contactId)).where(eq(companies.workspaceId, ws.id)).limit(MAX_ROWS);
     const body = csv([['Company', 'Website', 'Industry', 'Size', 'Country', 'Fit', 'Why now', 'Status', 'Contact', 'Role', 'Email', 'Email status'],
       ...rows.map(({ c, o, ct }) => [c.name, c.domain, c.industry, c.size, c.country, o?.score ?? '', o?.combo ?? '', o?.status ?? 'watching', ct?.name, ct?.role, ct?.email, ct?.emailStatus])]);
     return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="frithly-companies.csv"' } });
   }
   if (kind === 'people') {
-    const rows = await db.select({ p: contacts, c: companies.name }).from(contacts).innerJoin(companies, eq(companies.id, contacts.companyId)).where(eq(contacts.workspaceId, ws.id));
+    const rows = await db.select({ p: contacts, c: companies.name }).from(contacts).innerJoin(companies, eq(companies.id, contacts.companyId)).where(eq(contacts.workspaceId, ws.id)).limit(MAX_ROWS);
     const body = csv([['Name', 'Role', 'Company', 'Email', 'Email status', 'LinkedIn'], ...rows.map(({ p, c }) => [p.name, p.role, c, p.email, p.emailStatus, p.linkedinUrl])]);
     return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="frithly-people.csv"' } });
   }

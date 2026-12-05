@@ -5,17 +5,19 @@ import { ago } from '@/lib/fmt';
 import { getSetting } from '@/lib/settings';
 import { Flash } from '@/components/flash';
 import { Confirm } from '@/components/nav';
-import { flagAction, setCosts, setEmailRules, testAlert } from '../../actions';
+import { flagAction, setAiCaps, setCosts, setEmailRules, testAlert } from '../../actions';
+import { DEFAULT_AI_CAPS } from '@/lib/db';
 
 export default async function Settings({ searchParams }: { searchParams: Promise<{ msg?: string }> }) {
   const { msg } = await searchParams;
-  const [alerted, rules, flags, unit, real, names] = await Promise.all([
+  const [alerted, rules, flags, unit, real, names, caps] = await Promise.all([
     getSetting<Record<string, string>>('alerted', {}),
     getSetting<EmailRules>('emailRules', {}),
     getSetting<Record<string, Flag>>('flags', {}),
     getSetting<UnitCosts>('costs', DEFAULT_COSTS),
     getSetting<RealCosts | null>('realCosts', null),
     db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).limit(2000),
+    getSetting<typeof DEFAULT_AI_CAPS>('aiCaps', DEFAULT_AI_CAPS),
   ]);
   const flagWs = Object.values(flags).flatMap((f) => f.workspaces ?? []);
   const wsName = new Map((flagWs.length ? await db.select({ id: workspaces.id, name: workspaces.name }).from(workspaces).where(inArray(workspaces.id, flagWs)) : []).map((w) => [w.id, w.name]));
@@ -67,6 +69,17 @@ export default async function Settings({ searchParams }: { searchParams: Promise
           <form action={flagAction} className="row wrap">{hidden('op', 'create')}<input name="name" placeholder="flag-name" aria-label="Flag name" /><input name="note" placeholder="What it turns on" className="f1" aria-label="Note" /><button className="btn">Create flag</button></form>
           <p className="xs mut" style={{ margin: 0 }}>In code: <code>ctx.flags.includes(&apos;flag-name&apos;)</code> in the app, or <code>flagOn(flags, &apos;flag-name&apos;, ws.id)</code> on the server.</p>
           <datalist id="ws-names">{names.map((w) => <option key={w.id} value={w.name} />)}</datalist>
+        </section>
+
+        <section className="card stack">
+          <h2>AI spend limits</h2>
+          <form action={setAiCaps} className="col" style={{ gap: 10 }}>
+            <div className="row wrap" style={{ gap: 12 }}>
+              <label className="f">AI calls a day, per workspace<input name="perWorkspace" type="number" min="50" defaultValue={caps.perWorkspace} style={{ width: 120 }} /></label>
+              <label className="f">AI calls a day, all together<input name="total" type="number" min="500" defaultValue={caps.total} style={{ width: 120 }} /></label>
+            </div>
+            <div className="row"><span className="xs mut f1">Over a limit, AI work stops until midnight UTC and you get an alert, so a stuck loop or an abusive account can’t drain your Anthropic balance. A Scale workspace normally uses a few hundred a day.</span><Confirm msg="Change the AI limits?" className="btn">Save</Confirm></div>
+          </form>
         </section>
 
         <section className="card stack">

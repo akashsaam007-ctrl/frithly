@@ -20,3 +20,14 @@ describe('plans', () => {
     expect(planLimits('starter', { opportunities: 1 }).month).toBe(500);
   });
 });
+
+describe('plan limits match the published pricing', () => {
+  it.each([
+    ['starter', 250, 500, 2, 1],
+    ['pro', 650, 1500, 4, 3],
+    ['agency', 1600, 4000, 10, 10],
+  ] as const)('%s', (k, month, lookups, mailboxes, seats) => {
+    const l = planLimits(k, {});
+    expect([l.month, l.lookupCredits, l.mailboxes, l.seats]).toEqual([month, lookups, mailboxes, seats]);
+  });
+});

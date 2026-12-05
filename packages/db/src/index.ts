@@ -58,3 +58,4 @@ export async function lookupBalance(ws: typeof schema.workspaces.$inferSelect, m
 
 
 export { workspaceFacts } from './facts';
+export { AiCapReached, DEFAULT_AI_CAPS, hitLimit, makeAiMeter } from './limits';

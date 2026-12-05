@@ -348,3 +348,13 @@ export async function removeKey(f: FormData) {
   await audit(a.email, 'key.remove', { target: name, before: old ? { preview: old.preview } : null });
   done('/keys', `${name} removed. Apps fall back to their server setting, if any, within a minute.`);
 }
+
+/** Daily AI-call ceilings (per workspace, and all together). Over a cap, AI work stops until midnight UTC. */
+export async function setAiCaps(f: FormData) {
+  const a = await requireAdmin();
+  const n = (k: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, int(f, k)));
+  const next = { perWorkspace: n('perWorkspace', 50, 100_000), total: n('total', 500, 2_000_000) };
+  await audit(a.email, 'ai_caps.set', { before: await getSetting('aiCaps', null), after: next });
+  await putSetting('aiCaps', next, a.email);
+  done('/settings', `AI limits saved: ${next.perWorkspace.toLocaleString()} calls a day per workspace, ${next.total.toLocaleString()} in total.`);
+}

@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { isPublicUrl } from './ssrf';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -148,16 +149,26 @@ async function raw(urlStr: string, o: GetOpts): Promise<{ status: number; text: 
   if (refusal(group, s, p)) return null;
   await slot(group, s, p);
   try {
-    const r = await fetch(url, {
-      method: o.method ?? 'GET',
-      headers: {
-        'user-agent': UA, accept: o.json ? 'application/json' : 'text/html,application/xhtml+xml,*/*',
-        ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}), ...o.headers,
-      },
-      body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
-      redirect: 'follow',
-      signal: AbortSignal.timeout(o.timeoutMs ?? 15000),
-    });
+    // Redirects are followed by hand so each hop is checked against private addresses too.
+    let r: Response | null = null;
+    for (let hop = 0; hop < 5; hop++) {
+      if (!(await isPublicUrl(url))) return null;
+      r = await fetch(url, {
+        method: o.method ?? 'GET',
+        headers: {
+          'user-agent': UA, accept: o.json ? 'application/json' : 'text/html,application/xhtml+xml,*/*',
+          ...(o.body !== undefined ? { 'content-type': 'application/json' } : {}), ...o.headers,
+        },
+        body: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(o.timeoutMs ?? 15000),
+      });
+      const loc = r.status >= 300 && r.status < 400 ? r.headers.get('location') : null;
+      if (!loc) break;
+      url = new URL(loc, url);
+      r = null;
+    }
+    if (!r) return null;
     const text = await r.text();
     const retryAfter = Number(r.headers.get('retry-after')) || undefined;
     // A refusal pauses the whole site. 404s and other 4xx are normal answers, not refusals.
@@ -165,7 +176,7 @@ async function raw(urlStr: string, o: GetOpts): Promise<{ status: number; text: 
     else if ((r.status === 403 || r.status === 401) && BLOCK_PAGE.test(text.slice(0, 4000))) strike(group, s, `HTTP ${r.status} block page`, retryAfter);
     else if (r.status < 400 && text.length < 20_000 && BLOCK_PAGE.test(text.slice(0, 4000)) && !o.json) strike(group, s, 'block page', retryAfter);
     else if (r.status < 400 && s.strikes) s.strikes = Math.max(0, s.strikes - 1);
-    return { status: r.status, text: text.slice(0, o.maxBytes ?? 2_000_000), url: r.url };
+    return { status: r.status, text: text.slice(0, o.maxBytes ?? 2_000_000), url: url.toString() };
   } catch {
     return null;
   }
@@ -194,7 +205,8 @@ export async function getBytes(urlStr: string, timeoutMs = 60000): Promise<Buffe
   if (refusal(group, s, p)) return null;
   await slot(group, s, p);
   try {
-    const r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(timeoutMs) });
+    if (!(await isPublicUrl(url))) return null;
+    const r = await fetch(url, { headers: { 'user-agent': UA }, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
     if (r.status === 429 || r.status === 503) { strike(group, s, `HTTP ${r.status}`); return null; }
     return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
   } catch { return null; }

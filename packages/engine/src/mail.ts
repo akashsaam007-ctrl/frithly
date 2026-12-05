@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { isPublicUrl } from './ssrf';
 import { ImapFlow } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import { decrypt, encrypt } from '@frithly/core';
@@ -122,6 +123,7 @@ export async function sendMail(mb: MailboxRow, m: OutMail): Promise<Sent> {
   }
   const google = mb.provider === 'google';
   const c = google ? GMAIL : (mb.config as unknown as SmtpConfig);
+  if (!google) await assertMailHosts(c);
   const auth = google ? { type: 'OAuth2' as const, user: mb.email, accessToken: await googleAccess(mb) } : { user: c.user, pass: decrypt(mb.secretEnc) };
   const t = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure, auth });
   const info = await t.sendMail({
@@ -136,8 +138,14 @@ export async function sendMail(mb: MailboxRow, m: OutMail): Promise<Sent> {
   return { messageId: info.messageId };
 }
 
+/** A customer's own SMTP/IMAP host must be on the public internet, never this server's network. */
+async function assertMailHosts(c: SmtpConfig) {
+  for (const h of [c.smtpHost, c.imapHost]) if (!(await isPublicUrl(new URL(`http://${h}`)).catch(() => false))) throw new Error(`${h} isn't a public mail server.`);
+}
+
 /** Log in to SMTP and IMAP without sending anything. Throws with a readable message. */
 export async function testSmtpImap(c: SmtpConfig, password: string) {
+  await assertMailHosts(c);
   const t = nodemailer.createTransport({ host: c.smtpHost, port: c.smtpPort, secure: c.smtpSecure, auth: { user: c.user, pass: password } });
   await t.verify().catch((e: Error) => { throw new Error(`Sending (SMTP) login failed: ${e.message}`); });
   const imap = new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapSecure, auth: { user: c.user, pass: password }, logger: false });
@@ -177,6 +185,7 @@ export async function fetchInbox(mb: MailboxRow): Promise<{ mails: InMail[]; cur
   }
   const google = mb.provider === 'google';
   const c = google ? GMAIL : (mb.config as unknown as SmtpConfig);
+  if (!google) await assertMailHosts(c);
   const auth = google ? { user: mb.email, accessToken: await googleAccess(mb) } : { user: c.user, pass: decrypt(mb.secretEnc) };
   const imap = new ImapFlow({ host: c.imapHost, port: c.imapPort, secure: c.imapSecure, auth, logger: false });
   await imap.connect();

@@ -3,7 +3,8 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { cache } from 'react';
 import { and, db, eq, gt, invites, isNull, members, otpCodes, sessions, users, workspaces } from '@frithly/db';
-import { otpCode, safeEqual, sha256, token } from '@frithly/core';
+import { isDisposable, otpCode, safeEqual, sha256, token } from '@frithly/core';
+import { SLOW, allow, clientIp, securityEvent } from './guard';
 import { sendSystemMail } from './mailer';
 
 const COOKIE = 'fr_s';
@@ -17,6 +18,13 @@ const validEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
 export async function sendCode(rawEmail: string): Promise<{ ok: true } | { ok: false; error: string }> {
   const email = normEmail(rawEmail);
   if (!validEmail(email)) return { ok: false, error: 'Enter a valid email address.' };
+  // Per address limits stop someone using us to spam many inboxes (the per-email limit is below).
+  if (!(await allow(`code:ip:${await clientIp()}`, 20, 3600))) return { ok: false, error: SLOW };
+  const [known] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+  if (!known && isDisposable(email)) {
+    await securityEvent('signup.disposable', { detail: { domain: email.split('@')[1] } });
+    return { ok: false, error: 'Use your work email. Temporary inboxes can’t start a trial.' };
+  }
   const hourAgo = new Date(Date.now() - 3_600_000);
   const recent = await db.select({ id: otpCodes.id }).from(otpCodes).where(and(eq(otpCodes.email, email), gt(otpCodes.createdAt, hourAgo)));
   if (recent.length >= 5) return { ok: false, error: 'Too many codes requested. Try again in an hour.' };
@@ -35,6 +43,7 @@ export async function sendCode(rawEmail: string): Promise<{ ok: true } | { ok: f
 export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ ok: true; isNew: boolean } | { ok: false; error: string }> {
   const email = normEmail(rawEmail);
   const code = rawCode.replace(/\D/g, '');
+  if (!(await allow(`verify:ip:${await clientIp()}`, 30, 600))) return { ok: false, error: SLOW };
   const [row] = await db.select().from(otpCodes)
     .where(and(eq(otpCodes.email, email), gt(otpCodes.expiresAt, new Date())))
     .orderBy(otpCodes.createdAt).limit(10)
@@ -43,6 +52,7 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<{ o
   if (row.attempts >= 5) return { ok: false, error: 'Too many wrong tries. Ask for a new code.' };
   if (!safeEqual(row.codeHash, sha256(`${email}:${code}`))) {
     await db.update(otpCodes).set({ attempts: row.attempts + 1 }).where(eq(otpCodes.id, row.id));
+    await securityEvent(row.attempts + 1 >= 5 ? 'signin.code_locked' : 'signin.code_wrong', { detail: { email } });
     return { ok: false, error: 'That code is not right. Check the latest email.' };
   }
   await db.update(otpCodes).set({ usedAt: new Date() }).where(eq(otpCodes.id, row.id));
@@ -60,6 +70,13 @@ export async function startSession(rawEmail: string, name?: string | null): Prom
   await db.insert(sessions).values({ id: sha256(t), userId: u.id, expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000) });
   (await cookies()).set(COOKIE, t, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: SESSION_DAYS * 86_400 });
   return isNew;
+}
+
+/** Sign out of every device: all of this user's sessions are deleted. */
+export async function signOutEverywhere(userId: string) {
+  await db.delete(sessions).where(eq(sessions.userId, userId));
+  (await cookies()).delete(COOKIE);
+  await securityEvent('signin.revoked_all', { userId });
 }
 
 export async function signOut() {

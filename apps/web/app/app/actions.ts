@@ -13,6 +13,8 @@ import { requireWorkspace, type WS } from '@/lib/auth';
 import { creditsLeft, planKey, todayIn, tzOf } from '@/lib/ctx';
 import { enqueue } from '@/lib/queue';
 import { emailRules } from '@/lib/settings';
+import { aiScope } from '@frithly/engine';
+import { SLOW, allow } from '@/lib/guard';
 import { saveCrm } from '@/lib/crm';
 import { importCompanies, normDomain } from '@/lib/companies';
 import { ADDON_PRICE, checkoutUrl, creditPackUrl, portalUrl, setItems, type CheckoutPlan } from '@/lib/billing';
@@ -38,6 +40,10 @@ const checkBase = async (ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx
  * Reserve lookups before a lookup starts, one workspace at a time, so requests made together can never take the
  * balance below zero. The worker keeps the hold (renamed) when it finds something and removes it when it doesn't.
  */
+/** Per-workspace ceilings on things that cost money each time (lookups, AI rewrites). */
+const tooFast = async (ws: WS, what: 'lookup' | 'rewrite') =>
+  !(await allow(`${what}:ws:${ws.id}`, what === 'lookup' ? 300 : 60, 3600, { workspaceId: ws.id }));
+
 async function hold(ws: WS, n: number, what: string): Promise<string | null> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`lookups:${ws.id}`}))`);
@@ -55,14 +61,16 @@ async function draftFor(ws: WS, r: NonNullable<Awaited<ReturnType<typeof oppCtx>
   if (!r.ct || !ws.profile) return null;
   const [owner] = await db.select().from(users).where(eq(users.id, ws.ownerId));
   const stack = await db.select().from(signals).where(and(eq(signals.companyId, r.c.id), eq(signals.verified, true))).orderBy(desc(signals.baseWeight)).limit(6);
-  return writeEmail({
+  const draftCtx = {
     senderName: owner?.name ?? ws.name, senderCompany: ws.name, offer: ws.profile.offer, proofPoint: ws.profile.proofPoint,
     company: { name: r.c.name, domain: r.c.domain, industry: r.c.industry }, contact: { name: r.ct.name, role: r.ct.role },
     signal: { type: r.s?.type ?? 'import', label: r.s?.label ?? '', detail: r.s?.evidence ?? r.s?.detail },
     stack: stack.filter((x) => x.category !== 'DISQUALIFIER').map((x) => ({ label: x.label, evidence: x.evidence ?? '' })),
     hypothesis: r.o.hypothesis, angle: r.o.angle,
     step: { index: 0, brief: 'Signal, what it usually causes, proof, one easy question' },
-  }, (await checkBase(ws, r)));
+  };
+  const base = await checkBase(ws, r);
+  return aiScope.run({ ws: ws.id }, () => writeEmail(draftCtx, base));
 }
 
 export async function clearNotes(): R {
@@ -148,6 +156,7 @@ export async function saveDraft(id: string, step: number, subject: string, body:
 
 export async function rewriteDraft(id: string): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'rewrite')) return { err: SLOW };
   const r = await oppCtx(ws, id);
   if (!r?.ct) return { err: 'We need a contact before writing a draft.' };
   if (!process.env.ANTHROPIC_API_KEY) return { err: 'Drafting is off: no Anthropic API key is set.' };
@@ -173,6 +182,7 @@ export async function approveFollowup(id: string, step: number, subject: string,
 
 export async function useContact(oppId: string, contactId: string): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'lookup')) return { err: SLOW };
   const r = await oppCtx(ws, oppId);
   const [ct] = await db.select().from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
   if (!r || !ct) return {};
@@ -192,6 +202,7 @@ export async function useContact(oppId: string, contactId: string): R {
 
 export async function findEmail(contactId: string): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'lookup')) return { err: SLOW };
   const [ct] = await db.select({ ct: contacts, c: companies.name }).from(contacts).innerJoin(companies, eq(companies.id, contacts.companyId)).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
   if (!ct) return {};
   if (ct.ct.emailStatus === 'valid') return { msg: `${ct.ct.name}’s email is already verified.` };
@@ -204,6 +215,7 @@ export async function findEmail(contactId: string): R {
 /** On request only: one person's phone. 10 lookups if found; free if not found, or if anyone in the workspace already revealed it. */
 export async function findPhone(contactId: string): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'lookup')) return { err: SLOW };
   const [ct] = await db.select().from(contacts).where(and(eq(contacts.id, contactId), eq(contacts.workspaceId, ws.id)));
   if (!ct) return {};
   if (ct.phone) return { msg: `${ct.name}’s phone is already here.` };
@@ -338,6 +350,7 @@ export async function deleteTask(id: string): R {
 /* ---------- Find & enrich ---------- */
 export async function lookupCompany(raw: string): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'lookup')) return { err: SLOW };
   const domain = normDomain(raw);
   if (!domain) return { err: 'That doesn’t look like a company website.' };
   const h = await hold(ws, LOOKUP_COST.email, domain);
@@ -350,6 +363,7 @@ export async function lookupCompany(raw: string): R {
 }
 export async function bulkLookup(list: string[]): R {
   const { ws } = await requireWorkspace();
+  if (await tooFast(ws, 'lookup')) return { err: SLOW };
   const ds = [...new Set(list.map(normDomain).filter(Boolean) as string[])];
   const { left } = await creditsLeft(ws);
   if (left < ds.length * LOOKUP_COST.email) return { err: lowOn(ds.length * LOOKUP_COST.email) };
