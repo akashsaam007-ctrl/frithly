@@ -70,7 +70,7 @@ export default async function Growth({ searchParams }: { searchParams: Promise<{
         {ups.length ? <div className="tw"><table>
           <thead><tr><th>Workspace</th><th>Now → next</th><th>Why</th><th className="r">MRR</th><th /></tr></thead>
           <tbody>{ups.map(({ f, u }) => (
-            <tr key={f.id}><td><Link className="b" href={`/customers/${f.id}`}>{f.name}</Link></td><td className="sm" style={{ whiteSpace: 'nowrap' }}>{PLAN_NAME[f.plan]} → {PLANS[u.to].name}</td><td className="sm">{u.reasons.join(' · ')}</td><td className="r num">{usd(mrrOf({ ...f, stripeSubscriptionId: f.paying ? 'x' : null }))}</td><td>{email(f.id, 'upgrade')}</td></tr>
+            <tr key={f.id}><td><Link className="b" href={`/customers/${f.id}`}>{f.name}</Link></td><td className="sm" style={{ whiteSpace: 'nowrap' }}>{PLAN_NAME[f.plan]} → {PLANS[u.to].name}</td><td className="sm">{u.reasons.join(' · ')}</td><td className="r num">{usd(mrrOf({ ...f, billingSubscriptionId: f.paying ? 'x' : null }))}</td><td>{email(f.id, 'upgrade')}</td></tr>
           ))}</tbody>
         </table></div> : <p className="empty">Nobody is near their limits.</p>}
       </section>

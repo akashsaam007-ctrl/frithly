@@ -81,8 +81,8 @@ describe('founder emails, mrr, flags, rules', () => {
     expect((e.body.match(/\?/g) ?? []).length).toBe(1);
   });
   it('mrr counts only paid add-ons on a live subscription', () => {
-    expect(mrrOf({ plan: 'pro', stripeSubscriptionId: 's', addons: { mailbox: 2 }, bonus: { mailbox: 1 } })).toBe(179 + 8); // one paid mailbox at $8; the other is a free extra
-    expect(mrrOf({ plan: 'pro', stripeSubscriptionId: null, addons: {} })).toBe(0);
+    expect(mrrOf({ plan: 'pro', billingSubscriptionId: 's', addons: { mailbox: 2 }, bonus: { mailbox: 1 } })).toBe(179 + 8); // one paid mailbox at $8; the other is a free extra
+    expect(mrrOf({ plan: 'pro', billingSubscriptionId: null, addons: {} })).toBe(0);
   });
   it('flags', () => {
     const f = { beta: { workspaces: ['a'] }, all: { all: true } };

@@ -15,7 +15,7 @@ import { enqueue } from '@/lib/queue';
 import { emailRules } from '@/lib/settings';
 import { saveCrm } from '@/lib/crm';
 import { importCompanies, normDomain } from '@/lib/companies';
-import { ADDON_PRICE, checkoutUrl, creditPackUrl, portalUrl, stripe, type CheckoutPlan } from '@/lib/billing';
+import { ADDON_PRICE, checkoutUrl, creditPackUrl, portalUrl, setItems, type CheckoutPlan } from '@/lib/billing';
 import { sendSystemMail } from '@/lib/mailer';
 
 type R = Promise<{ msg?: string; err?: string }>;
@@ -564,34 +564,32 @@ export async function buyCredits(): Promise<void> {
 }
 export async function billingPortal(): Promise<void> {
   const { ws } = await requireWorkspace();
-  if (!ws.stripeCustomerId) redirect('/app/billing');
-  redirect(await portalUrl(ws.stripeCustomerId));
+  if (!ws.billingCustomerId) redirect('/app/billing');
+  redirect(await portalUrl(ws));
+}
+/** Add or remove one unit of an add-on on their subscription (charged pro rata now). */
+async function changeAddon(key: keyof typeof ADDON_PRICE, by: 1 | -1): R {
+  const { ws } = await requireWorkspace();
+  const price = ADDON_PRICE[key]?.();
+  if (!ws.billingSubscriptionId) return by > 0 ? { err: 'Choose a plan first.' } : {};
+  if (!price) return by > 0 ? { err: 'This add-on isn’t set up yet.' } : {};
+  const have = (ws.addons[key] ?? 0) - (ws.bonus[key] ?? 0);
+  if (by > 0 && have >= ADDONS[key].max) return { err: 'That add-on is at its maximum.' };
+  await setItems(ws.billingSubscriptionId, (items) => {
+    const it = items.find((i) => i.price_id === price);
+    if (!it) return by > 0 ? [...items, { price_id: price, quantity: 1 }] : items;
+    it.quantity += by;
+    return items.filter((i) => i.quantity > 0);
+  });
+  return { msg: by > 0 ? `${ADDONS[key].name} added.` : `${ADDONS[key].name} removed.` };
 }
 export async function addAddon(key: keyof typeof ADDON_PRICE): R {
-  const { ws } = await requireWorkspace();
   // shortcut: LinkedIn automation isn't built yet, so it can't be bought; remove when it ships.
   if (key === 'linkedinAuto') return { err: 'This add-on isn’t available yet.' };
-  const price = ADDON_PRICE[key]?.();
-  if (!ws.stripeSubscriptionId) return { err: 'Choose a plan first.' };
-  if (!price) return { err: 'This add-on isn’t set up in Stripe yet.' };
-  const sub = await stripe().subscriptions.retrieve(ws.stripeSubscriptionId);
-  const item = sub.items.data.find((i) => i.price.id === price);
-  if (item) {
-    if ((item.quantity ?? 1) >= ADDONS[key].max) return { err: 'That add-on is at its maximum.' };
-    await stripe().subscriptionItems.update(item.id, { quantity: (item.quantity ?? 1) + 1, proration_behavior: 'create_prorations' });
-  } else await stripe().subscriptionItems.create({ subscription: sub.id, price, quantity: 1, proration_behavior: 'create_prorations' });
-  return { msg: `${ADDONS[key].name} added. It shows up within a minute.` };
+  return changeAddon(key, 1);
 }
 export async function removeAddon(key: keyof typeof ADDON_PRICE): R {
-  const { ws } = await requireWorkspace();
-  const price = ADDON_PRICE[key]?.();
-  if (!ws.stripeSubscriptionId || !price) return {};
-  const sub = await stripe().subscriptions.retrieve(ws.stripeSubscriptionId);
-  const item = sub.items.data.find((i) => i.price.id === price);
-  if (!item) return {};
-  if ((item.quantity ?? 1) > 1) await stripe().subscriptionItems.update(item.id, { quantity: (item.quantity ?? 1) - 1 });
-  else await stripe().subscriptionItems.del(item.id);
-  return { msg: `${ADDONS[key].name} removed from your next invoice.` };
+  return changeAddon(key, -1);
 }
 
 

@@ -4,9 +4,9 @@ import { get } from '../http';
  * New US companies from SEC Form D (private raises), read from EDGAR's public daily index.
  * EDGAR asks for a User-Agent with a contact email and at most 10 requests a second; http.ts keeps us well under.
  */
-const SEC_UA = process.env.SEC_USER_AGENT ?? 'Frithly support@frithly.com';
 // EDGAR's fair-access policy permits automated reads of /Archives with a declared User-Agent; its robots.txt is fetched with ours otherwise, so skip it.
-const SEC = { skipRobots: true, headers: { 'user-agent': SEC_UA } };
+// Read on each call: the user agent can be changed in admin → Keys while the worker runs.
+const SEC = () => ({ skipRobots: true, headers: { 'user-agent': process.env.SEC_USER_AGENT ?? 'Frithly support@frithly.com' } });
 
 export interface FormD { name: string; cik: string; state: string | null; industry: string; amount: number | null; filedAt: Date; url: string }
 
@@ -53,7 +53,7 @@ export function parseFormD(xml: string, filedAt: Date, url: string): FormD | nul
 export async function formDFilings(day: Date, max = 400): Promise<FormD[] | null> {
   const ymd = day.toISOString().slice(0, 10).replace(/-/g, '');
   const qtr = Math.floor(day.getUTCMonth() / 3) + 1;
-  const idx = await get(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${qtr}/form.${ymd}.idx`, SEC);
+  const idx = await get(`https://www.sec.gov/Archives/edgar/daily-index/${day.getUTCFullYear()}/QTR${qtr}/form.${ymd}.idx`, SEC());
   if (!idx) return null;
   if (idx.status === 404) return []; // weekend or holiday: no index that day
   if (idx.status >= 400) return null;
@@ -62,7 +62,7 @@ export async function formDFilings(day: Date, max = 400): Promise<FormD[] | null
   for (const r of parseFormIndex(idx.text).filter((x) => !VEHICLE.test(x.name)).slice(0, max)) {
     const acc = r.file.split('/').pop()!.replace(/\.txt$/, '');
     const url = `https://www.sec.gov/Archives/edgar/data/${r.cik}/${acc.replace(/-/g, '')}/primary_doc.xml`;
-    const doc = await get(url, SEC);
+    const doc = await get(url, SEC());
     if (!doc || doc.status >= 400) continue;
     const f = parseFormD(doc.text, filedAt, `https://www.sec.gov/Archives/edgar/data/${r.cik}/${acc.replace(/-/g, '')}/`);
     if (f) out.push(f);

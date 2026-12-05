@@ -1,24 +1,49 @@
 import 'server-only';
-import Stripe from 'stripe';
-import { db, eq, workspaces } from '@frithly/db';
+import { db, eq, or, workspaces } from '@frithly/db';
 
-let _s: Stripe | null = null;
-export const stripe = () => (_s ??= new Stripe(process.env.STRIPE_SECRET_KEY ?? ''));
+/**
+ * Payments through Paddle (merchant of record: Paddle handles tax and invoices).
+ * PADDLE_ENV=live uses the live API; anything else uses the sandbox.
+ */
+type WS = typeof workspaces.$inferSelect;
+const base = () => (process.env.PADDLE_ENV === 'live' ? 'https://api.paddle.com' : 'https://sandbox-api.paddle.com');
+
+export async function paddle<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  const key = process.env.PADDLE_API_KEY;
+  if (!key) throw new Error('Payments are not set up yet (PADDLE_API_KEY).');
+  const r = await fetch(base() + path, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const j = (await r.json().catch(() => ({}))) as { data?: T; error?: { detail?: string; code?: string } };
+  if (!r.ok) throw new Error(`Paddle ${r.status}: ${j.error?.detail ?? j.error?.code ?? 'request failed'}`);
+  return j.data as T;
+}
 
 export const PRICE_IDS = {
-  starter: () => process.env.STRIPE_PRICE_STARTER ?? '',
-  pro: () => process.env.STRIPE_PRICE_PRO ?? '',
-  agency: () => process.env.STRIPE_PRICE_SCALE ?? '',
-  starter_yearly: () => process.env.STRIPE_PRICE_STARTER_YEARLY ?? '',
-  pro_yearly: () => process.env.STRIPE_PRICE_PRO_YEARLY ?? '',
-  agency_yearly: () => process.env.STRIPE_PRICE_SCALE_YEARLY ?? '',
+  starter: () => process.env.PADDLE_PRICE_STARTER ?? '',
+  pro: () => process.env.PADDLE_PRICE_PRO ?? '',
+  agency: () => process.env.PADDLE_PRICE_SCALE ?? '',
+  starter_yearly: () => process.env.PADDLE_PRICE_STARTER_YEARLY ?? '',
+  pro_yearly: () => process.env.PADDLE_PRICE_PRO_YEARLY ?? '',
+  agency_yearly: () => process.env.PADDLE_PRICE_SCALE_YEARLY ?? '',
 };
 export type CheckoutPlan = keyof typeof PRICE_IDS;
 
-/** First-month intro coupons (amount off, once): Starter $20 off, Pro $40 off. Scale has none. */
-const FIRST_MONTH_COUPON: Partial<Record<CheckoutPlan, () => string>> = {
-  starter: () => process.env.STRIPE_COUPON_STARTER_FIRST_MONTH ?? '',
-  pro: () => process.env.STRIPE_COUPON_PRO_FIRST_MONTH ?? '',
+/** First-month offers as Paddle discounts (flat, once): Starter $20 off, Pro $40 off. Scale has none. */
+const FIRST_MONTH_DISCOUNT: Partial<Record<CheckoutPlan, () => string>> = {
+  starter: () => process.env.PADDLE_DISCOUNT_STARTER_FIRST_MONTH ?? '',
+  pro: () => process.env.PADDLE_DISCOUNT_PRO_FIRST_MONTH ?? '',
+};
+
+/** Recurring add-on prices, keyed like ADDONS in @frithly/core. */
+export const ADDON_PRICE = {
+  opportunities: () => process.env.PADDLE_PRICE_ADDON_OPPORTUNITIES ?? '',
+  mailbox: () => process.env.PADDLE_PRICE_ADDON_MAILBOX ?? '',
+  seat: () => process.env.PADDLE_PRICE_ADDON_SEAT ?? '',
+  linkedinAuto: () => process.env.PADDLE_PRICE_ADDON_LINKEDIN ?? '',
 };
 
 export function planFromPrice(priceId: string): 'starter' | 'pro' | 'agency' | null {
@@ -28,89 +53,102 @@ export function planFromPrice(priceId: string): 'starter' | 'pro' | 'agency' | n
   return null;
 }
 
-async function customerFor(ws: typeof workspaces.$inferSelect, email: string) {
-  if (ws.stripeCustomerId) return ws.stripeCustomerId;
-  const id = (await stripe().customers.create({ email, name: ws.name, metadata: { workspaceId: ws.id } })).id;
-  await db.update(workspaces).set({ stripeCustomerId: id }).where(eq(workspaces.id, ws.id));
+/** Their Paddle customer: saved one, or found by email (Paddle keeps one per email), or a new one. */
+async function customerFor(ws: WS, email: string) {
+  if (ws.billingCustomerId) return ws.billingCustomerId;
+  const found = await paddle<{ id: string }[]>(`/customers?email=${encodeURIComponent(email)}`);
+  const id = found[0]?.id ?? (await paddle<{ id: string }>('/customers', 'POST', { email, name: ws.name, custom_data: { workspaceId: ws.id } })).id;
+  await db.update(workspaces).set({ billingCustomerId: id }).where(eq(workspaces.id, ws.id));
   return id;
 }
 
-/** Stripe Checkout for a plan. The first-month intro coupon applies only to a first monthly subscription. */
-export async function checkoutUrl(ws: typeof workspaces.$inferSelect, email: string, plan: CheckoutPlan) {
-  const s = stripe();
-  const customer = await customerFor(ws, email);
-  const first = !ws.stripeSubscriptionId && !plan.endsWith('_yearly');
-  const coupon = FIRST_MONTH_COUPON[plan]?.();
+/** A checkout link for these items: Paddle's hosted payment opens on our /checkout page (Paddle.js). */
+async function checkoutFor(ws: WS, email: string, items: { price_id: string; quantity: number }[], custom: Record<string, string>, discountId?: string) {
   const app = process.env.APP_URL ?? 'http://localhost:3000';
-  const session = await s.checkout.sessions.create({
-    mode: 'subscription',
-    customer,
-    line_items: [{ price: PRICE_IDS[plan](), quantity: 1 }],
-    ...(first && coupon ? { discounts: [{ coupon }] } : { allow_promotion_codes: true }),
-    subscription_data: { metadata: { workspaceId: ws.id } },
-    metadata: { workspaceId: ws.id },
-    success_url: `${app}/app/billing?done=1`,
-    cancel_url: `${app}/app/billing`,
-    automatic_tax: { enabled: process.env.STRIPE_AUTOMATIC_TAX === '1' },
-    customer_update: { address: 'auto', name: 'auto' },
+  const tx = await paddle<{ checkout: { url: string | null } | null }>('/transactions', 'POST', {
+    items,
+    customer_id: await customerFor(ws, email),
+    custom_data: { workspaceId: ws.id, ...custom },
+    ...(discountId ? { discount_id: discountId } : {}),
+    checkout: { url: `${app}/checkout` },
   });
-  return session.url!;
+  if (!tx.checkout?.url) throw new Error('Paddle returned no checkout link. Is frithly.com approved as a checkout domain?');
+  return tx.checkout.url;
 }
 
-/** One-off Checkout for a 1,000-credit top-up. The webhook adds the credits when payment succeeds. */
-export async function creditPackUrl(ws: typeof workspaces.$inferSelect, email: string) {
-  const price = process.env.STRIPE_PRICE_CREDIT_PACK ?? '';
-  if (!price) throw new Error('Credit pack is not set up in Stripe yet.');
-  const app = process.env.APP_URL ?? 'http://localhost:3000';
-  const session = await stripe().checkout.sessions.create({
-    mode: 'payment',
-    customer: await customerFor(ws, email),
-    line_items: [{ price, quantity: 1 }],
-    metadata: { workspaceId: ws.id, kind: 'credit_pack' },
-    success_url: `${app}/app/billing?credits=1`,
-    cancel_url: `${app}/app/billing`,
-    automatic_tax: { enabled: process.env.STRIPE_AUTOMATIC_TAX === '1' },
-    customer_update: { address: 'auto', name: 'auto' },
-  });
-  return session.url!;
+/** A plan: new subscribers go to checkout (with the first-month offer on monthly); subscribers switch in place. */
+export async function checkoutUrl(ws: WS, email: string, plan: CheckoutPlan) {
+  const price = PRICE_IDS[plan]();
+  if (!price) throw new Error('This plan is not set up in Paddle yet.');
+  if (ws.billingSubscriptionId) {
+    await setItems(ws.billingSubscriptionId, (items) => [...items.filter((i) => !planFromPrice(i.price_id)), { price_id: price, quantity: 1 }]);
+    return '/app/billing?changed=1';
+  }
+  const offer = !plan.endsWith('_yearly') ? FIRST_MONTH_DISCOUNT[plan]?.() : '';
+  return checkoutFor(ws, email, [{ price_id: price, quantity: 1 }], { kind: 'plan' }, offer || undefined);
 }
 
-export async function portalUrl(customer: string) {
-  const app = process.env.APP_URL ?? 'http://localhost:3000';
-  return (await stripe().billingPortal.sessions.create({ customer, return_url: `${app}/app/billing` })).url;
+/** One-off top-up of 1,000 lookups. The webhook adds them when the payment completes. */
+export async function creditPackUrl(ws: WS, email: string) {
+  const price = process.env.PADDLE_PRICE_CREDIT_PACK ?? '';
+  if (!price) throw new Error('The top-up is not set up in Paddle yet.');
+  return checkoutFor(ws, email, [{ price_id: price, quantity: 1 }], { kind: 'credit_pack' });
 }
 
-/** Recurring add-on prices in Stripe, keyed like ADDONS in @frithly/core. */
-export const ADDON_PRICE = {
-  opportunities: () => process.env.STRIPE_PRICE_ADDON_OPPORTUNITIES ?? '',
-  mailbox: () => process.env.STRIPE_PRICE_ADDON_MAILBOX ?? '',
-  seat: () => process.env.STRIPE_PRICE_ADDON_SEAT ?? '',
-  linkedinAuto: () => process.env.STRIPE_PRICE_ADDON_LINKEDIN ?? '',
-};
+/** Paddle's customer portal: payment method, invoices, cancel. Links are short-lived, so made on each click. */
+export async function portalUrl(ws: WS) {
+  const s = await paddle<{ urls: { general: { overview: string } } }>(`/customers/${ws.billingCustomerId}/portal-sessions`, 'POST',
+    ws.billingSubscriptionId ? { subscription_ids: [ws.billingSubscriptionId] } : {});
+  return s.urls.general.overview;
+}
+
+interface PaddleSub {
+  id: string;
+  status: 'active' | 'trialing' | 'past_due' | 'paused' | 'canceled';
+  customer_id: string;
+  custom_data?: { workspaceId?: string } | null;
+  items: { price: { id: string }; quantity: number }[];
+  current_billing_period?: { ends_at: string } | null;
+}
+
+/**
+ * Change a subscription's items. Paddle replaces the whole list, so every item is sent each time.
+ * Charged pro rata right away; on a failed payment the change doesn't happen.
+ */
+export async function setItems(subId: string, edit: (items: { price_id: string; quantity: number }[]) => { price_id: string; quantity: number }[]) {
+  const sub = await paddle<PaddleSub>(`/subscriptions/${subId}`);
+  const items = edit(sub.items.map((i) => ({ price_id: i.price.id, quantity: i.quantity })));
+  const next = await paddle<PaddleSub>(`/subscriptions/${subId}`, 'PATCH', { items, proration_billing_mode: 'prorated_immediately' });
+  await syncSubscription(next);
+}
 
 /** Read plan and add-on quantities off a subscription and save them on the workspace. */
-export async function syncSubscription(sub: Stripe.Subscription) {
-  const workspaceId = sub.metadata.workspaceId;
-  if (!workspaceId) return;
+export async function syncSubscription(sub: PaddleSub) {
+  const [ws] = await db.select().from(workspaces).where(
+    sub.custom_data?.workspaceId ? eq(workspaces.id, sub.custom_data.workspaceId) : or(eq(workspaces.billingSubscriptionId, sub.id), eq(workspaces.billingCustomerId, sub.customer_id)),
+  );
+  if (!ws) return;
   let plan: 'starter' | 'pro' | 'agency' | null = null;
   const addons: Record<string, number> = {};
-  for (const it of sub.items.data) {
+  for (const it of sub.items) {
     plan ??= planFromPrice(it.price.id);
     for (const [k, f] of Object.entries(ADDON_PRICE)) if (f() && f() === it.price.id) addons[k] = it.quantity ?? 1;
   }
   const active = ['active', 'trialing', 'past_due'].includes(sub.status);
-  const end = sub.items.data[0]?.current_period_end;
-  const [ws] = await db.select({ bonus: workspaces.bonus, suspended: workspaces.suspended }).from(workspaces).where(eq(workspaces.id, workspaceId));
-  // Extras granted from the admin app ride on top of what Stripe bills for.
+  // Extras granted from the admin app ride on top of what Paddle bills for.
   const paid = active ? addons : {};
-  for (const [k, n] of Object.entries(ws?.bonus ?? {})) paid[k] = (paid[k] ?? 0) + n;
+  for (const [k, n] of Object.entries(ws.bonus ?? {})) paid[k] = (paid[k] ?? 0) + n;
   const next = active && plan ? plan : 'expired';
   await db.update(workspaces).set({
-    // A suspended workspace stays stopped; the plan Stripe says is kept for when it's lifted.
-    plan: ws?.suspended ? 'expired' : next,
-    ...(ws?.suspended ? { suspended: { ...ws.suspended, plan: next } } : {}),
-    stripeSubscriptionId: active ? sub.id : null,
+    // A suspended workspace stays stopped; the plan Paddle says is kept for when it's lifted.
+    plan: ws.suspended ? 'expired' : next,
+    ...(ws.suspended ? { suspended: { ...ws.suspended, plan: next } } : {}),
+    billingCustomerId: sub.customer_id,
+    billingSubscriptionId: active ? sub.id : null,
     addons: paid,
-    periodEndsAt: end ? new Date(end * 1000) : null,
-  }).where(eq(workspaces.id, workspaceId));
+    periodEndsAt: sub.current_billing_period?.ends_at ? new Date(sub.current_billing_period.ends_at) : null,
+  }).where(eq(workspaces.id, ws.id));
 }
+
+
+export { verifyPaddle } from '@frithly/core';

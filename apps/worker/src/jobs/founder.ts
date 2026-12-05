@@ -2,7 +2,7 @@ import {
   DEFAULT_COSTS, PLANS, costOf, healthScore, mrrOf, trialStatus, upgradeSignal, usageChange, type PlanKey, type UnitCosts,
 } from '@frithly/core';
 import {
-  activity, adminSettings, and, companies, count, credits, db, eq, gte, isNotNull, like, lt, mailboxes, monthKey, sql, stripeEvents, usage, workspaceFacts, workspaces,
+  activity, adminSettings, and, companies, count, credits, db, eq, gte, isNotNull, like, lt, mailboxes, monthKey, sql, billingEvents, usage, workspaceFacts, workspaces,
 } from '@frithly/db';
 import { anthropicMonthUsd, leadmagicCredits, postSlack, sendSystemMail } from '@frithly/engine';
 import { adminSetting, log } from '../lib';
@@ -55,8 +55,8 @@ export async function founderAlerts() {
     .innerJoin(workspaces, eq(workspaces.id, mailboxes.workspaceId)).where(and(eq(mailboxes.status, 'paused'), like(mailboxes.lastError, 'Paused automatically%')))) {
     want(`mbpause:${m.id}`, `${m.ws}: ${m.email} paused for bounces (${m.err})`);
   }
-  for (const e of await db.select().from(stripeEvents).where(and(eq(stripeEvents.type, 'invoice.payment_failed'), gte(stripeEvents.createdAt, new Date(now - 86_400_000))))) {
-    want(`pay:${e.id}`, `A payment failed (Stripe event ${e.id})`);
+  for (const e of await db.select().from(billingEvents).where(and(eq(billingEvents.type, 'transaction.payment_failed'), gte(billingEvents.createdAt, new Date(now - 86_400_000))))) {
+    want(`pay:${e.id}`, `A payment failed (Paddle event ${e.id})`);
   }
   for (const w of await db.select().from(workspaces)) {
     for (const [k, v] of Object.entries(w.integrations ?? {})) if (v && typeof v === 'object' && 'lastError' in v && v.lastError) want(`int:${w.id}:${k}`, `${w.name}: ${k} broke (${String(v.lastError).slice(0, 120)})`);
@@ -115,14 +115,14 @@ export async function weeklyReport() {
   const nowMrr = hist[days[days.length - 1]] ?? 0;
   const weekAgo = days.filter((d) => d <= wk.toISOString().slice(0, 10)).pop();
   const all = await db.select().from(workspaces);
-  const ev = await db.select({ type: stripeEvents.type, n: count() }).from(stripeEvents).where(gte(stripeEvents.createdAt, wk)).groupBy(stripeEvents.type);
+  const ev = await db.select({ type: billingEvents.type, n: count() }).from(billingEvents).where(gte(billingEvents.createdAt, wk)).groupBy(billingEvents.type);
   const n = (t: string) => ev.find((e) => e.type === t)?.n ?? 0;
   const facts = await workspaceFacts(db);
   const margins = await marginRows();
   const broken = all.filter((w) => w.crm?.lastError || Object.values(w.integrations ?? {}).some((v) => v && typeof v === 'object' && 'lastError' in v && v.lastError)).length;
   const lines = [
     `MRR $${nowMrr.toLocaleString()}${weekAgo !== undefined ? ` (${nowMrr - hist[weekAgo] >= 0 ? '+' : ''}$${(nowMrr - hist[weekAgo]).toLocaleString()} on last week)` : ''}`,
-    `${all.filter((w) => w.createdAt >= wk).length} signups · ${n('customer.subscription.created')} new subscriptions · ${n('customer.subscription.deleted')} cancellations · ${n('invoice.payment_failed')} failed payments`,
+    `${all.filter((w) => w.createdAt >= wk).length} signups · ${n('subscription.created')} new subscriptions · ${n('subscription.canceled')} cancellations · ${n('transaction.payment_failed')} failed payments`,
     `${facts.filter((f) => trialStatus(f)?.stage === 'hot').length} trials close to buying, ${facts.filter((f) => trialStatus(f)?.stage === 'risk').length} slipping, ${facts.filter((f) => upgradeSignal(f)).length} customers ready to upgrade`,
     margins.length ? `\nLowest margins this month${margins[0].real ? ' (real costs)' : ' (estimated)'}:\n${margins.slice(0, 5).map((m) => `• ${m.name}: ${m.rev ? `${Math.round(((m.rev - m.cost) / m.rev) * 100)}%` : 'no revenue'}, cost $${m.cost.toFixed(2)}`).join('\n')}` : '',
     broken ? `\n${broken} workspace${broken === 1 ? ' has' : 's have'} a broken integration.` : '',

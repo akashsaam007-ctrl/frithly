@@ -1,10 +1,10 @@
 'use server';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import Stripe from 'stripe';
-import { ADDONS, PLANS, sha256, token, type EmailRules, type Flag, type PlanKey, type UnitCosts } from '@frithly/core';
-import { adminImpersonations, adminNotes, and, companies, credits, db, eq, mailboxes, ne, orgs, sql, users, workspaces, type SQL } from '@/lib/db';
-import { audit, requireAdmin, signIn, signOut } from '@/lib/auth';
+import { paddle } from '@/lib/paddle';
+import { ADDONS, KEY_CATALOG, KEY_NAMES, PLANS, encrypt, sha256, tail4, token, type EmailRules, type Flag, type PlanKey, type UnitCosts } from '@frithly/core';
+import { adminImpersonations, adminNotes, and, appSecrets, companies, credits, db, eq, mailboxes, ne, orgs, sql, users, workspaces, type SQL } from '@/lib/db';
+import { audit, requireAdmin, requireKeysToken, signIn, signOut, unlockKeys } from '@/lib/auth';
 import { boss, send } from '@/lib/queue';
 import { getSetting, putSetting, type Sending } from '@/lib/settings';
 
@@ -52,7 +52,7 @@ export async function setPlan(f: FormData) {
   if (w.suspended) done(wsPath(w.id), 'Lift the suspension first.');
   await db.update(workspaces).set({ plan }).where(eq(workspaces.id, w.id));
   await audit(a.email, 'plan.set', { workspaceId: w.id, before: { plan: w.plan }, after: { plan } });
-  done(wsPath(w.id), `Plan set to ${PLANS[plan as PlanKey]?.name ?? 'Expired'}.${w.stripeSubscriptionId ? ' Their Stripe subscription will set it back on its next change.' : ''}`);
+  done(wsPath(w.id), `Plan set to ${PLANS[plan as PlanKey]?.name ?? 'Expired'}.${w.billingSubscriptionId ? ' Their Paddle subscription will set it back on its next change.' : ''}`);
 }
 
 export async function extendTrial(f: FormData) {
@@ -61,7 +61,7 @@ export async function extendTrial(f: FormData) {
   const days = Math.min(90, Math.max(1, int(f, 'days')));
   const from = w.trialEndsAt && w.trialEndsAt > new Date() ? w.trialEndsAt : new Date();
   const until = new Date(from.getTime() + days * 86_400_000);
-  await db.update(workspaces).set({ trialEndsAt: until, ...(w.plan === 'expired' && !w.stripeSubscriptionId && !w.suspended ? { plan: 'trial' as const } : {}) }).where(eq(workspaces.id, w.id));
+  await db.update(workspaces).set({ trialEndsAt: until, ...(w.plan === 'expired' && !w.billingSubscriptionId && !w.suspended ? { plan: 'trial' as const } : {}) }).where(eq(workspaces.id, w.id));
   await audit(a.email, 'trial.extend', { workspaceId: w.id, before: { trialEndsAt: w.trialEndsAt, plan: w.plan }, after: { trialEndsAt: until, days } });
   done(wsPath(w.id), `Trial runs until ${until.toDateString()}.`);
 }
@@ -77,7 +77,7 @@ export async function grantLookups(f: FormData) {
   done(wsPath(w.id), `${n} lookups added${pack ? ', never expire' : ' for this month'}.`);
 }
 
-/** Free extras on top of what Stripe bills. Kept apart (bonus) so a Stripe sync adds them back. */
+/** Free extras on top of what Paddle bills. Kept apart (bonus) so a Paddle sync adds them back. */
 export async function setBonus(f: FormData) {
   const a = await requireAdmin();
   const w = await ws(str(f, 'ws'));
@@ -96,17 +96,19 @@ export async function setBonus(f: FormData) {
   done(wsPath(w.id), 'Free extras saved.');
 }
 
-/** A percent-off coupon on their Stripe subscription, for a number of months. */
+/** A percent-off discount on their Paddle subscription for a number of billing periods, from their next bill. */
 export async function applyDiscount(f: FormData) {
   const a = await requireAdmin();
   const w = await ws(str(f, 'ws'));
   const pctOff = Math.min(100, Math.max(1, int(f, 'pct'))), months = Math.min(24, Math.max(1, int(f, 'months')));
-  if (!w.stripeSubscriptionId || !process.env.STRIPE_SECRET_KEY) done(wsPath(w.id), 'No Stripe subscription (or STRIPE_SECRET_KEY not set).');
-  const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
-  const c = await stripe.coupons.create({ percent_off: pctOff, duration: 'repeating', duration_in_months: months, name: `Frithly ${pctOff}% × ${months} mo` });
-  await stripe.subscriptions.update(w.stripeSubscriptionId!, { discounts: [{ coupon: c.id }] });
-  await audit(a.email, 'discount.apply', { workspaceId: w.id, after: { pctOff, months, coupon: c.id } });
-  done(wsPath(w.id), `${pctOff}% off for ${months} months applied in Stripe.`);
+  if (!w.billingSubscriptionId) done(wsPath(w.id), 'They have no Paddle subscription.');
+  const d = await paddle<{ id: string }>('/discounts', 'POST', {
+    description: `Frithly ${pctOff}% x ${months} for ${w.name}`, type: 'percentage', amount: String(pctOff),
+    recur: true, maximum_recurring_intervals: months, enabled_for_checkout: false,
+  });
+  await paddle(`/subscriptions/${w.billingSubscriptionId}`, 'PATCH', { discount: { id: d.id, effective_from: 'next_billing_period' } });
+  await audit(a.email, 'discount.apply', { workspaceId: w.id, after: { pctOff, months, discount: d.id } });
+  done(wsPath(w.id), `${pctOff}% off for ${months} bills applied in Paddle, from their next bill.`);
 }
 
 export async function suspend(f: FormData) {
@@ -313,3 +315,36 @@ export async function jobAction(f: FormData) {
 }
 const sqlFailed = (q: string): SQL => sql`select id from pgboss.job where name = ${q} and state = 'failed' limit 500`;
 
+
+/* ---------- Keys (each opening needs a fresh authenticator code) ---------- */
+export async function unlockKeysAction(f: FormData) {
+  const err = await unlockKeys(str(f, 'code'));
+  if (err === 'locked') redirect(`/login?e=${encodeURIComponent('Too many wrong codes. Sign in again.')}`);
+  redirect(err ? `/keys?e=${encodeURIComponent(err)}` : '/keys');
+}
+
+/** Saves the filled-in fields of one group; blank fields stay as they are. Values are never logged, only their preview. */
+export async function saveKeys(f: FormData) {
+  const a = await requireKeysToken(str(f, 'nonce'));
+  const saved: string[] = [];
+  for (const def of KEY_CATALOG) {
+    const v = String(f.get(def.name) ?? '').trim();
+    if (!v || !f.has(def.name)) continue;
+    if (v.length > 4000) done('/keys', `${def.label} is too long.`);
+    const preview = def.secret ? tail4(v) : v.slice(0, 120);
+    await db.insert(appSecrets).values({ name: def.name, valueEnc: encrypt(v), preview, updatedBy: a.email })
+      .onConflictDoUpdate({ target: appSecrets.name, set: { valueEnc: encrypt(v), preview, updatedBy: a.email, updatedAt: new Date() } });
+    await audit(a.email, 'key.set', { target: def.name, after: { preview } });
+    saved.push(def.label);
+  }
+  done('/keys', saved.length ? `Saved ${saved.join(', ')}. Every app picks it up within a minute.` : 'Nothing changed: fill in a field to save it.');
+}
+
+export async function removeKey(f: FormData) {
+  const a = await requireKeysToken(str(f, 'nonce'));
+  const name = str(f, 'name');
+  if (!KEY_NAMES.has(name)) throw new Error('Unknown key');
+  const [old] = await db.delete(appSecrets).where(eq(appSecrets.name, name)).returning({ preview: appSecrets.preview });
+  await audit(a.email, 'key.remove', { target: name, before: old ? { preview: old.preview } : null });
+  done('/keys', `${name} removed. Apps fall back to their server setting, if any, within a minute.`);
+}

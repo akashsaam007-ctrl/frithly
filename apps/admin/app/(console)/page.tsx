@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { PLANS, type PlanKey } from '@frithly/core';
-import { and, count, credits, db, eq, gte, mailboxes, monthKey, stripeEvents, sum, workspaces } from '@/lib/db';
+import { and, count, credits, db, eq, gte, mailboxes, monthKey, billingEvents, sum, workspaces } from '@/lib/db';
 import { PAID, costsThisMonth, monthStart, mrrOf, queueStats, wsIntegrationErrors } from '@/lib/data';
 import { pct, usd, usd2 } from '@/lib/fmt';
 import { Flash } from '@/components/flash';
@@ -11,7 +11,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   // shortcut: loads every workspace into memory; move these sums into SQL past a few thousand workspaces.
   const [all, ev, [packs], [paused], queues, cost] = await Promise.all([
     db.select().from(workspaces),
-    db.select({ type: stripeEvents.type, n: count() }).from(stripeEvents).where(gte(stripeEvents.createdAt, d30)).groupBy(stripeEvents.type),
+    db.select({ type: billingEvents.type, n: count() }).from(billingEvents).where(gte(billingEvents.createdAt, d30)).groupBy(billingEvents.type),
     db.select({ n: sum(credits.delta) }).from(credits).where(and(eq(credits.reason, 'pack'), gte(credits.at, monthStart()))),
     db.select({ n: count() }).from(mailboxes).where(eq(mailboxes.status, 'paused')),
     queueStats(),
@@ -19,13 +19,13 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   ]);
   const evn = (t: string) => ev.find((e) => e.type === t)?.n ?? 0;
   const paying = all.filter((w) => mrrOf(w) > 0);
-  const comped = all.filter((w) => PAID.includes(w.plan) && !w.stripeSubscriptionId);
+  const comped = all.filter((w) => PAID.includes(w.plan) && !w.billingSubscriptionId);
   const trials = all.filter((w) => w.plan === 'trial' && (!w.trialEndsAt || w.trialEndsAt.getTime() > now));
   const mrr = paying.reduce((a, w) => a + mrrOf(w), 0);
   const packUsd = (Number(packs?.n ?? 0) / 1000) * 49;
   // Trials that ended in the last 90 days, and how many of them pay now.
   const ended = all.filter((w) => w.trialEndsAt && w.trialEndsAt.getTime() < now && w.trialEndsAt.getTime() > now - 90 * 86_400_000);
-  const converted = ended.filter((w) => !!w.stripeSubscriptionId).length;
+  const converted = ended.filter((w) => !!w.billingSubscriptionId).length;
   const failed24 = queues.reduce((a, q) => a + q.failed_24h, 0);
   const intErr = all.filter((w) => wsIntegrationErrors(w).length).length;
   const suspended = all.filter((w) => w.suspended).length;
@@ -41,7 +41,7 @@ export default async function Overview({ searchParams }: { searchParams: Promise
     failed24 && { t: `${failed24} jobs failed in the last 24 hours`, href: '/jobs' },
     paused.n && { t: `${paused.n} mailboxes are paused (bounces or by hand)`, href: '/sending' },
     intErr && { t: `${intErr} workspaces have a broken integration`, href: '/jobs' },
-    evn('invoice.payment_failed') && { t: `${evn('invoice.payment_failed')} failed payments in 30 days`, href: '/customers' },
+    evn('transaction.payment_failed') && { t: `${evn('transaction.payment_failed')} failed payments in 30 days`, href: '/customers' },
   ].filter(Boolean) as { t: string; href: string }[];
 
   return (
@@ -57,8 +57,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
         <div className="kpi"><span>Active trials</span><b>{trials.length}</b></div>
         <div className="kpi"><span>Trial → paid (90 days)</span><b>{ended.length ? pct(converted / ended.length) : '—'}</b><span>{converted} of {ended.length}</span></div>
         <div className="kpi"><span>Top-ups this month</span><b>{usd(packUsd)}</b></div>
-        <div className="kpi"><span>Cancelled (30 days)</span><b>{evn('customer.subscription.deleted')}</b></div>
-        <div className="kpi"><span>Failed payments (30 days)</span><b>{evn('invoice.payment_failed')}</b></div>
+        <div className="kpi"><span>Cancelled (30 days)</span><b>{evn('subscription.canceled')}</b></div>
+        <div className="kpi"><span>Failed payments (30 days)</span><b>{evn('transaction.payment_failed')}</b></div>
       </div>
 
       <div className="grid">

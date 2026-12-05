@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { base32, checkPassword, hashPassword, totp, totpStep } from './crypto';
+import { createHmac } from 'node:crypto';
+import { base32, checkPassword, hashPassword, totp, totpStep, verifyPaddle } from './crypto';
 
 describe('admin sign-in crypto', () => {
   it('matches the RFC 6238 test vector', () => {
@@ -19,5 +20,20 @@ describe('admin sign-in crypto', () => {
     expect(checkPassword('correct horse', h)).toBe(true);
     expect(checkPassword('wrong', h)).toBe(false);
     expect(checkPassword('x', 'garbage')).toBe(false);
+  });
+});
+
+describe('paddle webhook signature', () => {
+  const body = '{"event_id":"evt_1","event_type":"subscription.created"}', secret = 'pdl_ntfset_secret', ts = 1_700_000_000;
+  const h1 = createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex');
+  it('accepts a correct, fresh signature', () => {
+    expect(verifyPaddle(body, `ts=${ts};h1=${h1}`, secret, ts * 1000 + 2000)).toBe(true);
+    expect(verifyPaddle(body, `ts=${ts};h1=bad;h1=${h1}`, secret, ts * 1000)).toBe(true); // rotation: any h1 may match
+  });
+  it('refuses tampered, old or unsigned', () => {
+    expect(verifyPaddle(body + ' ', `ts=${ts};h1=${h1}`, secret, ts * 1000)).toBe(false);
+    expect(verifyPaddle(body, `ts=${ts};h1=${h1}`, secret, (ts + 301) * 1000)).toBe(false);
+    expect(verifyPaddle(body, `ts=${ts};h1=${h1}`, '', ts * 1000)).toBe(false);
+    expect(verifyPaddle(body, '', secret, ts * 1000)).toBe(false);
   });
 });

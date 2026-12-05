@@ -1,4 +1,6 @@
 import { PgBoss } from 'pg-boss';
+import { applySecrets } from '@frithly/core';
+import { appSecrets, db } from '@frithly/db';
 import { dueCompanies, scanCompany } from './jobs/scan';
 import { enrichOpportunity, findContactEmail, findContactPhone, lookupCompany, releaseAll } from './jobs/release';
 import { syncCrmAll } from './jobs/crm';
@@ -8,8 +10,16 @@ import { pollAll } from './jobs/poll';
 import { checkFit, discoverAll, discoverForWorkspace } from './jobs/discover';
 import { learnAll, learnWorkspace } from './jobs/learn';
 import { poolDaily } from './jobs/pool';
-import { costSnapshot, founderAlerts, founderMail, morningDigest, notify, purgeActivity, weeklyReport } from './jobs/founder';
 import { adminSetting, log, pruneUnengaged, type SendingSwitch } from './lib';
+import { costSnapshot, founderAlerts, founderMail, morningDigest, notify, purgeActivity, weeklyReport } from './jobs/founder';
+
+// Keys set in admin → Keys win over this server's .env; refreshed every minute.
+const loadKeys = async () => {
+  try { applySecrets(await db.select({ name: appSecrets.name, valueEnc: appSecrets.valueEnc }).from(appSecrets)); }
+  catch (e) { console.error('[keys] could not load keys:', (e as Error).message); }
+};
+await loadKeys();
+setInterval(loadKeys, 60_000).unref();
 
 /**
  * Background worker. Runs on the VPS (outbound port 25 only when EMAIL_FINDER=smtp).

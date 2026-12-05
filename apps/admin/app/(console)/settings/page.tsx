@@ -35,13 +35,7 @@ export default async function Settings({ searchParams }: { searchParams: Promise
             {open.slice(0, 5).flatMap(([k, at]) => [<dt key={`${k}t`} className="xs">{ago(at)}</dt>, <dd key={k} className="xs mut">{k}</dd>])}
           </dl>
           <form action={testAlert}><button className="btn">Send a test alert</button></form>
-          <details><summary className="sm">Set up (on the worker server)</summary>
-            <pre>{`ALERT_SLACK_WEBHOOK=https://hooks.slack.com/services/…   # Slack → Apps → Incoming Webhooks
-ALERT_EMAIL=you@frithly.com                                # where alerts and reports go
-ADMIN_URL=https://admin.frithly.com                        # links in alerts
-HEARTBEAT_URL=https://hc-ping.com/…                        # healthchecks.io: alerts if the worker itself dies
-SYSTEM_SMTP_HOST=… (already used for sign-in codes)`}</pre>
-          </details>
+          <p className="xs mut" style={{ margin: 0 }}>Set the Slack webhook, alert email and heartbeat URL in <a href="/keys">Keys</a>. ADMIN_URL (links in alerts) stays in the worker’s server settings.</p>
         </section>
 
         <section className="card">
@@ -92,11 +86,7 @@ SYSTEM_SMTP_HOST=… (already used for sign-in codes)`}</pre>
             </div>
             <div className="row"><span className="xs mut f1">LeadMagic credit = your plan price ÷ its credits. The other four are only used until real costs are connected.</span><button className="btn">Save</button></div>
           </form>
-          <details><summary className="sm">Connect real costs (on the worker server)</summary>
-            <pre>{`ANTHROPIC_ADMIN_KEY=sk-ant-admin…   # Console → Settings → Admin keys (organisation accounts only)
-LEADMAGIC_API_KEY=…                 # already set for lookups
-# Checked every 6 hours. Each workspace gets its share of the real bill by its usage.`}</pre>
-          </details>
+          <p className="xs mut" style={{ margin: 0 }}>Real costs connect when the Anthropic admin key and the LeadMagic key are set in <a href="/keys">Keys</a>; they’re checked every 6 hours.</p>
         </section>
       </div>
     </>

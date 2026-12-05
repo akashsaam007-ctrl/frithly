@@ -148,6 +148,20 @@
       "when": 1796442149732,
       "tag": "0020_activity",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796445583962,
+      "tag": "0021_paddle",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796445862250,
+      "tag": "0022_keys",
+      "breakpoints": true
     }
   ]
 }

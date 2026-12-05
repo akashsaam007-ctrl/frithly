@@ -8,6 +8,7 @@ import { costsThisMonth, mrrOf, wsIntegrationErrors } from '@/lib/data';
 import { PLAN_NAME, ago, day, pct, usd, usd2 } from '@/lib/fmt';
 import { Flash } from '@/components/flash';
 import { Confirm } from '@/components/nav';
+import { paddleDashboard } from '@/lib/paddle';
 import {
   addNote, applyDiscount, sendFounderEmail, extendTrial, grantLookups, pauseMailbox, resetOnboarding, resync, retune, setBonus, setPlan, suspend, unpauseMailbox, unsuspend, viewAs,
 } from '../../../actions';
@@ -109,7 +110,7 @@ export default async function Customer({ params, searchParams }: { params: Promi
             <dt>Website</dt><dd>{w.website ?? '—'} {w.brand?.country ? `· ${w.brand.country}` : ''}</dd>
             <dt>Signed up</dt><dd>{day(w.createdAt)}{w.onboardedAt ? '' : ' · setup not finished'}</dd>
             <dt>Trial ends</dt><dd>{day(w.trialEndsAt)}</dd>
-            <dt>Stripe</dt><dd>{w.stripeCustomerId ? <a href={`https://dashboard.stripe.com/customers/${w.stripeCustomerId}`} target="_blank" rel="noreferrer">{w.stripeSubscriptionId ? 'Subscription' : 'Customer'} ↗</a> : 'Not a customer'}{w.periodEndsAt ? ` · renews ${day(w.periodEndsAt)}` : ''}</dd>
+            <dt>Paddle</dt><dd>{w.billingCustomerId ? <a href={`${paddleDashboard()}/customers-v2/${w.billingCustomerId}`} target="_blank" rel="noreferrer">{w.billingSubscriptionId ? 'Subscriber' : 'Customer'} ↗</a> : 'Not a customer'}{w.periodEndsAt ? ` · renews ${day(w.periodEndsAt)}` : ''}</dd>
             <dt>MRR</dt><dd>{rev ? usd(rev) : '—'}</dd>
           </dl>
         </section>
@@ -124,10 +125,10 @@ export default async function Customer({ params, searchParams }: { params: Promi
             <label className="row sm">Add <input name="days" type="number" min="1" max="90" defaultValue={7} aria-label="Days" /> days to the trial</label>
             <button className="btn">Extend</button>
           </form>
-          {w.stripeSubscriptionId && (
+          {w.billingSubscriptionId && (
             <form action={applyDiscount} className="row wrap">{hidden}
               <label className="row sm"><input name="pct" type="number" min="1" max="100" defaultValue={20} aria-label="Percent off" />% off for <input name="months" type="number" min="1" max="24" defaultValue={3} aria-label="Months" /> months</label>
-              <Confirm msg="Apply this discount to their Stripe subscription?" className="btn">Apply in Stripe</Confirm>
+              <Confirm msg="Apply this discount to their Paddle subscription?" className="btn">Apply in Paddle</Confirm>
             </form>
           )}
         </section>

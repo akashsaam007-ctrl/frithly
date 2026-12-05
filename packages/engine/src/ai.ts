@@ -4,8 +4,13 @@ import { checkEmail, type CheckInput, type CheckResult, type ReplyClass } from '
 const FAST = process.env.CLAUDE_FAST_MODEL ?? 'claude-haiku-5-5';
 const WRITER = process.env.CLAUDE_WRITER_MODEL ?? 'claude-sonnet-5-5';
 
-let _c: Anthropic | null = null;
-const claude = () => (_c ??= new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }));
+let _c: { key?: string; c: Anthropic } | null = null;
+// Rebuilt when the key changes (it can be replaced in admin → Keys while the app runs).
+const claude = () => {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!_c || _c.key !== key) _c = { key, c: new Anthropic({ apiKey: key }) };
+  return _c.c;
+};
 
 function text(m: Anthropic.Message) {
   return m.content.map((b) => (b.type === 'text' ? b.text : '')).join('');

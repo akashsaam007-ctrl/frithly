@@ -80,8 +80,8 @@ export const workspaces = pgTable('workspaces', {
   plan: planEnum('plan').notNull().default('trial'),
   trialEndsAt: timestamp('trial_ends_at', { withTimezone: true }),
   periodEndsAt: timestamp('period_ends_at', { withTimezone: true }),
-  stripeCustomerId: text('stripe_customer_id'),
-  stripeSubscriptionId: text('stripe_subscription_id'),
+  billingCustomerId: text('billing_customer_id'),
+  billingSubscriptionId: text('billing_subscription_id'),
   addons: jsonb('addons').$type<Record<string, number>>().notNull().default({}),
   profile: jsonb('profile').$type<Profile>(),
   sending: jsonb('sending').$type<Sending>(),
@@ -96,7 +96,7 @@ export const workspaces = pgTable('workspaces', {
   brand: jsonb('brand').$type<WorkspaceBrand>(),
   /** Set by the founder: the workspace stops (plan held at expired) and its users see a notice. plan: what to restore. */
   suspended: jsonb('suspended').$type<{ at: string; reason: string; by: string; plan: string } | null>(),
-  /** Add-ons granted for free from the admin app. Already counted inside addons; kept so a Stripe sync adds them back. */
+  /** Add-ons granted for free from the admin app. Already counted inside addons; kept so a Paddle sync adds them back. */
   bonus: jsonb('bonus').$type<Record<string, number>>().notNull().default({}),
   createdAt: created(),
 });
@@ -542,7 +542,7 @@ export const usage = pgTable('usage', {
   aiDrafts: integer('ai_drafts').notNull().default(0),
 }, (t) => [primaryKey({ columns: [t.workspaceId, t.month] })]);
 
-export const stripeEvents = pgTable('stripe_events', {
+export const billingEvents = pgTable('billing_events', {
   id: text('id').primaryKey(),
   type: text('type').notNull(),
   createdAt: created(),
@@ -556,6 +556,11 @@ export const adminSessions = pgTable('admin_sessions', {
   ip: text('ip'),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   lastSeen: timestamp('last_seen', { withTimezone: true }).notNull().defaultNow(),
+  /** Keys page: set for a few seconds after a fresh authenticator code; the next page view spends it. */
+  keysUnlockUntil: timestamp('keys_unlock_until', { withTimezone: true }),
+  /** The opened Keys page's one form token, so saving needs the page that the code unlocked. */
+  keysNonce: text('keys_nonce'),
+  keysNonceUntil: timestamp('keys_nonce_until', { withTimezone: true }),
   createdAt: created(),
 });
 
@@ -607,3 +612,13 @@ export const activity = pgTable('activity', {
   path: text('path').notNull(),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index('activity_ws_at').on(t.workspaceId, t.at), index('activity_at').on(t.at)]);
+
+/** API keys and settings set in admin → Keys. Encrypted with ENCRYPTION_KEY; applied to every app's process.env. */
+export const appSecrets = pgTable('app_secrets', {
+  name: text('name').primaryKey(),
+  valueEnc: text('value_enc').notNull(),
+  /** Shown instead of the value: last 4 characters of a secret, or the whole value of a plain setting. */
+  preview: text('preview').notNull(),
+  updatedBy: text('updated_by').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

@@ -81,3 +81,12 @@ export function checkPassword(pw: string, stored: string) {
   const [salt, hash] = stored.split(':');
   return !!salt && !!hash && safeEqual(scryptSync(pw, salt, 64).toString('hex'), hash);
 }
+
+/** Paddle-Signature = "ts=…;h1=…": HMAC-SHA256 of `${ts}:${raw body}` with the webhook secret, hex. Older than 5 minutes = refused. */
+export function verifyPaddle(raw: string, header: string, secret: string, now = Date.now()) {
+  const parts = header.split(';').map((p) => p.trim());
+  const ts = Number(parts.find((p) => p.startsWith('ts='))?.slice(3));
+  if (!secret || !ts || Math.abs(now / 1000 - ts) > 300) return false;
+  const want = createHmac('sha256', secret).update(`${ts}:${raw}`).digest('hex');
+  return parts.filter((p) => p.startsWith('h1=')).map((p) => p.slice(3)).some((h) => safeEqual(h, want));
+}

@@ -1,4 +1,4 @@
-/** Plans and limits. Prices in USD. Keep in sync with Stripe price IDs in env. */
+/** Plans and limits. Prices in USD. Keep in sync with the Paddle price IDs (admin → Keys). */
 export type PlanKey = 'trial' | 'starter' | 'pro' | 'agency';
 
 export type Analytics = 'basic' | 'standard' | 'full' | 'team';
@@ -40,12 +40,12 @@ export const PLANS: Record<PlanKey, Plan> = {
     autopilot: false, lookalikes: true, retune: false, priority: false, analytics: 'standard', nofitSwaps: { pct: 10 } },
   pro: { key: 'pro', name: 'Pro', usd: 179, offerUsd: 139, yearlyUsd: 1790, daily: 25, month: 650, mailboxes: 4, lookupCredits: 1500, seats: 3,
     autopilot: true, lookalikes: true, retune: true, priority: true, analytics: 'full', nofitSwaps: { pct: 10 } },
-  // Key stays 'agency' so existing workspaces and Stripe metadata keep working; sold as Scale.
+  // Key stays 'agency' so existing workspaces keep working; sold as Scale.
   agency: { key: 'agency', name: 'Scale', usd: 399, yearlyUsd: 3990, daily: 60, month: 1600, mailboxes: 10, lookupCredits: 4000, seats: 10,
     autopilot: true, lookalikes: true, retune: true, priority: true, analytics: 'team', nofitSwaps: { pct: 10 } },
 };
 
-/** The first-month intro price, per plan, as a Stripe coupon amount (Starter $69 to $49, Pro $179 to $139). */
+/** The first-month intro price, per plan, as a Paddle discount amount (Starter $69 to $49, Pro $179 to $139). */
 export const FIRST_MONTH_OFF_USD: Partial<Record<PlanKey, number>> = { starter: 20, pro: 40 };
 
 /** Recurring add-ons, per month. */

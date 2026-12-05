@@ -176,8 +176,8 @@ export function founderEmail(kind: Outreach, o: { first: string; company: string
 
 /* ---------- money ---------- */
 /** List-price monthly revenue: plan plus paid add-ons (free extras and coupons not counted). */
-export function mrrOf(w: { plan: string; stripeSubscriptionId: string | null; addons: Record<string, number>; bonus?: Record<string, number> }) {
-  if (!['starter', 'pro', 'agency'].includes(w.plan) || !w.stripeSubscriptionId) return 0;
+export function mrrOf(w: { plan: string; billingSubscriptionId: string | null; addons: Record<string, number>; bonus?: Record<string, number> }) {
+  if (!['starter', 'pro', 'agency'].includes(w.plan) || !w.billingSubscriptionId) return 0;
   let n = PLANS[w.plan as PlanKey].usd ?? 0;
   for (const [k, q] of Object.entries(w.addons)) n += (ADDONS[k as keyof typeof ADDONS]?.usd ?? 0) * Math.max(0, q - (w.bonus?.[k] ?? 0));
   return n;
