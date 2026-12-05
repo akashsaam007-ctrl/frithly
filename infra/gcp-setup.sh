@@ -20,16 +20,16 @@ if [ ! -f .env ]; then
   # Google Cloud blocks outbound port 25, so emails are found through Prospeo.
   sed -i 's/^EMAIL_FINDER=.*/EMAIL_FINDER=prospeo/' .env
   echo
-  echo "Created ~/frithly/.env. Fill it in now (DATABASE_URL, ENCRYPTION_KEY, APP_URL, ANTHROPIC_API_KEY, PROSPEO_API_KEY),"
+  echo "Created ~/frithly/.env. Fill in DATABASE_URL, ENCRYPTION_KEY, APP_URL and ADMIN_URL (API keys go in admin → Keys),"
   echo "using the SAME DATABASE_URL and ENCRYPTION_KEY as Vercel. Then run this script again."
   echo "  nano ~/frithly/.env"
   exit 0
 fi
 
-for v in DATABASE_URL ENCRYPTION_KEY ANTHROPIC_API_KEY; do
+# API keys (Anthropic, Prospeo, LeadMagic…) are set in admin → Keys; only these must be on the server.
+for v in DATABASE_URL ENCRYPTION_KEY; do
   if ! grep -qE "^$v=.+" .env; then echo "Missing $v in .env"; exit 1; fi
 done
-if grep -qE '^EMAIL_FINDER=prospeo' .env && ! grep -qE '^PROSPEO_API_KEY=.+' .env; then echo "EMAIL_FINDER=prospeo needs PROSPEO_API_KEY in .env"; exit 1; fi
 
 sudo docker compose -f infra/docker-compose.yml up -d --build
 echo
