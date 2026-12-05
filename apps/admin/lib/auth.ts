@@ -34,7 +34,7 @@ export async function signIn(email: string, password: string, code: string): Pro
   const [{ all }] = await db.select({ all: count() }).from(adminAudit).where(and(eq(adminAudit.action, 'login.fail'), gt(adminAudit.at, since)));
   if (n >= 5 || all >= 20) return 'Too many tries. Wait 15 minutes.';
   const want = { e: process.env.ADMIN_EMAIL ?? '', h: process.env.ADMIN_PASSWORD_HASH ?? '', t: process.env.ADMIN_TOTP_SECRET ?? '' };
-  if (!want.e || !want.h || !want.t) return 'Admin sign-in is not set up. Run pnpm --filter @frithly/admin setup.';
+  if (!want.e || !want.h || !want.t) return 'Admin sign-in is not set up. Run pnpm --filter @frithly/worker admin-setup.';
   const e = email.trim().toLowerCase();
   const step = totpStep(want.t, code);
   const okPw = checkPassword(password, want.h); // always run, so timing doesn't show which part failed

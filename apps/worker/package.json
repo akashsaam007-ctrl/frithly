@@ -11,7 +11,8 @@
     "scan-now": "tsx src/cli/scan-now.ts",
     "discover-now": "tsx src/cli/discover-now.ts",
     "find-email": "tsx src/cli/find-email.ts",
-    "erase": "tsx src/cli/erase.ts"
+    "erase": "tsx src/cli/erase.ts",
+    "admin-setup": "tsx src/cli/admin-setup.ts"
   },
   "dependencies": {
     "@frithly/core": "workspace:*",
